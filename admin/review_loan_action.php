@@ -102,8 +102,36 @@ try {
 // loan.organisation_id must exist before the per-loan transactions below.
 organisations_ensure_table($conn);
 
+// Schema the status change needs, fixed up before any transaction (DDL
+// commits implicitly). Some databases rejected loans with a database error
+// and rolled the loan back to Pending: loan.status as an old ENUM, or
+// loan.rejection_reason missing or too short for the reason typed.
+loan_offers_ensure_schema($conn); // also widens an ENUM loan.status
+$hasRejectionReason = false;
+try {
+    $res = $conn->query("SHOW COLUMNS FROM loan LIKE 'rejection_reason'");
+    $col = $res ? $res->fetch_assoc() : null;
+    if (!$col) {
+        $conn->query('ALTER TABLE loan ADD COLUMN rejection_reason TEXT NULL');
+    } elseif (!preg_match('/text/i', (string)$col['Type'])) {
+        $conn->query('ALTER TABLE loan MODIFY rejection_reason TEXT NULL');
+    }
+    $hasRejectionReason = true;
+} catch (Throwable $e) {
+    error_log('loan.rejection_reason check failed: ' . $e->getMessage());
+    $res = $conn->query("SHOW COLUMNS FROM loan LIKE 'rejection_reason'");
+    $hasRejectionReason = $res && $res->num_rows > 0;
+}
+
+/** Run a side effect that must never undo a committed decision. */
+function afterDecision(string $what, int $loanId, callable $job): void {
+    try { $job(); }
+    catch (Throwable $e) { error_log("Loan #{$loanId} {$what} failed: " . $e->getMessage()); }
+}
+
 $success = 0;
 $skipped = 0;
+$explainedSkips = 0;
 $failed = 0;
 $errors = [];
 foreach ($ids as $id) {
@@ -169,7 +197,7 @@ foreach ($ids as $id) {
             if ($product) {
                 $limitError = loan_product_amount_error($product, $offer);
                 if ($limitError !== '') {
-                    $conn->rollback(); $skipped++;
+                    $conn->rollback(); $skipped++; $explainedSkips++;
                     if (count($errors) < 5) $errors[] = '#'.$id.' ('.$limitError.')';
                     continue;
                 }
@@ -181,7 +209,7 @@ foreach ($ids as $id) {
             $cust = $s->get_result()->fetch_assoc() ?: []; $s->close();
             if (empty($cust['nin_verified_at'])) {
                 if (!$ninVerified) {
-                    $conn->rollback(); $skipped++;
+                    $conn->rollback(); $skipped++; $explainedSkips++;
                     if (count($errors) < 5) $errors[] = '#'.$id.' (NIN not verified)';
                     continue;
                 }
@@ -249,8 +277,14 @@ foreach ($ids as $id) {
                 '<h3>Dear '.htmlValue($clientName).',</h3><p>Your loan of UGX '.htmlValue($amount).' has been approved.</p><p>Interest rate: '.htmlValue((string)$rate).'%</p><p>Due date: '.htmlValue($dueDate).'</p><p>'.nl2br(htmlValue($comments)).'</p>'];
         } elseif ($action === 'reject') {
             $newStatus = 'REJECTED';
-            $s = $conn->prepare("UPDATE loan SET status = ?, rejection_reason = ? WHERE id = ? AND UPPER(TRIM(status)) IN ('PENDING','INFO_PROVIDED')");
-            $s->bind_param('ssi', $newStatus, $reason, $id);
+            if ($hasRejectionReason) {
+                $s = $conn->prepare("UPDATE loan SET status = ?, rejection_reason = ? WHERE id = ? AND UPPER(TRIM(status)) IN ('PENDING','INFO_PROVIDED')");
+                $s->bind_param('ssi', $newStatus, $reason, $id);
+            } else {
+                // The reason is still kept in the audit trail.
+                $s = $conn->prepare("UPDATE loan SET status = ? WHERE id = ? AND UPPER(TRIM(status)) IN ('PENDING','INFO_PROVIDED')");
+                $s->bind_param('si', $newStatus, $id);
+            }
             $auditAction = 'rejected'; $auditReason = $reason;
             $notification = ['Your Loan Request Was Rejected - Nsimbi Impact',
                 '<h3>Dear '.htmlValue($clientName).',</h3><p>Your request of UGX '.htmlValue($amount).' was rejected.</p><p>Reason: '.nl2br(htmlValue($reason)).'</p>'];
@@ -281,41 +315,51 @@ foreach ($ids as $id) {
         }
         $s->execute(); $changed = $s->affected_rows; $s->close();
         if ($changed !== 1) { $conn->rollback(); $skipped++; continue; }
-        logLoanAudit($conn, $id, $actorId, $role, $auditAction,
-            $comments !== '' ? $comments : null, $auditReason, $oldStatus, $newStatus);
-        if ($action === 'approve' && in_array($clientType, ['customer','member'], true)) {
-            $s = $conn->prepare("UPDATE loan_messages SET message_type = 'loan_approved', is_read = 1 WHERE user_id = ? AND message_type = 'loan_request'");
-            if ($s) { $s->bind_param('i', $clientId); $s->execute(); $s->close(); }
-        }
-        if ($officerNotification) {
-            notifyUser($conn, $officerNotification[0], $id, $officerNotification[1], $officerNotification[2]);
-        }
+        // Commit the decision on its own. The audit entry, officer message
+        // and emails below used to run inside this transaction, so any error
+        // in them rolled the loan back to Pending (the audit trail, on a
+        // non-transactional table, still said "rejected").
         $conn->commit();
         $success++;
-        if ($offerEvent) {
-            loan_notify_client($conn, $clientId, $id, 'loan_offer', $offerEvent['title'], $offerEvent['body']);
-        }
-        if ($notification) {
-            safeMail($clientEmail, $notification[0], $notification[1]);
-        }
-        // Staff emails: officer (+ accountants on approval). Sent after the response.
-        if ($action !== 'delete') {
-            loan_notify_decision($conn, $id, $action, [
-                'comments'     => $comments,
-                'reason'       => $reason,
-                'info_details' => $infoDetails,
-                'offer_amount' => $staffAmount,
-                'new_status'   => $newStatus,
-            ]);
-        }
     } catch (Throwable $e) {
         try { $conn->rollback(); } catch (Throwable $ignored) {}
         error_log('Loan action '.$action.' on #'.$id.': '.$e->getMessage());
         $failed++;
-        if (count($errors) < 5) $errors[] = '#'.$id;
+        if (count($errors) < 5) $errors[] = '#'.$id.' ('.mb_substr($e->getMessage(), 0, 160).')';
+        continue;
+    }
+
+    afterDecision('audit entry', $id, static fn() => logLoanAudit($conn, $id, $actorId, $role, $auditAction,
+        $comments !== '' ? $comments : null, $auditReason, $oldStatus, $newStatus));
+    if ($action === 'approve' && in_array($clientType, ['customer','member'], true)) {
+        afterDecision('request message update', $id, static function () use ($conn, $clientId): void {
+            $s = $conn->prepare("UPDATE loan_messages SET message_type = 'loan_approved', is_read = 1 WHERE user_id = ? AND message_type = 'loan_request'");
+            if ($s) { $s->bind_param('i', $clientId); $s->execute(); $s->close(); }
+        });
+    }
+    if ($officerNotification) {
+        afterDecision('officer message', $id, static fn() => notifyUser($conn, $officerNotification[0], $id, $officerNotification[1], $officerNotification[2]));
+    }
+    if ($offerEvent) {
+        afterDecision('offer notification', $id, static fn() => loan_notify_client($conn, $clientId, $id, 'loan_offer', $offerEvent['title'], $offerEvent['body']));
+    }
+    if ($notification) {
+        // Client email after the response, so slow mail can't stop a bulk
+        // action part-way through the selection.
+        loan_notify_defer(static fn() => safeMail($clientEmail, $notification[0], $notification[1]));
+    }
+    // Staff emails: officer (+ accountants on approval). Sent after the response.
+    if ($action !== 'delete') {
+        afterDecision('staff notification', $id, static fn() => loan_notify_decision($conn, $id, $action, [
+            'comments'     => $comments,
+            'reason'       => $reason,
+            'info_details' => $infoDetails,
+            'offer_amount' => $staffAmount,
+            'new_status'   => $newStatus,
+        ]));
     }
 }
 finishReview("{$success} loan(s) processed. {$skipped} skipped. {$failed} failed."
     . ($errors ? ' Not processed: '.implode(', ', $errors).'.' : '')
     . ($failed ? ' Check server logs.' : '')
-    . ($skipped > count(array_filter($errors, static fn($e) => str_contains($e, '('))) ? ' Loans that are no longer pending are skipped.' : ''));
+    . ($skipped > $explainedSkips ? ' Loans that are no longer pending are skipped.' : ''));
