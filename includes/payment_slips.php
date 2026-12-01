@@ -187,18 +187,21 @@ function payment_slip_submit(
     }
 
     // Staff see new slips in Notifications as well as on the Payment Slips page.
-    try {
-        $type = 'payment_slip';
-        $msg = $conn->prepare("
-            INSERT INTO loan_messages (user_id, loan_id, sender_name, message_type, is_read, created_at)
-            SELECT u.id, ?, TRIM(CONCAT(COALESCE(u.fname, ''), ' ', COALESCE(u.lname, ''))), ?, 0, NOW()
-            FROM user u WHERE u.id = ?
-        ");
-        $msg->bind_param('isi', $loanId, $type, $userId);
-        $msg->execute();
-        $msg->close();
-    } catch (Throwable $e) {
-        error_log('payment slip message failed: ' . $e->getMessage());
+    // Payments staff record themselves (via 'staff') are approved at once.
+    if ($via !== 'staff') {
+        try {
+            $type = 'payment_slip';
+            $msg = $conn->prepare("
+                INSERT INTO loan_messages (user_id, loan_id, sender_name, message_type, is_read, created_at)
+                SELECT u.id, ?, TRIM(CONCAT(COALESCE(u.fname, ''), ' ', COALESCE(u.lname, ''))), ?, 0, NOW()
+                FROM user u WHERE u.id = ?
+            ");
+            $msg->bind_param('isi', $loanId, $type, $userId);
+            $msg->execute();
+            $msg->close();
+        } catch (Throwable $e) {
+            error_log('payment slip message failed: ' . $e->getMessage());
+        }
     }
 
     return [

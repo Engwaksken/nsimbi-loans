@@ -270,6 +270,8 @@ function loan_finalize_new_request(mysqli $conn, int $loanId, string $clientType
     // Email administrators once the response is sent (skipped if the insert is rolled back).
     require_once __DIR__ . '/loan_notifications.php';
     loan_notify_new_request($conn, $loanId);
+    // Tell the client it was received and where to track it.
+    loan_notify_client_received($conn, $loanId);
 
     return $officerId;
 }

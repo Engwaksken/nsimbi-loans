@@ -280,7 +280,7 @@ foreach ($ids as $id) {
             $s->bind_param('sdsi', $newStatus, $rate, $dueDate, $id);
             $auditAction = 'approved'; $auditReason = null;
             $notification = ['Your Loan Has Been Approved - Nsimbi Impact',
-                '<h3>Dear '.htmlValue($clientName).',</h3><p>Your loan of UGX '.htmlValue($amount).' has been approved.</p><p>Interest rate: '.htmlValue((string)$rate).$rateNote.'</p><p>Due date: '.htmlValue($dueDate).'</p><p>'.nl2br(htmlValue($comments)).'</p>'];
+                '<h3>Dear '.htmlValue($clientName).',</h3><p>Your loan of UGX '.htmlValue($amount).' has been approved.</p><p>Interest rate: '.htmlValue((string)$rate).$rateNote.'</p><p>Due date: '.htmlValue($dueDate).'</p><p>'.nl2br(htmlValue($comments)).'</p>'.loan_notify_track_html($clientType)];
         } elseif ($action === 'reject') {
             $newStatus = 'REJECTED';
             if ($hasRejectionReason) {
@@ -293,7 +293,7 @@ foreach ($ids as $id) {
             }
             $auditAction = 'rejected'; $auditReason = $reason;
             $notification = ['Your Loan Request Was Rejected - Nsimbi Impact',
-                '<h3>Dear '.htmlValue($clientName).',</h3><p>Your request of UGX '.htmlValue($amount).' was rejected.</p><p>Reason: '.nl2br(htmlValue($reason)).'</p>'];
+                '<h3>Dear '.htmlValue($clientName).',</h3><p>Your request of UGX '.htmlValue($amount).' was rejected.</p><p>Reason: '.nl2br(htmlValue($reason)).'</p>'.loan_notify_track_html($clientType)];
             $assigned = (int)($loan['assigned_officer_id'] ?? 0);
             if ($assigned > 0) $officerNotification = [$assigned, 'loan_rejected', "Loan #{$id} rejected. Reason: {$reason}"];
         } elseif ($action === 'request_info') {
@@ -310,7 +310,7 @@ foreach ($ids as $id) {
                 .'<p style="background:#f6f7fb;border-left:3px solid #5e72e4;padding:10px 12px">'.nl2br(htmlValue($infoDetails)).'</p>'
                 .'<p>Your loan officer, <strong>'.htmlValue($officerName).'</strong>, will contact you to collect it.'
                 .($officerEmail !== '' ? ' You can also reach them at <a href="mailto:'.htmlValue($officerEmail).'">'.htmlValue($officerEmail).'</a>.' : '')
-                .'</p><p>Nsimbi Impact</p>'];
+                .'</p>'.loan_notify_track_html($clientType).'<p>Nsimbi Impact</p>'];
         } else {
             // Soft delete, preserving the loan and audit trail for accountability.
             // The loan.status column must accept the value DELETED (VARCHAR or suitable ENUM).

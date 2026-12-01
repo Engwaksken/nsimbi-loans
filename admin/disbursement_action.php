@@ -8,6 +8,7 @@ require "db.php";
 require_once __DIR__ . "/loan_audit.php";
 require_once __DIR__ . '/../php/mail-function.php';
 require_once __DIR__ . '/../includes/loan_offers.php';
+require_once __DIR__ . '/../includes/loan_notifications.php';
 loan_offers_ensure_schema($conn);
 
 if (!$conn) {
@@ -159,6 +160,7 @@ if (!empty($clientEmail)) {
         <p><strong>Reference:</strong> " . htmlspecialchars($reference, ENT_QUOTES, 'UTF-8') . "</p>
         <p><strong>Due Date:</strong> {$dueDate}</p>
         <p>Please log in to your account for your disbursement voucher and repayment schedule.</p>
+        " . loan_notify_track_html(!empty($fetch_loan['organisation_id']) ? 'organisation' : (string)($fetch_loan['client_type'] ?? 'customer')) . "
         <p>Best regards,<br>Nsimbi Impact Team</p>
     ";
 

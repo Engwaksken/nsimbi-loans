@@ -9,6 +9,12 @@ declare(strict_types=1);
  *  - Rejected             -> the assigned loan officer.
  *  - More info requested  -> the assigned loan officer, with what is needed.
  *
+ * Client emails:
+ *  - Application received -> the client, with the steps ahead and a link to
+ *    track it in their account (loan_notify_client_received()). Later steps
+ *    (more info, offer, approval, rejection, disbursement) are emailed where
+ *    they happen, each with the same tracking link (loan_notify_track_html()).
+ *
  * Emails are queued and sent after the response has gone back to the browser
  * or app, so SMTP never slows a request down. Each job re-reads the loan
  * first, so a request whose transaction was rolled back sends nothing.
@@ -68,6 +74,93 @@ function loan_notify_new_request(mysqli $conn, int $loanId): void
             loan_notify_send($admin['email'], $subject, $html);
         }
     });
+}
+
+/** Email the client that their application was received and how to track it. */
+function loan_notify_client_received(mysqli $conn, int $loanId): void
+{
+    static $queued = [];
+    if ($loanId <= 0 || isset($queued[$loanId])) {
+        return;
+    }
+    $queued[$loanId] = true;
+
+    loan_notify_defer(static function () use ($conn, $loanId): void {
+        $loan = loan_notify_load($conn, $loanId);
+        if (!$loan || strtoupper(trim((string)($loan['status'] ?? ''))) !== 'PENDING') {
+            return; // rolled back, or not actually a pending request
+        }
+        $email = $loan['_client_email'];
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return;
+        }
+
+        $rows = ['Application' => '#' . $loanId, 'Amount requested' => loan_notify_money(loan_notify_requested($loan))];
+        if (trim((string)($loan['loan_product_name'] ?? '')) !== '') {
+            $rows['Loan product'] = (string)$loan['loan_product_name'];
+        }
+        $period = (int)($loan['loan_period'] ?? 0);
+        if ($period > 0) {
+            $unit = strtolower(trim((string)($loan['loan_period_unit'] ?? ''))) ?: 'month';
+            $rows['Period'] = $period . ' ' . $unit . ($period === 1 ? '' : 's');
+        }
+        $rows['Submitted'] = (string)($loan['datetime'] ?? '') ?: date('Y-m-d H:i');
+        $rows['Status'] = 'Received - waiting for review';
+
+        $steps = [
+            ['Application received', true],
+            ['Review by our loan team (we may ask you for more information)', false],
+            [$loan['client_type'] === 'customer' ? 'Loan offer - you accept or decline it' : 'Decision on your application', false],
+            ['Money sent to you', false],
+        ];
+        $list = '<ol style="padding-left:18px;margin:8px 0 12px">';
+        foreach ($steps as [$label, $done]) {
+            $list .= '<li style="margin:4px 0' . ($done ? ';color:#15803d;font-weight:bold' : '') . '">'
+                . loan_notify_e($label) . ($done ? ' &#10003;' : '') . '</li>';
+        }
+        $list .= '</ol>';
+
+        $first = trim(explode(' ', $loan['_client_name'])[0] ?? '') ?: 'there';
+        $html = loan_notify_layout(
+            'We received your loan application',
+            '<p>Dear ' . loan_notify_e($first) . ',</p>'
+                . '<p>Thank you for applying. Your loan application #' . $loanId . ' has been received.</p>'
+                . loan_notify_table($rows)
+                . '<p><strong>What happens next</strong></p>' . $list
+                . '<p>We will email you at each step.'
+                . (loan_notify_track_url($loan['client_type']) !== '' ? ' You can also follow your application at any time in your account.' : '')
+                . '</p>',
+            'Track your application',
+            loan_notify_track_url($loan['client_type'])
+        );
+        loan_notify_send($email, "Loan application #{$loanId} received - Nsimbi Impact", $html);
+    });
+}
+
+/** Where a client follows their loan, by client type ('' for organisations, which have no portal). */
+function loan_notify_track_url(string $clientType): string
+{
+    $path = match (strtolower(trim($clientType))) {
+        'member'       => 'staff/pending_loans.php',
+        'startup'      => 'startups/loans.php',
+        'organisation' => '',
+        default        => 'clients/my_loans.php',
+    };
+    if ($path === '') {
+        return '';
+    }
+    $base = getenv('SITE_URL') ?: (defined('SITE_URL') ? (string)constant('SITE_URL') : 'https://fin.nsimbiimpact.com');
+    return rtrim($base, '/') . '/' . $path;
+}
+
+/** "Track your application" paragraph for client emails sent elsewhere. */
+function loan_notify_track_html(string $clientType): string
+{
+    $url = loan_notify_track_url($clientType);
+    if ($url === '') {
+        return '';
+    }
+    return '<p>Follow your application in your account: <a href="' . loan_notify_e($url) . '">' . loan_notify_e($url) . '</a></p>';
 }
 
 /**
@@ -218,7 +311,7 @@ function loan_notify_send(string $to, string $subject, string $html): void
         if (!function_exists('sendEmail')) {
             require_once dirname(__DIR__) . '/php/mail-function.php';
         }
-        $text = trim(html_entity_decode(strip_tags(str_replace(['<br />', '</h3>', '</p>', '</td>', '</tr>'], ["", "\n\n", "\n\n", ' ', "\n"], $html)), ENT_QUOTES, 'UTF-8'));
+        $text = trim(html_entity_decode(strip_tags(str_replace(['<br />', '</h3>', '</p>', '</td>', '</tr>', '</li>', '</ol>'], ["", "\n\n", "\n\n", ' ', "\n", "\n", "\n"], $html)), ENT_QUOTES, 'UTF-8'));
         if (sendEmail($to, $subject, $html, $text) === false) {
             error_log("Loan notification to {$to} was not sent ({$subject}).");
         }
@@ -394,8 +487,8 @@ function loan_notify_layout(string $heading, string $body, string $buttonLabel, 
     return '<div style="font-family:Arial,Helvetica,sans-serif;color:#1f2937;max-width:600px">'
         . '<h3 style="margin:0 0 12px">' . loan_notify_e($heading) . '</h3>'
         . $body
-        . '<p style="margin:20px 0"><a href="' . loan_notify_e($url) . '" style="padding:10px 18px;background:#5e72e4;color:#fff;text-decoration:none;border-radius:4px">'
-        . loan_notify_e($buttonLabel) . '</a></p>'
+        . ($url === '' ? '' : '<p style="margin:20px 0"><a href="' . loan_notify_e($url) . '" style="padding:10px 18px;background:#5e72e4;color:#fff;text-decoration:none;border-radius:4px">'
+            . loan_notify_e($buttonLabel) . '</a></p>')
         . '<p style="color:#6b7280;font-size:12px">Nsimbi Impact loan system - automatic notification.</p>'
         . '</div>';
 }

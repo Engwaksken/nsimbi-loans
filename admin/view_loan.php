@@ -1427,6 +1427,7 @@ require 'nav-head.php';
                         <form id="form-add-payment-inline"
                               method="post"
                               action="added_payment.php"
+                              enctype="multipart/form-data"
                               data-balance="<?= h($loan_balance) ?>">
 
                             <div class="row">
@@ -1450,6 +1451,35 @@ require 'nav-head.php';
                                             Outstanding balance:
                                             <strong><?= money($loan_balance) ?></strong>
                                         </small>
+                                    </div>
+                                </div>
+
+                                <div class="col-lg-5 col-md-7">
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold" for="payment-method">Payment Method</label>
+                                        <select id="payment-method" name="payment_method" class="payment-input">
+                                            <option value="mobile_money">Mobile Money</option>
+                                            <option value="bank_transfer">Bank deposit / transfer</option>
+                                            <option value="cash">Cash at office</option>
+                                            <option value="other">Other</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="col-lg-5 col-md-7">
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold" for="payment-reference">Transaction ID (Optional)</label>
+                                        <input type="text" id="payment-reference" name="transaction_reference"
+                                               class="payment-input" maxlength="100" placeholder="e.g. mobile money or bank reference">
+                                    </div>
+                                </div>
+
+                                <div class="col-lg-5 col-md-7">
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold" for="payment-slip">Payment Slip</label>
+                                        <input type="file" id="payment-slip" name="slip" class="payment-input"
+                                               accept="image/jpeg,image/png,image/webp,application/pdf" required>
+                                        <small class="text-muted d-block mt-1">Photo or PDF of the slip or receipt, up to 5 MB.</small>
                                     </div>
                                 </div>
                             </div>
