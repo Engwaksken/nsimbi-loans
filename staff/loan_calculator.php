@@ -2,6 +2,10 @@
 declare(strict_types=1);
 
 require "nav-head.php";
+require_once __DIR__ . '/../includes/loan_products.php';
+
+// Rates come from the loan products available to Staff (Admin > Loan Products).
+$staff_products = loan_products_for_client($conn, 'staff');
 ?>
 
 <link rel="stylesheet" href="assets/css/loanpro.css">
@@ -81,7 +85,7 @@ require "nav-head.php";
                     Loan Calculator
                 </h3>
                 <p class="text-muted mb-0">
-                    Estimate monthly repayments, interest, and remaining loan balance.
+                    Estimate repayments, interest and remaining balance for a staff loan product.
                 </p>
             </div>
 
@@ -114,25 +118,17 @@ require "nav-head.php";
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label">Loan Period</label>
-                    <select class="form-select" id="period">
-                        <option value="" selected disabled>Select loan period</option>
-                        <option value="1">1 Month</option>
-                        <option value="2">2 Months</option>
-                        <option value="3">3 Months</option>
+                    <label class="form-label">Loan Product</label>
+                    <select class="form-select" id="product">
+                        <option value="" selected disabled>Select loan product</option>
+                        <?php foreach ($staff_products as $product): ?>
+                            <option value="<?= (int)$product['id'] ?>"><?= htmlspecialchars(loan_product_label($product), ENT_QUOTES, 'UTF-8') ?></option>
+                        <?php endforeach; ?>
                     </select>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label">Interest Rate</label>
-                    <input
-                        type="text"
-                        class="form-control"
-                        value="10%"
-                        readonly
-                    >
                     <small class="text-muted">
-                        Fixed flat interest rate used for calculation.
+                        <?= $staff_products
+                            ? 'The product sets the period, interest rate and repayments.'
+                            : 'No staff loan products are available yet.' ?>
                     </small>
                 </div>
 
@@ -154,7 +150,7 @@ require "nav-head.php";
 
                 <div class="col-md-4">
                     <div class="calc-stat primary">
-                        <div class="calc-stat-title">Monthly Payment</div>
+                        <div class="calc-stat-title">Installment</div>
                         <div class="calc-stat-value" id="monthlyPaymentCard">UGX 0.00</div>
                     </div>
                 </div>
@@ -178,9 +174,9 @@ require "nav-head.php";
             <div id="resultCard" class="calculator-card d-none">
 
                 <div class="p-4 border-bottom">
-                    <h5 class="mb-1">Monthly Breakdown</h5>
+                    <h5 class="mb-1">Repayment Breakdown</h5>
                     <small class="text-muted">
-                        Installment schedule based on selected amount and period.
+                        Installment schedule based on the amount and loan product.
                     </small>
                 </div>
 
@@ -188,10 +184,8 @@ require "nav-head.php";
                     <table class="table mb-0" id="loanCalcTable">
                         <thead>
                             <tr>
-                                <th>Month</th>
-                                <th>Principal</th>
-                                <th>Interest</th>
-                                <th>Monthly Payment</th>
+                                <th>Installment</th>
+                                <th>Payment</th>
                                 <th>Remaining Balance</th>
                             </tr>
                         </thead>
@@ -206,7 +200,7 @@ require "nav-head.php";
                 <i class="fas fa-calculator fa-3x mb-3"></i>
                 <h5>Calculate your loan repayment</h5>
                 <p class="mb-0">
-                    Enter the loan amount and period to view monthly repayment details.
+                    Enter the loan amount and choose a loan product to view the repayment details.
                 </p>
             </div>
 
@@ -216,6 +210,7 @@ require "nav-head.php";
 
 </div>
 
+<?= loan_products_script($staff_products) ?>
 <script>
 function money(value) {
     const number = Number(value || 0);
@@ -240,48 +235,46 @@ function showAlert(message, type = "danger") {
 
 function calculateLoan() {
     const amount = parseFloat(document.getElementById("amount").value || "0");
-    const period = parseInt(document.getElementById("period").value || "0", 10);
-
-    const interestRate = 10 / 100;
+    const product = window.LoanProducts.get(document.getElementById("product").value);
 
     if (amount <= 0) {
         showAlert("Please enter a valid loan amount.");
         return;
     }
 
-    if (period <= 0) {
-        showAlert("Please select a valid loan period.");
+    if (!product) {
+        showAlert("Please select a loan product.");
         return;
     }
 
-    const principalPerMonth = amount / period;
-    const interestPerMonth = amount * interestRate;
-    const monthlyPayment = principalPerMonth + interestPerMonth;
-    const totalInterest = interestPerMonth * period;
-    const totalRepayment = amount + totalInterest;
+    const amountError = window.LoanProducts.amountError(product, amount);
+    if (amountError) {
+        showAlert(amountError);
+        return;
+    }
 
-    let remainingBalance = amount;
+    const q = window.LoanProducts.quote(product, amount);
+    let remaining = q.total;
     let rows = "";
 
-    for (let month = 1; month <= period; month++) {
-        remainingBalance -= principalPerMonth;
+    for (let k = 1; k <= q.installments; k++) {
+        const payment = k === q.installments ? remaining : Math.min(q.installment, remaining);
+        remaining = Math.max(0, remaining - payment);
 
         rows += `
             <tr>
-                <td>${month}</td>
-                <td>${money(principalPerMonth)}</td>
-                <td>${money(interestPerMonth)}</td>
-                <td class="fw-bold text-primary">${money(monthlyPayment)}</td>
-                <td>${money(Math.max(remainingBalance, 0))}</td>
+                <td>${k}</td>
+                <td class="fw-bold text-primary">${money(payment)}</td>
+                <td>${money(remaining)}</td>
             </tr>
         `;
     }
 
     document.getElementById("loanCalcBody").innerHTML = rows;
 
-    document.getElementById("monthlyPaymentCard").innerText = money(monthlyPayment);
-    document.getElementById("totalInterestCard").innerText = money(totalInterest);
-    document.getElementById("totalRepaymentCard").innerText = money(totalRepayment);
+    document.getElementById("monthlyPaymentCard").innerText = money(q.installment);
+    document.getElementById("totalInterestCard").innerText = money(q.interest);
+    document.getElementById("totalRepaymentCard").innerText = money(q.total);
 
     document.getElementById("summaryCards").classList.remove("d-none");
     document.getElementById("resultCard").classList.remove("d-none");
@@ -290,7 +283,7 @@ function calculateLoan() {
 
 function resetCalculator() {
     document.getElementById("amount").value = "";
-    document.getElementById("period").value = "";
+    document.getElementById("product").value = "";
 
     document.getElementById("loanCalcBody").innerHTML = "";
     document.getElementById("summaryCards").classList.add("d-none");

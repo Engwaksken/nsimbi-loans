@@ -1090,17 +1090,15 @@ function getLoanTerms(mysqli $conn, array $user): void
     }
     $terms = [];
     foreach (loan_term_options() as $opt) {
-        $match = null;
         foreach ($products as $product) {
             if ($product["period"] === $opt["count"] && $product["period_unit"] === $opt["unit"]) {
-                $match = $product;
+                $terms[] = $opt + [
+                    "interest_rate" => round($product["interest_rate"] * loan_product_term_months($opt["count"], $opt["unit"]), 2),
+                    "product_id" => $product["id"],
+                ];
                 break;
             }
         }
-        $terms[] = $opt + [
-            "interest_rate" => $match ? round($match["interest_rate"] * loan_product_term_months($opt["count"], $opt["unit"]), 2) : loan_interest_rate($opt["count"], $opt["unit"]),
-            "product_id" => $match ? $match["id"] : null,
-        ];
     }
     $fee = loan_processing_fee($conn);
     respond([
@@ -1153,7 +1151,7 @@ function requestLoan(mysqli $conn, array $user, array $input): void
         respond(["status" => "error", "message" => "The smallest loan is UGX 10,000"], 422);
     }
     // The product sets the period, interest, fee and penalty. Older app versions
-    // send only a period: use the active product with that period when there is one.
+    // send only a period: use the active product with that period.
     $category = apiClientCategory($conn, $client_id);
     if ($product_id > 0) {
         $product = loan_product_for_request($conn, $product_id, $category);
@@ -1162,21 +1160,19 @@ function requestLoan(mysqli $conn, array $user, array $input): void
         }
     } else {
         $product = loan_product_matching_term($conn, $category, $loan_period, $period_unit);
-        if (!$product && loan_products_for_client($conn, $category)) {
-            respond(["status" => "error", "message" => "Please update the app and choose a loan product"], 422);
-        }
-        if (!$product && !loan_term_is_valid($loan_period, $period_unit)) {
-            respond(["status" => "error", "message" => "Please choose a repayment period between 2 weeks and 6 months"], 422);
+        if (!$product) {
+            $message = loan_products_for_client($conn, $category)
+                ? "Please update the app and choose a loan product"
+                : "No loan products are available right now. Please try again later.";
+            respond(["status" => "error", "message" => $message], 422);
         }
     }
-    if ($product) {
-        $productError = loan_product_amount_error($product, $amount);
-        if ($productError !== "") {
-            respond(["status" => "error", "message" => $productError], 422);
-        }
-        $loan_period = $product["period"];
-        $period_unit = $product["period_unit"];
+    $productError = loan_product_amount_error($product, $amount);
+    if ($productError !== "") {
+        respond(["status" => "error", "message" => $productError], 422);
     }
+    $loan_period = $product["period"];
+    $period_unit = $product["period_unit"];
 
     $stmt = $conn->prepare("SELECT loan_limit FROM customers WHERE user_id = ? LIMIT 1");
     $stmt->bind_param("i", $client_id);
@@ -1215,7 +1211,7 @@ function requestLoan(mysqli $conn, array $user, array $input): void
     }
 
     // Provisional figures for the requested amount; recalculated on the offer.
-    $quote = loan_quote($conn, $amount, $loan_period, $period_unit);
+    $quote = loan_product_quote($product, $amount);
     $interest_rate = $quote["interest_rate"];
     $interest = $quote["interest"];
     $sur_charge = 0.0;
@@ -1264,16 +1260,14 @@ function requestLoan(mysqli $conn, array $user, array $input): void
     $loan_id = (int)$stmt->insert_id;
     $stmt->close();
 
-    // Product loans: replace the provisional figures with the product's terms.
-    if ($product) {
-        [$names, $types, $values] = loan_product_existing_columns($conn, loan_product_request_columns($product, $amount));
-        $stmt = $conn->prepare("UPDATE loan SET " . implode(" = ?, ", $names) . " = ? WHERE id = ?");
-        $types .= "i";
-        $values[] = $loan_id;
-        $stmt->bind_param($types, ...$values);
-        $stmt->execute();
-        $stmt->close();
-    }
+    // Save the product's terms on the loan.
+    [$names, $types, $values] = loan_product_existing_columns($conn, loan_product_request_columns($product, $amount));
+    $stmt = $conn->prepare("UPDATE loan SET " . implode(" = ?, ", $names) . " = ? WHERE id = ?");
+    $types .= "i";
+    $values[] = $loan_id;
+    $stmt->bind_param($types, ...$values);
+    $stmt->execute();
+    $stmt->close();
 
     // Tag the request and assign a loan officer so it shows in Pending Loans.
     $assignedOfficerId = loan_finalize_new_request($conn, $loan_id, "customer");

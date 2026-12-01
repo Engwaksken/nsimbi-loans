@@ -3,6 +3,7 @@ session_start();
 require 'db.php';
 require_once __DIR__ . '/../php/mail-function.php';
 require_once __DIR__ . '/../includes/loan_workflow.php';
+require_once __DIR__ . '/../includes/loan_products.php';
 
 date_default_timezone_set('Africa/Nairobi');
 
@@ -13,7 +14,7 @@ $userName = trim("$fname $lname");
 $userEmail = $_SESSION['email'] ?? '';
 
 $amount = floatval($_POST['amount'] ?? 0);
-$loan_period = intval($_POST['loan_period'] ?? 0);
+$product_id = intval($_POST['product_id'] ?? 0);
 $loan_method = $_POST['loan_method'] ?? '';
 $phone = $_POST['phone'] ?? '';
 $bank_name = $_POST['bank_name'] ?? '';
@@ -26,8 +27,18 @@ function redirect_with_message($message, $type = 'error', $location = 'requestin
     exit;
 }
 
-if (!$client_id || $amount <= 0 || !$loan_period || !$loan_method) {
+if (!$client_id || $amount <= 0 || !$loan_method) {
     redirect_with_message("Invalid input. Please try again.");
+}
+
+// Staff loans are priced by a loan product available to Staff.
+$product = loan_product_for_request($conn, $product_id, 'staff');
+if (!$product) {
+    redirect_with_message("Please choose a loan product.");
+}
+$product_error = loan_product_amount_error($product, $amount);
+if ($product_error !== '') {
+    redirect_with_message($product_error);
 }
 
 $get_client = $conn->query("SELECT * FROM members WHERE user_id='$client_id'");
@@ -51,13 +62,15 @@ if ($get_loan->num_rows > 0) {
     }
 }
 
-// Calculate interest and due date (matches reviewer approval rates).
-$interest_rate = $loan_period === 1 ? 10.0 : 6.6;
-$interest = round($amount * ($interest_rate / 100), 2);
-$loan_balance = $amount + $interest;
+// Interest, balance and due date from the product (all its terms are saved below).
+$quote = loan_product_quote($product, $amount);
+$interest_rate = $product['interest_rate'];
+$interest = $quote['interest'];
+$loan_balance = $quote['total_repayment'];
+$loan_period = $product['period'];
 $status = "PENDING";
 
-$due_date = (new DateTime())->modify("+$loan_period months")->format("Y-m-d H:i:s");
+$due_date = loan_term_due_date($product['period'], $product['period_unit']);
 
 // Insert loan
 $stmt = $conn->prepare("INSERT INTO loan (amount, interest_rate, client_id, status, interest, due_date, loan_balance, loan_period, loan_method, phone, bank_name, bank_account)
@@ -66,6 +79,21 @@ $stmt->bind_param("dddsssdsssss", $amount, $interest_rate, $client_id, $status, 
 
 if ($stmt->execute()) {
     $loan_id = (int)$stmt->insert_id;
+    $stmt->close();
+
+    // Save the product's terms (period unit, fee, penalty, installments...) on the loan.
+    [$names, $types, $values] = loan_product_existing_columns(
+        $conn,
+        loan_product_request_columns($product, $amount) + ['requested_amount' => ['d', $amount]]
+    );
+    if ($names) {
+        $terms_stmt = $conn->prepare('UPDATE loan SET ' . implode(' = ?, ', $names) . ' = ? WHERE id = ?');
+        $types .= 'i';
+        $values[] = $loan_id;
+        $terms_stmt->bind_param($types, ...$values);
+        $terms_stmt->execute();
+        $terms_stmt->close();
+    }
 
     // Tag this as a staff/member loan and auto-assign a loan officer.
     loan_finalize_new_request($conn, $loan_id, 'member');

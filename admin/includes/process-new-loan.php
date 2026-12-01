@@ -299,18 +299,19 @@ if (!officer_may_access_client($conn, $clientType, $clientId)) {
 
 /*
 |--------------------------------------------------------------------------
-| Customer loans use a loan product (Loans > Loan Products)
+| Customer and staff (member) loans use a loan product (Loans > Loan Products)
 |--------------------------------------------------------------------------
 | The product sets the period, interest, processing fee and penalty; it must
-| be active, available to the customer's category and cover the amount.
+| be active, available to the client's category (Staff for members) and
+| cover the amount.
 |--------------------------------------------------------------------------
 */
 $product = null;
 
-if ($clientType === 'customer') {
-    $customerCategory = 'business';
+if ($clientType === 'customer' || $clientType === 'member') {
+    $customerCategory = $clientType === 'member' ? 'staff' : 'business';
 
-    if (loanTableHasColumn($conn, 'customers', 'client_category')) {
+    if ($clientType === 'customer' && loanTableHasColumn($conn, 'customers', 'client_category')) {
         $categoryStatement = $conn->prepare(
             'SELECT client_category FROM customers WHERE user_id = ? LIMIT 1'
         );
@@ -325,7 +326,7 @@ if ($clientType === 'customer') {
     $product = loan_product_for_request(
         $conn,
         $productId,
-        $customerCategory === 'new_onboarded' ? 'new_onboarded' : 'business'
+        in_array($customerCategory, ['new_onboarded', 'staff'], true) ? $customerCategory : 'business'
     );
 
     if (!$product) {
@@ -367,16 +368,6 @@ $interestRate = 0.0;
 
 switch ($clientType) {
     case 'member':
-        if ($loanPeriod !== 3) {
-            loanRespond(
-                false,
-                'Staff and member loans must have a three-month period.'
-            );
-        }
-
-        $interestRate = 10.0;
-        break;
-
     case 'customer':
         // Provisional; replaced by the product's terms after the insert.
         $interestRate = $product['interest_rate'];
@@ -860,7 +851,7 @@ try {
     $typeStatement->close();
     $attachmentPaths = loan_attachments_save($conn, $loanId, $attachmentFiles, (int)$_SESSION['logged_in']);
 
-    // Customer loans: save the product's terms and figures on the loan.
+    // Customer and staff loans: save the product's terms and figures on the loan.
     if ($product) {
         [$productColumns, $productTypes, $productValues] = loan_product_existing_columns(
             $conn,

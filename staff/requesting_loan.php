@@ -103,6 +103,10 @@ $message_type = $_SESSION['message_type'] ?? 'info';
 unset($_SESSION['message'], $_SESSION['message_type']);
 
 $can_apply = !$activeLoan;
+
+// Staff loans use the loan products made available to Staff (Admin > Loan Products).
+require_once __DIR__ . '/../includes/loan_products.php';
+$staff_products = loan_products_for_client($conn, 'staff');
 ?>
 
 <link rel="stylesheet" href="assets/css/loanpro.css">
@@ -300,13 +304,20 @@ $can_apply = !$activeLoan;
                                 </div>
 
                                 <div class="col-md-6">
-                                    <label for="loan_period" class="form-label">Loan Period</label>
-                                    <select class="form-select" id="loan_period" name="loan_period" required>
-                                        <option value="" selected disabled>Select period</option>
-                                        <option value="1">1 Month</option>
-                                        <option value="2">2 Months</option>
-                                        <option value="3">3 Months</option>
-                                    </select>
+                                    <label for="product_id" class="form-label">Loan Product</label>
+                                    <?php if ($staff_products): ?>
+                                        <select class="form-select" id="product_id" name="product_id" required>
+                                            <option value="" selected disabled>Select loan product</option>
+                                            <?php foreach ($staff_products as $product): ?>
+                                                <option value="<?= (int)$product['id'] ?>"><?= e(loan_product_label($product)) ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                        <small class="text-muted" id="product_quote"></small>
+                                    <?php else: ?>
+                                        <div class="alert alert-warning mb-0 py-2">
+                                            No staff loan products are available yet. Please contact the administrator.
+                                        </div>
+                                    <?php endif; ?>
                                 </div>
 
                                 <div class="col-md-6">
@@ -376,7 +387,7 @@ $can_apply = !$activeLoan;
                                     Cancel
                                 </a>
 
-                                <button type="submit" name="add" class="btn bg-gradient-primary">
+                                <button type="submit" name="add" class="btn bg-gradient-primary"<?= $staff_products ? '' : ' disabled' ?>>
                                     <i class="fas fa-paper-plane me-1"></i>
                                     Submit Loan Request
                                 </button>
@@ -397,6 +408,7 @@ $can_apply = !$activeLoan;
 </div>
 
 <script src="js/loanpro.js"></script>
+<?= loan_products_script($staff_products) ?>
 
 <script>
 document.addEventListener("DOMContentLoaded", function () {
@@ -432,6 +444,34 @@ document.addEventListener("DOMContentLoaded", function () {
     if (method) {
         method.addEventListener("change", toggleMethodFields);
         toggleMethodFields();
+    }
+
+    // Show what the chosen product costs for the amount entered.
+    const productSelect = document.getElementById("product_id");
+    const amountInput = document.getElementById("amount");
+    const quoteBox = document.getElementById("product_quote");
+
+    function showQuote() {
+        if (!productSelect || !quoteBox) return;
+        const product = window.LoanProducts.get(productSelect.value);
+        if (!product) { quoteBox.textContent = ""; return; }
+        const amount = parseFloat(amountInput.value || "0");
+        const q = window.LoanProducts.quote(product, amount);
+        let text = product.term_label + ", " + window.LoanProducts.rateLabel(product) + ", "
+            + product.repayment_frequency + " repayments.";
+        if (q) {
+            const error = window.LoanProducts.amountError(product, amount);
+            text += error ? " " + error
+                : " You repay UGX " + Math.round(q.total).toLocaleString() + " in " + q.installments
+                  + " installment" + (q.installments === 1 ? "" : "s") + " of about UGX " + q.installment.toLocaleString()
+                  + (q.fee > 0 ? "; processing fee UGX " + q.fee.toLocaleString() + " is taken from the payout." : ".");
+        }
+        quoteBox.textContent = text;
+    }
+
+    if (productSelect) {
+        productSelect.addEventListener("change", showQuote);
+        amountInput.addEventListener("input", showQuote);
     }
 
     if (form) {

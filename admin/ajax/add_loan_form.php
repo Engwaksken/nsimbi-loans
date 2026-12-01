@@ -491,12 +491,12 @@ $totalEligible += count($organisations);
 
 /*
 |--------------------------------------------------------------------------
-| Loan products for customer loans
+| Loan products for customer and staff (member) loans
 |--------------------------------------------------------------------------
 */
 $loanProducts = [];
 
-foreach (['business', 'new_onboarded'] as $productCategory) {
+foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
     foreach (loan_products_for_client($conn, $productCategory) as $productRow) {
         $loanProducts[$productRow['id']] = $productRow;
     }
@@ -547,22 +547,22 @@ foreach (['business', 'new_onboarded'] as $productCategory) {
         /*
          * Validate the loan period according to the selected client type.
          *
-         * Customer: 1-6 months
-         * Member / Staff: fixed at 3 months
+         * Customer and member / staff: set by the loan product
          * Startup / organisation: 1-36 months
          */
         var productSelect = form.querySelector('[name=product_id]');
         var productOption = productSelect && productSelect.selectedOptions
             ? productSelect.selectedOptions[0]
             : null;
+        var usesProduct = clientType.value === 'customer' || clientType.value === 'member';
 
         if (
-            clientType.value === 'customer' &&
+            usesProduct &&
             (!productOption || !productOption.value)
         ) {
             messageBox.className = 'alert alert-danger';
             messageBox.textContent =
-                'Please choose a loan product for this customer.';
+                'Please choose a loan product for this client.';
             messageBox.style.display = 'block';
 
             if (productSelect && productSelect.focus) productSelect.focus();
@@ -570,7 +570,7 @@ foreach (['business', 'new_onboarded'] as $productCategory) {
             return false;
         }
 
-        if (clientType.value === 'customer') {
+        if (usesProduct) {
             var chosenProduct = JSON.parse(productOption.getAttribute('data-product'));
             var chosenAmount = parseFloat(amount.value) || 0;
             var productMax = chosenProduct.maximum_amount;
@@ -589,20 +589,6 @@ foreach (['business', 'new_onboarded'] as $productCategory) {
 
                 return false;
             }
-        }
-
-        if (
-            clientType.value === 'member' &&
-            selectedPeriod !== 3
-        ) {
-            messageBox.className = 'alert alert-danger';
-            messageBox.textContent =
-                'Staff and member loans must use a 3-month period.';
-            messageBox.style.display = 'block';
-
-            loanPeriod.focus();
-
-            return false;
         }
 
         if (
@@ -788,10 +774,13 @@ foreach (['business', 'new_onboarded'] as $productCategory) {
                     var productGroup = form.querySelector('[data-product-group]');
                     var productSelect = form.querySelector('[name=product_id]');
                     var periodGroup = form.querySelector('[data-period-group]');
-                    var isCustomer = clientType === 'customer';
-                    var category = isCustomer && this.selectedOptions[0]
-                        ? (this.selectedOptions[0].getAttribute('data-category') || 'business')
-                        : '';
+                    /* Customers and staff (members) borrow on a loan product. */
+                    var isCustomer = clientType === 'customer' || clientType === 'member';
+                    var category = clientType === 'member'
+                        ? 'staff'
+                        : (clientType === 'customer' && this.selectedOptions[0]
+                            ? (this.selectedOptions[0].getAttribute('data-category') || 'business')
+                            : '');
 
                     productGroup.style.display = isCustomer ? '' : 'none';
                     periodGroup.style.display = isCustomer ? 'none' : '';
@@ -804,7 +793,10 @@ foreach (['business', 'new_onboarded'] as $productCategory) {
                     Array.prototype.forEach.call(productSelect.options, function (option) {
                         var cat = option.getAttribute('data-category');
                         if (!cat) return;
-                        var show = cat === 'all' || cat === category;
+                        /* Staff see only staff products; clients never see them. */
+                        var show = category === 'staff'
+                            ? cat === 'staff'
+                            : cat !== 'staff' && (cat === 'all' || cat === category);
                         option.hidden = !show;
                         option.disabled = !show;
                     });
@@ -834,15 +826,7 @@ foreach (['business', 'new_onboarded'] as $productCategory) {
                         loanPeriod.appendChild(option);
                     };
 
-                    if (clientType === 'member') {
-                        addMonth(3);
-
-                        loanPeriod.value = '3';
-                        rateDisplay.value = '10%';
-
-                        periodHelp.textContent =
-                            'Staff and member loans are fixed at 3 months.';
-                    } else if (clientType === 'customer') {
+                    if (isCustomer) {
                         rateDisplay.value = 'Select a loan product';
                         periodHelp.textContent = '';
                     } else if (clientType === 'startup' || clientType === 'organisation') {
@@ -947,7 +931,7 @@ foreach (['business', 'new_onboarded'] as $productCategory) {
             >
         </div>
 
-        <!-- Loan product (customers) -->
+        <!-- Loan product (customers and staff) -->
         <div
             class="form-group"
             style="grid-column:1/-1;display:none"
@@ -1000,7 +984,7 @@ foreach (['business', 'new_onboarded'] as $productCategory) {
                 </select>
             <?php else: ?>
                 <div class="alert alert-warning mb-0">
-                    No active loan products. Add one under Loans &gt; Loan Products before issuing customer loans.
+                    No active loan products. Add one under Loans &gt; Loan Products before issuing customer or staff loans.
                 </div>
                 <input type="hidden" name="product_id" value="">
             <?php endif; ?>
@@ -1030,7 +1014,7 @@ foreach (['business', 'new_onboarded'] as $productCategory) {
             >
         </div>
 
-        <!-- Loan period (members, startups, organisations) -->
+        <!-- Loan period (startups, organisations) -->
         <div class="form-group" data-period-group>
             <label
                 class="form-label"
@@ -1053,19 +1037,7 @@ foreach (['business', 'new_onboarded'] as $productCategory) {
                     var rateDisplay =
                         form.querySelector('[data-interest-rate]');
 
-                    if (clientType === 'customer') {
-                        if (this.value === '1') {
-                            rateDisplay.value = '10%';
-                        } else if (this.value !== '') {
-                            rateDisplay.value = '6.6%';
-                        } else {
-                            rateDisplay.value =
-                                'Select loan period';
-                        }
-                    } else if (clientType === 'member') {
-                        rateDisplay.value =
-                            this.value === '3' ? '10%' : '';
-                    } else if (clientType === 'startup' || clientType === 'organisation') {
+                    if (clientType === 'startup' || clientType === 'organisation') {
                         /* Same tiers as startup_loan_rate() in includes/loan_financing.php. */
                         var months = parseInt(this.value, 10);
                         if (!months) {

@@ -206,30 +206,21 @@ function loan_term_due_date(int $count, string $unit, ?DateTimeImmutable $from =
     return $from->add(loan_term_interval($count, $unit))->format('Y-m-d H:i:s');
 }
 
-/**
- * Flat interest rate (%) on the principal for the whole term.
- * Same pricing as before: 10% for a term of one month or less, 6.6% for
- * longer terms. Short weekly terms are priced like one month.
- */
-function loan_interest_rate(int $count, string $unit): float
-{
-    if (loan_term_unit($unit) === 'week') {
-        return 10.0;
-    }
-    return $count <= 1 ? 10.0 : 6.6;
-}
-
 /** Number of installments: weekly for week terms, monthly otherwise. */
 function loan_installment_count(int $count, string $unit): int
 {
     return max(1, $count);
 }
 
-/** Interest, total repayable, installment and payout for a principal. */
-function loan_quote(mysqli $conn, float $principal, int $count, string $unit): array
+/**
+ * Interest, total repayable, installment and payout for a principal at a flat
+ * $rate (% of the principal for the whole term). Used for older loans that
+ * have no loan product; new loans are priced by loan_product_quote().
+ */
+function loan_quote(mysqli $conn, float $principal, int $count, string $unit, float $rate): array
 {
     $unit = loan_term_unit($unit);
-    $rate = loan_interest_rate($count, $unit);
+    $rate = max(0.0, $rate);
     $interest = round($principal * $rate / 100, 2);
     $total = $principal + $interest;
     $installments = loan_installment_count($count, $unit);

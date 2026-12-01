@@ -2,9 +2,9 @@
 declare(strict_types=1);
 
 /*
- * Loans > Loan Settings: the processing fee taken from each payout, the loan
- * officer district rules, and a read-only view of the repayment terms and
- * interest rates the app offers. One tab each; changes are made in modals.
+ * Loans > Loan Settings: the processing fee taken from each payout and the
+ * loan officer district rules. One tab each; changes are made in modals.
+ * Periods and interest rates come from Loans > Loan Products.
  * Reviewers (role 1) only.
  */
 
@@ -107,7 +107,6 @@ unset($_SESSION['loan_settings_flash']);
 $tabs = [
     'fee'      => ['fa-receipt', 'Processing fee'],
     'officers' => ['fa-user-tie', 'Loan officers'],
-    'terms'    => ['fa-calendar-alt', 'Repayment terms'],
 ];
 $activeTab = isset($tabs[$_GET['tab'] ?? '']) ? (string)$_GET['tab'] : 'fee';
 
@@ -129,7 +128,7 @@ require "nav-head.php";
 <div class="ls-page">
     <div class="mb-3">
         <h4 class="mb-0 fw-bold">Loan Settings</h4>
-        <div class="text-muted fs-sm">Processing fee, loan officer assignment and the repayment terms offered in the app.</div>
+        <div class="text-muted fs-sm">Processing fee and loan officer assignment. Periods and interest rates are set under Loan Products.</div>
     </div>
 
     <?php if ($flashMsg !== '' && $reopenModal === ''): ?>
@@ -220,32 +219,6 @@ require "nav-head.php";
                         </tbody>
                     </table>
                 <?php endif; ?>
-            </div>
-
-            <!-- Repayment terms -->
-            <div class="profile-tab-pane<?= $activeTab === 'terms' ? ' active' : '' ?>" id="tab-terms" role="tabpanel">
-                <div class="ls-pane-head">
-                    <div>
-                        <h5>Repayment terms in the app</h5>
-                        <p class="fs-sm text-muted mb-0">
-                            Interest is a flat rate on the approved amount for the whole term
-                            (includes/loan_offers.php, <code>loan_interest_rate()</code>).
-                        </p>
-                    </div>
-                </div>
-                <table class="ls-table">
-                    <thead><tr><th>Term</th><th>Interest</th><th>On UGX 300,000 you repay</th></tr></thead>
-                    <tbody>
-                    <?php foreach (loan_term_options() as $opt):
-                        $rate = loan_interest_rate($opt['count'], $opt['unit']); ?>
-                        <tr>
-                            <td><?= h($opt['label']) ?></td>
-                            <td><?= h(rtrim(rtrim(number_format($rate, 2), '0'), '.')) ?>%</td>
-                            <td><?= h(loan_money(300000 + 300000 * $rate / 100)) ?></td>
-                        </tr>
-                    <?php endforeach; ?>
-                    </tbody>
-                </table>
             </div>
         </div>
     </div>

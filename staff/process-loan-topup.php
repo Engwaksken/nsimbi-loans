@@ -19,18 +19,24 @@ require_once dirname(__DIR__) . '/includes/officer_assignment.php';
 require_once dirname(__DIR__) . '/admin/loan_audit.php';
 require_once dirname(__DIR__) . '/php/mail-function.php';
 require_once dirname(__DIR__) . '/includes/topup_notify.php';
+require_once dirname(__DIR__) . '/includes/loan_products.php';
 
 date_default_timezone_set('Africa/Nairobi');
 
 const TOPUP_OFFICER_NAME = 'Esther Kayondo';
-const TOPUP_MEMBER_PERIOD = 3;      // staff top-ups are always 3 months
-const TOPUP_MEMBER_RATE = 10.0;     // matches admin/includes/process-loan-topup.php
 
 function topup_back(string $message, string $type = 'error'): never
 {
     $_SESSION[$type === 'success' ? 'success' : 'error'] = $message;
     header('Location: loans.php');
     exit;
+}
+
+/** The loan's period in whole months (weeks rounded up), at least 1. */
+function topup_period_months(array $loan): int
+{
+    $count = max(1, (int)($loan['loan_period'] ?? 1));
+    return max(1, (int)ceil(loan_product_term_months($count, (string)($loan['loan_period_unit'] ?? 'month'))));
 }
 
 function topup_money(float $value): string
@@ -116,10 +122,12 @@ if ($officerId <= 0) {
     error_log('Staff top-up: ' . TOPUP_OFFICER_NAME . ' not found as an active loan officer; using loan officer #' . $officerId);
 }
 
-$proposedInterest = $amount * (TOPUP_MEMBER_RATE / 100);
+// The top-up runs for the loan's own period at its loan product's rate.
+$period = topup_period_months($loan);
+$pricing = loan_topup_pricing($loan, $amount, $period);
+$proposedInterest = $pricing['interest'];
 $clientType = 'member';
-$period = TOPUP_MEMBER_PERIOD;
-$rate = TOPUP_MEMBER_RATE;
+$rate = $pricing['rate'];
 $officerParam = $officerId > 0 ? $officerId : null;
 
 // With an officer, the request starts on the officer's Top-Up Reviews page

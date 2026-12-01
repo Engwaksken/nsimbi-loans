@@ -6,6 +6,8 @@ session_start();
 
 require "db.php";
 require_once __DIR__ . "/loan_audit.php";
+require_once __DIR__ . '/../includes/loan_products.php';
+require_once __DIR__ . '/../includes/loan_financing.php';
 require_once __DIR__ . '/../php/mail-function.php';
 
 date_default_timezone_set('Africa/Nairobi');
@@ -41,25 +43,17 @@ function redirectWithAlert(string $message, string $url = 'disbursement.php'): v
 }
 
 
-function getInterestRate(string $clientType, int $period): float
+/**
+ * Rate and interest for a top-up: product loans (customers and staff) use the
+ * product terms saved on the loan; startups use the startup tiers.
+ */
+function topupPricing(array $loan, string $clientType, float $amount, int $months): array
 {
-    if ($clientType === 'member') {
-        if ($period !== 3) {
-            throw new RuntimeException('Staff/member top-up must be for 3 months.');
-        }
-
-        return 10.0;
-    }
-
-    if ($clientType === 'customer') {
-        return $period === 1 ? 10.0 : 6.6;
-    }
-
     if ($clientType === 'startup') {
-        return 6.0;
+        $rate = startup_loan_rate($months);
+        return ['rate' => $rate, 'interest' => round($amount * $rate / 100, 2)];
     }
-
-    throw new RuntimeException('Invalid client type.');
+    return loan_topup_pricing($loan, $amount, $months);
 }
 
 if (!$topupId || $topupId <= 0) {
@@ -117,8 +111,9 @@ try {
         throw new RuntimeException('No outstanding loan found for this client.');
     }
 
-    $newRate = getInterestRate($clientType, $newPeriod);
-    $newInterest = $newAmount * ($newRate / 100);
+    $pricing = topupPricing($loan, $clientType, $newAmount, $newPeriod);
+    $newRate = $pricing['rate'];
+    $newInterest = $pricing['interest'];
 
     $oldAmount   = (float)($loan['amount'] ?? 0);
     $oldBalance  = (float)($loan['loan_balance'] ?? 0);

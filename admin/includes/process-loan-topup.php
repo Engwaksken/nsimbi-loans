@@ -6,6 +6,8 @@ session_start();
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../services_check.php';
 require_once __DIR__ . '/../loan_audit.php';
+require_once __DIR__ . '/../../includes/loan_products.php';
+require_once __DIR__ . '/../../includes/loan_financing.php';
 
 date_default_timezone_set('Africa/Nairobi');
 
@@ -32,25 +34,17 @@ function cleanMoney($value): float
 // reviewer a proposed rate/amount. The authoritative rate is recalculated
 // at disbursement time, since rates could change between request and
 // disbursement and the loan shouldn't be locked to a stale figure.
-function getInterestRate(string $clientType, int $period): float
+/**
+ * Rate and interest for a top-up: product loans (customers and staff) use the
+ * product terms saved on the loan; startups use the startup tiers.
+ */
+function topupPricing(array $loan, string $clientType, float $amount, int $months): array
 {
-    if ($clientType === 'member') {
-        if ($period !== 3) {
-            throw new RuntimeException('Staff/member top-up must be for 3 months.');
-        }
-
-        return 10.0;
-    }
-
-    if ($clientType === 'customer') {
-        return $period === 1 ? 10.0 : 6.6;
-    }
-
     if ($clientType === 'startup') {
-        return 6.0;
+        $rate = startup_loan_rate($months);
+        return ['rate' => $rate, 'interest' => round($amount * $rate / 100, 2)];
     }
-
-    throw new RuntimeException('Invalid client type.');
+    return loan_topup_pricing($loan, $amount, $months);
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -83,17 +77,10 @@ if (!in_array($clientType, ['customer', 'member', 'startup'], true)) {
     flashRedirect('Invalid client type.');
 }
 
-try {
-    $proposedRate = getInterestRate($clientType, $newPeriod);
-    $proposedInterest = $newAmount * ($proposedRate / 100);
-} catch (Throwable $e) {
-    flashRedirect($e->getMessage());
-}
-
 // Confirm the loan is a real, currently-outstanding loan for this client,
 // and make sure there isn't already an active top-up request in flight.
 $loanStmt = $conn->prepare("
-    SELECT id, loan_balance
+    SELECT *
     FROM loan
     WHERE id = ? AND client_id = ? AND status = 'OUTSTANDING'
     LIMIT 1
@@ -106,6 +93,10 @@ $loanStmt->close();
 if (!$loan) {
     flashRedirect('No outstanding loan found for this client.');
 }
+
+$pricing = topupPricing($loan, $clientType, $newAmount, $newPeriod);
+$proposedRate = $pricing['rate'];
+$proposedInterest = $pricing['interest'];
 
 $existingStmt = $conn->prepare("
     SELECT id FROM loan_topup_requests

@@ -20,6 +20,10 @@ $conn->set_charset("utf8mb4");
 
 $client_id = (int)$_SESSION['logged_in'];
 
+// Staff loans use the loan products made available to Staff (Admin > Loan Products).
+require_once __DIR__ . '/../includes/loan_products.php';
+$staff_products = loan_products_for_client($conn, 'staff');
+
 function e($value): string
 {
     return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
@@ -37,6 +41,8 @@ $stmt = $conn->prepare("
         interest,
         interest_rate,
         loan_period,
+        loan_period_unit,
+        loan_product_id,
         loan_balance,
         status,
         datetime,
@@ -275,7 +281,7 @@ $stmt->close();
 
                                 <td class="fw-bold"><?= money($amount) ?></td>
                                 <td><?= money($interest) ?></td>
-                                <td><?= $period ?> Month(s)</td>
+                                <td><?= e(loan_term_label(max(1, $period), (string)($loan['loan_period_unit'] ?? 'month'))) ?></td>
                                 <td class="fw-bold text-danger"><?= money($balance) ?></td>
 
                                 <td>
@@ -294,7 +300,7 @@ $stmt->close();
                                         onclick='openEditModal(<?= json_encode([
                                             "id" => $loanId,
                                             "amount" => $amount,
-                                            "loan_period" => $period
+                                            "product_id" => (int)($loan['loan_product_id'] ?? 0)
                                         ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'
                                     >
                                         <i class="fas fa-edit me-1"></i>
@@ -355,17 +361,20 @@ $stmt->close();
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label">Loan Period</label>
-                    <select name="loan_period" id="edit_loan_period" class="form-select" required>
-                        <option value="">Select period</option>
-                        <option value="1">1 Month</option>
-                        <option value="2">2 Months</option>
-                        <option value="3">3 Months</option>
+                    <label class="form-label">Loan Product</label>
+                    <select name="product_id" id="edit_product_id" class="form-select" required>
+                        <option value="">Select loan product</option>
+                        <?php foreach ($staff_products as $product): ?>
+                            <option value="<?= (int)$product['id'] ?>"><?= e(loan_product_label($product)) ?></option>
+                        <?php endforeach; ?>
                     </select>
+                    <?php if (!$staff_products): ?>
+                        <small class="text-danger">No staff loan products are available. Please contact the administrator.</small>
+                    <?php endif; ?>
                 </div>
 
                 <div class="alert alert-info mb-0">
-                    Interest and loan balance will be recalculated automatically.
+                    The loan product sets the period and interest; the balance is recalculated automatically.
                 </div>
             </div>
 
@@ -490,7 +499,7 @@ function openEditModal(loan) {
 
     document.getElementById("edit_loan_id").value = loan.id || "";
     document.getElementById("edit_amount").value = loan.amount || "";
-    document.getElementById("edit_loan_period").value = loan.loan_period || "";
+    document.getElementById("edit_product_id").value = loan.product_id || "";
 
     openModalFallback("editLoanModal");
 }

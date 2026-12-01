@@ -382,6 +382,14 @@ $stmt->close();
                                             data-principal="<?= e((string)$loan['computed_principal']) ?>"
                                             data-interest="<?= e((string)$loan['computed_interest']) ?>"
                                             data-outstanding="<?= e((string)$loan['computed_outstanding']) ?>"
+                                            data-period="<?php
+                                                // Same period as staff/process-loan-topup.php: the loan's own, in months.
+                                                $topupCount = max(1, (int)($loan['loan_period'] ?? 1));
+                                                $topupMonths = (string)($loan['loan_period_unit'] ?? 'month') === 'week'
+                                                    ? max(1, (int)ceil($topupCount / 4))
+                                                    : $topupCount;
+                                                echo e($topupMonths . ' month' . ($topupMonths === 1 ? '' : 's'));
+                                            ?>"
                                         >
                                             <i class="fas fa-plus-circle me-1"></i> Topup
                                         </button>
@@ -461,7 +469,8 @@ $stmt->close();
 
                 <div class="mb-3">
                     <label class="form-label">Top-up Period</label>
-                    <input type="text" class="form-control" value="3 months" readonly>
+                    <input type="text" class="form-control" id="topup_period" readonly>
+                    <small class="text-muted">The same period and interest rate as your current loan.</small>
                 </div>
 
                 <div class="mb-3">
@@ -515,6 +524,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
             document.getElementById("topup_outstanding").value =
                 parseFloat(this.dataset.outstanding || 0).toFixed(2);
+
+            document.getElementById("topup_period").value =
+                this.dataset.period || "";
 
             if (typeof bootstrap !== "undefined" && bootstrap.Modal) {
                 bootstrap.Modal.getOrCreateInstance(modalEl).show();

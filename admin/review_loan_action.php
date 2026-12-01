@@ -270,15 +270,17 @@ foreach ($ids as $id) {
             $period = max(1, min(120, (int)($loan['loan_period'] ?? 1)));
             $isStartupOrOrganisation = (int)($loan['organisation_id'] ?? 0) > 0
                 || in_array(strtolower(trim((string)($loan['client_type'] ?? ''))), ['startup', 'organisation'], true);
-            // Startup / organisation loans keep the tiered rate they were created with.
-            $rate = $isStartupOrOrganisation ? startup_loan_rate($period) : ($period === 1 ? 10.0 : 6.6);
-            $dueDate = (new DateTimeImmutable('now'))->add(new DateInterval('P' . $period . 'M'))->format('Y-m-d H:i:s');
+            // Startup / organisation loans keep the tiered rate they were created with;
+            // staff loans keep the rate of the loan product they were requested on.
+            $rate = $isStartupOrOrganisation ? startup_loan_rate($period) : (float)($loan['interest_rate'] ?? 0);
+            $rateNote = (int)($loan['loan_product_id'] ?? 0) > 0 ? '% per month' : '%';
+            $dueDate = loan_term_due_date($period, (string)($loan['loan_period_unit'] ?? 'month'));
             $newStatus = 'OUTSTANDING';
             $s = $conn->prepare("UPDATE loan SET status = ?, interest_rate = ?, due_date = ? WHERE id = ? AND UPPER(TRIM(status)) IN ('PENDING','INFO_PROVIDED')");
             $s->bind_param('sdsi', $newStatus, $rate, $dueDate, $id);
             $auditAction = 'approved'; $auditReason = null;
             $notification = ['Your Loan Has Been Approved - Nsimbi Impact',
-                '<h3>Dear '.htmlValue($clientName).',</h3><p>Your loan of UGX '.htmlValue($amount).' has been approved.</p><p>Interest rate: '.htmlValue((string)$rate).'%</p><p>Due date: '.htmlValue($dueDate).'</p><p>'.nl2br(htmlValue($comments)).'</p>'];
+                '<h3>Dear '.htmlValue($clientName).',</h3><p>Your loan of UGX '.htmlValue($amount).' has been approved.</p><p>Interest rate: '.htmlValue((string)$rate).$rateNote.'</p><p>Due date: '.htmlValue($dueDate).'</p><p>'.nl2br(htmlValue($comments)).'</p>'];
         } elseif ($action === 'reject') {
             $newStatus = 'REJECTED';
             if ($hasRejectionReason) {

@@ -12,19 +12,20 @@ declare(strict_types=1);
  *  - a flat processing fee in UGX, taken off the payout,
  *  - a penalty rate: % of the unpaid balance (excluding earlier penalties),
  *    charged the day after the due date and again every 30 days while unpaid,
- *  - which clients may use it (all, business, new_onboarded).
+ *  - who may use it: all clients, business clients, new onboarded clients
+ *    or staff. Staff (members) see only staff products; clients never do.
  *
  * The product's terms are copied onto the loan when it is requested
  * (loan_product_id, interest_rate, processing_fee, penalty_rate, ...), so
- * later edits to a product never change loans that already exist. Loans
- * without a product keep the older built-in pricing (loan_quote()).
+ * later edits to a product never change loans that already exist. Older
+ * loans without a product are priced at the rate stored on the loan.
  */
 
 require_once __DIR__ . '/loan_offers.php';
 require_once __DIR__ . '/loan_workflow.php';
 
 const LOAN_PRODUCT_FREQUENCIES = ['daily' => 'Daily', 'weekly' => 'Weekly', 'monthly' => 'Monthly', 'quarterly' => 'Quarterly', 'yearly' => 'Yearly'];
-const LOAN_PRODUCT_CATEGORIES  = ['all' => 'All clients', 'business' => 'Business clients', 'new_onboarded' => 'New onboarded clients'];
+const LOAN_PRODUCT_CATEGORIES  = ['all' => 'All clients', 'business' => 'Business clients', 'new_onboarded' => 'New onboarded clients', 'staff' => 'Staff'];
 const LOAN_PENALTY_PERIOD_DAYS = 30;
 
 /* ---------------------------------------------------------------------------
@@ -83,14 +84,23 @@ function loan_products_ensure_schema(mysqli $conn): void
  | Products
  * ------------------------------------------------------------------------- */
 
-/** Active products a client of this category may pick, cheapest period first. */
+/**
+ * Active products a borrower of this category may pick, shortest period first.
+ * 'staff' gets only staff products; client categories get 'all' plus their own.
+ */
 function loan_products_for_client(mysqli $conn, string $clientCategory): array
 {
     loan_products_ensure_schema($conn);
-    $category = $clientCategory === 'new_onboarded' ? 'new_onboarded' : 'business';
+    if ($clientCategory === 'staff') {
+        $category = 'staff';
+        $categorySql = 'client_category = ?';
+    } else {
+        $category = $clientCategory === 'new_onboarded' ? 'new_onboarded' : 'business';
+        $categorySql = "client_category IN ('all', ?)";
+    }
     $stmt = $conn->prepare("
         SELECT * FROM loan_products
-        WHERE LOWER(status) = 'active' AND client_category IN ('all', ?)
+        WHERE LOWER(status) = 'active' AND {$categorySql}
         ORDER BY (CASE WHEN period_unit = 'week' THEN loan_period_months ELSE loan_period_months * 4 END), product_name
     ");
     $stmt->bind_param('s', $category);
@@ -300,14 +310,40 @@ function loan_product_terms_from_loan(array $loan): ?array
     ];
 }
 
-/** Quote for any loan: its product terms when it has a product, the older pricing otherwise. */
+/** Quote for any loan: its product terms, or for an older loan the flat rate stored on it. */
 function loan_quote_for_loan(mysqli $conn, array $loan, float $principal): array
 {
     $terms = loan_product_terms_from_loan($loan);
     if ($terms) {
         return loan_product_quote($terms, $principal);
     }
-    return loan_quote($conn, $principal, max(1, (int)($loan['loan_period'] ?? 1)), (string)($loan['loan_period_unit'] ?? 'month'));
+    return loan_quote(
+        $conn,
+        $principal,
+        max(1, (int)($loan['loan_period'] ?? 1)),
+        (string)($loan['loan_period_unit'] ?? 'month'),
+        (float)($loan['interest_rate'] ?? 0)
+    );
+}
+
+/**
+ * Rate and interest for topping up an existing loan by $amount over $months.
+ * Product loans use the product terms copied onto the loan; older loans use
+ * the flat rate stored on the loan.
+ *
+ * @return array{rate: float, interest: float}
+ */
+function loan_topup_pricing(array $loan, float $amount, int $months): array
+{
+    $terms = loan_product_terms_from_loan($loan);
+    if ($terms) {
+        $terms['period'] = max(1, $months);
+        $terms['period_unit'] = 'month';
+        $quote = loan_product_quote($terms, $amount);
+        return ['rate' => $quote['interest_rate'], 'interest' => $quote['interest']];
+    }
+    $rate = (float)($loan['interest_rate'] ?? 0);
+    return ['rate' => $rate, 'interest' => round($amount * $rate / 100, 2)];
 }
 
 /**

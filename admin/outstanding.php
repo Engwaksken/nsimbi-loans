@@ -1264,7 +1264,7 @@ foreach ($loans as $loan) {
                            required>
 
                     <small class="text-muted">
-                        For staff/member, use 3 months.
+                        Interest follows the loan's product.
                     </small>
                 </div>
 
