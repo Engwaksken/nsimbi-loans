@@ -42,7 +42,7 @@ function ai_flash(string $message, string $type = 'success'): void
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($csrf, (string)($_POST['csrf_token'] ?? ''))) {
         ai_flash('Your session expired. Please try again.', 'error');
-        header('Location: ai_settings.php');
+        header('Location: ai_settings.php?tab=' . rawurlencode((string)($_GET['tab'] ?? 'providers')));
         exit;
     }
     $action = (string)($_POST['action'] ?? '');
@@ -105,7 +105,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) {
         ai_flash($e->getMessage(), 'error');
     }
-    header('Location: ai_settings.php');
+    $returnTab = match ($action) {
+        'auto_save' => 'approval',
+        'retention_save', 'cleanup_now' => 'cleanup',
+        default => 'providers',
+    };
+    header('Location: ai_settings.php?tab=' . $returnTab);
     exit;
 }
 
@@ -125,6 +130,16 @@ $autoCap = credit_auto_cap($conn);
 $retentionMonths = credit_retention_months($conn);
 $cleanupRows = credit_cleanup_candidates($conn);
 $cleanupBytes = array_sum(array_map(static fn($r) => (int)$r['file_size'], $cleanupRows));
+
+$tabs = [
+    'providers' => ['fa-plug', 'Providers', count($providers)],
+    'approval'  => ['fa-check-double', 'Automatic approval', null],
+    'cleanup'   => ['fa-broom', 'File clean-up', count($cleanupRows)],
+];
+$activeTab = $editing ? 'providers' : (string)($_GET['tab'] ?? 'providers');
+if (!isset($tabs[$activeTab])) {
+    $activeTab = 'providers';
+}
 
 [$flashMsg, $flashType] = $_SESSION['ai_flash'] ?? ['', ''];
 unset($_SESSION['ai_flash']);
@@ -156,6 +171,14 @@ require "nav-head.php";
 .ai-flash { padding: .7rem 1rem; border-radius: 10px; margin-bottom: 1rem; }
 .ai-flash.success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
 .ai-flash.error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+.ai-tabs { display: flex; gap: .25rem; border-bottom: 1px solid #e5e7eb; margin-bottom: 1rem; overflow-x: auto; }
+.ai-tab { background: none; border: 0; border-bottom: 3px solid transparent; padding: .7rem 1rem; font-weight: 700; color: #64748b; white-space: nowrap; display: inline-flex; align-items: center; gap: .45rem; cursor: pointer; }
+.ai-tab:hover { color: #1e293b; }
+.ai-tab.active { color: var(--primary, #2563eb); border-bottom-color: var(--primary, #2563eb); }
+.ai-tab .count { background: #eef2f7; color: #475569; border-radius: 999px; font-size: .72rem; padding: .05rem .5rem; }
+.ai-tab.active .count { background: rgba(37,99,235,.12); color: var(--primary, #2563eb); }
+.ai-pane { display: none; }
+.ai-pane.active { display: block; }
 .ai-warn { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; border-radius: 10px; padding: .7rem 1rem; margin-bottom: 1rem; }
 </style>
 
@@ -180,6 +203,17 @@ require "nav-head.php";
         </p>
     </div>
 
+    <div class="ai-tabs" role="tablist" aria-label="AI settings">
+        <?php foreach ($tabs as $key => [$icon, $label, $count]): ?>
+            <button type="button" class="ai-tab<?= $key === $activeTab ? ' active' : '' ?>" role="tab" id="tab-<?= $key ?>"
+                    aria-controls="pane-<?= $key ?>" aria-selected="<?= $key === $activeTab ? 'true' : 'false' ?>" data-tab="<?= $key ?>">
+                <i class="fas <?= $icon ?>"></i> <?= h($label) ?>
+                <?php if ($count !== null): ?><span class="count"><?= (int)$count ?></span><?php endif; ?>
+            </button>
+        <?php endforeach; ?>
+    </div>
+
+    <div class="ai-pane<?= $activeTab === 'approval' ? ' active' : '' ?>" id="pane-approval" role="tabpanel" aria-labelledby="tab-approval">
     <div class="ai-card">
         <h5><i class="fas fa-check-double text-primary me-2"></i>Automatic approval</h5>
         <p class="text-muted">
@@ -207,7 +241,9 @@ require "nav-head.php";
             </div>
         </form>
     </div>
+    </div>
 
+    <div class="ai-pane<?= $activeTab === 'cleanup' ? ' active' : '' ?>" id="pane-cleanup" role="tabpanel" aria-labelledby="tab-cleanup">
     <div class="ai-card">
         <h5><i class="fas fa-broom text-primary me-2"></i>Clean up old rejected files</h5>
         <p class="text-muted">
@@ -242,7 +278,9 @@ require "nav-head.php";
             <?php endif; ?>
         </div>
     </div>
+    </div>
 
+    <div class="ai-pane<?= $activeTab === 'providers' ? ' active' : '' ?>" id="pane-providers" role="tabpanel" aria-labelledby="tab-providers">
     <div class="ai-card">
         <h5><?= count($providers) ?> provider<?= count($providers) === 1 ? '' : 's' ?></h5>
         <?php if (!$providers): ?>
@@ -283,7 +321,7 @@ require "nav-head.php";
                                     <button class="btn btn-sm btn-success" name="action" value="activate" type="submit"><i class="fas fa-check me-1"></i>Make active</button>
                                 </form>
                             <?php endif; ?>
-                            <a class="btn btn-sm btn-light" href="ai_settings.php?edit=<?= (int)$p['id'] ?>#providerForm"><i class="fas fa-edit me-1"></i>Edit</a>
+                            <a class="btn btn-sm btn-light" href="ai_settings.php?tab=providers&amp;edit=<?= (int)$p['id'] ?>#providerForm"><i class="fas fa-edit me-1"></i>Edit</a>
                             <form method="post" onsubmit="return confirm('Delete this AI provider?');">
                                 <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
                                 <input type="hidden" name="id" value="<?= (int)$p['id'] ?>">
@@ -333,9 +371,10 @@ require "nav-head.php";
             </div>
             <div class="mt-3 d-flex gap-2">
                 <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i><?= $editing ? 'Save changes' : 'Add provider' ?></button>
-                <?php if ($editing): ?><a href="ai_settings.php" class="btn btn-light">Cancel</a><?php endif; ?>
+                <?php if ($editing): ?><a href="ai_settings.php?tab=providers" class="btn btn-light">Cancel</a><?php endif; ?>
             </div>
         </form>
+    </div>
     </div>
 </div>
 
@@ -352,6 +391,32 @@ require "nav-head.php";
     }
     sel.addEventListener('change', function () { sync(true); });
     sync(false);
+
+    var tabs = document.querySelectorAll('.ai-tab');
+    function show(key) {
+        tabs.forEach(function (t) {
+            var on = t.getAttribute('data-tab') === key;
+            t.classList.toggle('active', on);
+            t.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        document.querySelectorAll('.ai-pane').forEach(function (p) {
+            p.classList.toggle('active', p.id === 'pane-' + key);
+        });
+        var url = new URL(window.location.href);
+        url.searchParams.set('tab', key);
+        if (key !== 'providers') { url.searchParams.delete('edit'); url.hash = ''; }
+        history.replaceState(null, '', url.toString());
+    }
+    tabs.forEach(function (t) {
+        t.addEventListener('click', function () { show(t.getAttribute('data-tab')); });
+        t.addEventListener('keydown', function (e) {
+            if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+            var list = Array.prototype.slice.call(tabs);
+            var next = list[(list.indexOf(t) + (e.key === 'ArrowRight' ? 1 : list.length - 1)) % list.length];
+            next.focus();
+            show(next.getAttribute('data-tab'));
+        });
+    });
 })();
 </script>
 
