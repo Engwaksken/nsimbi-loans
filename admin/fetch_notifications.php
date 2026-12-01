@@ -1,9 +1,17 @@
 <?php
+/*
+ * Admin > Notifications list (JSON for admin/loan_messages.php).
+ * Filters: search, period (see LM_PERIODS) with from/to for a custom range,
+ * and status (read / unread). Returns the table rows, pagination and the
+ * statistics for the chosen period.
+ */
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 require "db.php";
-require_once dirname(__DIR__) . '/includes/officer_assignment.php';
+require_once dirname(__DIR__) . '/includes/loan_messages_filter.php';
+
+header('Content-Type: application/json; charset=utf-8');
 
 // Staff only (same roles as the admin area).
 if (empty($_SESSION['logged_in']) || !in_array((int)($_SESSION['role'] ?? 0), [1, 2, 6], true)) {
@@ -11,76 +19,36 @@ if (empty($_SESSION['logged_in']) || !in_array((int)($_SESSION['role'] ?? 0), [1
     exit;
 }
 
-/** Loan officers: only messages about their own loans or clients. '' for others. */
-function officer_message_sql(): string
-{
-    $officerId = officer_scope_id();
-    if ($officerId <= 0) {
-        return '';
-    }
-    return "(
-        loan_id IN (SELECT id FROM loan WHERE assigned_officer_id = {$officerId})
-        OR (COALESCE(loan_id, 0) = 0 AND (
-            user_id IN (SELECT user_id FROM customers WHERE assigned_officer_id = {$officerId})
-            OR user_id IN (SELECT user_id FROM members WHERE assigned_officer_id = {$officerId})
-        ))
-    )";
-}
-
 function h($v){
     return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
 }
 
 $page   = max(1, (int)($_GET['page'] ?? 1));
-$search = $_GET['search'] ?? '';
-
-$limit  = 10;
+$limit  = 20;
 $offset = ($page - 1) * $limit;
 
-// ===== WHERE =====
-$conditions = [];
-$params = [];
-$types = "";
-
-if ($search !== '') {
-    $conditions[] = "(sender_name LIKE ? OR message_type LIKE ? OR message LIKE ?)";
-    $like = "%$search%";
-    $params = [$like, $like, $like];
-    $types = "sss";
-}
-
-if (officer_message_sql() !== '') {
-    $conditions[] = officer_message_sql();
-}
-
-$where = $conditions ? 'WHERE ' . implode(' AND ', $conditions) : '';
+[$where, $types, $params] = lm_filter_where($_GET);
 
 // ===== COUNT =====
-$countSql = "SELECT COUNT(*) total FROM loan_messages $where";
-$stmt = $conn->prepare($countSql);
-
-if (!empty($params)) {
+$stmt = $conn->prepare("SELECT COUNT(*) total FROM loan_messages $where");
+if ($params) {
     $stmt->bind_param($types, ...$params);
 }
-
 $stmt->execute();
-$totalRows = $stmt->get_result()->fetch_assoc()['total'];
+$totalRows = (int)$stmt->get_result()->fetch_assoc()['total'];
+$stmt->close();
 
-$totalPages = max(1, ceil($totalRows / $limit));
+$totalPages = max(1, (int)ceil($totalRows / $limit));
+if ($page > $totalPages) {
+    $page = $totalPages;
+    $offset = ($page - 1) * $limit;
+}
 
 // ===== DATA =====
-$sql = "SELECT * FROM loan_messages $where ORDER BY created_at DESC LIMIT ? OFFSET ?";
-$stmt = $conn->prepare($sql);
-
-if (!empty($params)) {
-    $types .= "ii";
-    $params[] = $limit;
-    $params[] = $offset;
-    $stmt->bind_param($types, ...$params);
-} else {
-    $stmt->bind_param("ii", $limit, $offset);
-}
-
+$stmt = $conn->prepare("SELECT * FROM loan_messages $where ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?");
+$bindTypes = $types . 'ii';
+$bindValues = array_merge($params, [$limit, $offset]);
+$stmt->bind_param($bindTypes, ...$bindValues);
 $stmt->execute();
 $result = $stmt->get_result();
 
@@ -89,59 +57,60 @@ $rows = '';
 $i = $offset + 1;
 
 while ($row = $result->fetch_assoc()) {
+    $id = (int)$row['id'];
+    $isRead = (int)$row['is_read'] === 1;
 
-    $isRead = $row['is_read'];
-
-$rows .= "
-<tr class='notification-row ".($isRead ? '' : 'unread-row')."' 
-    data-id='{$row['id']}'
-    style='cursor:pointer'>
-
+    $rows .= "
+<tr class='notification-row " . ($isRead ? '' : 'unread-row') . "' data-id='{$id}' style='cursor:pointer'>
+    <td class='lm-check'><input type='checkbox' class='form-check-input lm-select' value='{$id}' aria-label='Select notification {$i}'></td>
     <td>{$i}</td>
-    <td>".h($row['sender_name'])."</td>
-    <td>".h(ucwords(str_replace('_',' ',$row['message_type'])))."</td>
-
+    <td>" . h($row['sender_name']) . "</td>
+    <td>" . h(ucwords(str_replace('_', ' ', (string)$row['message_type']))) . "</td>
     <td>
-        <span class='badge ".($isRead ? 'badge-read' : 'badge-unread')."'>
-            ".($isRead ? 'Read' : 'Unread')."
-        </span>
+        <span class='badge " . ($isRead ? 'badge-read' : 'badge-unread') . "'>" . ($isRead ? 'Read' : 'Unread') . "</span>
     </td>
-
-    <td>".date('M d, Y', strtotime($row['created_at']))."</td>
-
+    <td>" . h(date('M d, Y H:i', strtotime((string)$row['created_at']))) . "</td>
     <td class='text-center'>
-        ".(!$isRead ? "
-            <button class='btn btn-sm btn-outline-primary mark-read-btn'>
+        " . (!$isRead ? "
+            <button type='button' class='btn btn-sm btn-outline-primary mark-read-btn'>
                 <i class='fas fa-check'></i> Read
             </button>
         " : "
             <span class='text-muted small'>Done</span>
-        ")."
+        ") . "
     </td>
-
 </tr>";
     $i++;
 }
+$stmt->close();
 
-// ===== PAGINATION =====
+// ===== PAGINATION (first, last and pages around the current one) =====
 $pagination = '';
-
 if ($totalPages > 1) {
-
-    $pagination .= '<ul class="pagination justify-content-center">';
-
+    $pagination .= '<ul class="pagination justify-content-center flex-wrap">';
+    $shown = 0;
     for ($p = 1; $p <= $totalPages; $p++) {
-        $active = ($p == $page) ? 'active' : '';
-        $pagination .= "<li class='page-item $active'>
-            <a href='#' class='page-link' onclick='loadNotifications($p)'>$p</a>
-        </li>";
+        if ($p !== 1 && $p !== $totalPages && abs($p - $page) > 2) {
+            if ($shown !== -1) {
+                $pagination .= "<li class='page-item disabled'><span class='page-link'>&hellip;</span></li>";
+                $shown = -1;
+            }
+            continue;
+        }
+        $shown = $p;
+        $active = ($p === $page) ? 'active' : '';
+        $pagination .= "<li class='page-item $active'><a href='#' class='page-link' data-page='$p'>$p</a></li>";
     }
-
     $pagination .= '</ul>';
 }
 
-// ===== RETURN JSON =====
+$from = $totalRows ? $offset + 1 : 0;
+$to = min($offset + $limit, $totalRows);
+
 echo json_encode([
-    'rows' => $rows ?: "<tr><td colspan='6' class='text-center'>No data</td></tr>",
-    'pagination' => $pagination
+    'rows'       => $rows ?: "<tr><td colspan='7' class='text-center text-muted py-4'>No notifications match these filters.</td></tr>",
+    'pagination' => $pagination,
+    'summary'    => $totalRows ? "Showing {$from}-{$to} of " . number_format($totalRows) : '',
+    'total'      => $totalRows,
+    'stats'      => lm_stats($conn, $_GET),
 ]);
