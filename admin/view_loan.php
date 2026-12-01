@@ -254,12 +254,16 @@ try {
         }
     }
 
+    // slip_path: payment slips (client uploads and staff Add Payment).
+    require_once dirname(__DIR__) . '/includes/payment_slips.php';
+    payment_slips_ensure_schema($conn);
     $payments = fetchAllRows($conn, "
         SELECT 
             id,
             amount,
             status,
-            datetime
+            datetime,
+            slip_path
         FROM payments
         WHERE loan_id = ?
         ORDER BY datetime ASC, id ASC
@@ -1367,6 +1371,7 @@ require 'nav-head.php';
                                 <th>Date</th>
                                 <th>Amount</th>
                                 <th>Status</th>
+                                <th>Slip</th>
                                 <th class="text-end">Running Balance</th>
                             </tr>
                             </thead>
@@ -1390,6 +1395,14 @@ require 'nav-head.php';
                                         <span class="badge badge-soft-secondary px-3 py-2">
                                             <?= h($payment['status'] ?? 'N/A') ?>
                                         </span>
+                                    </td>
+                                    <td>
+                                        <?php if (!empty($payment['slip_path'])): ?>
+                                            <a href="payment_slip_file.php?id=<?= (int)$payment['id'] ?>" target="_blank" rel="noopener"
+                                               class="btn btn-sm btn-ghost"><i class="fas fa-receipt me-1"></i>View slip</a>
+                                        <?php else: ?>
+                                            <span class="text-muted">-</span>
+                                        <?php endif; ?>
                                     </td>
                                     <td class="text-end">
                                         <strong data-balance="<?= h($runningBalance) ?>">

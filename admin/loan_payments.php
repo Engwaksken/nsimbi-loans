@@ -2,6 +2,9 @@
 declare(strict_types=1);
 
 require "nav-head.php";
+// payments.slip_path: payment slips from clients and staff Add Payment.
+require_once dirname(__DIR__) . '/includes/payment_slips.php';
+payment_slips_ensure_schema($conn);
 
 $phead = "LOAN PAYMENTS REPORT";
 
@@ -56,6 +59,7 @@ $customerSql = "
         p.amount,
         p.status,
         p.datetime,
+        p.slip_path,
         l.id AS loan_id,
         l.client_id,
         l.amount AS loan_amount,
@@ -80,6 +84,7 @@ $memberSql = "
         p.amount,
         p.status,
         p.datetime,
+        p.slip_path,
         l.id AS loan_id,
         l.client_id,
         l.amount AS loan_amount,
@@ -110,6 +115,7 @@ $startupSql = "
         p.amount,
         p.status,
         p.datetime,
+        p.slip_path,
         l.id AS loan_id,
         l.client_id,
         l.amount AS loan_amount,
@@ -134,6 +140,7 @@ $organisationSql = "
         p.amount,
         p.status,
         p.datetime,
+        p.slip_path,
         l.id AS loan_id,
         l.client_id,
         l.amount AS loan_amount,
@@ -525,7 +532,7 @@ if ($openRes) {
                             <th>Loan ID</th>
                             <th class="text-center">Status</th>
                             <th class="text-center">Datetime</th>
-                            <th class="text-center">Receipt</th>
+                            <th class="text-center">Receipt / Slip</th>
                         </tr>
                         </thead>
 
@@ -577,6 +584,12 @@ if ($openRes) {
                                         <a href="receipt.php?payment_id=<?= (int)$row['payment_id'] ?>" target="_blank" class="receipt-link">
                                             <i class="fas fa-receipt"></i> View
                                         </a>
+                                        <?php if (!empty($row['slip_path'])): ?>
+                                            <br>
+                                            <a href="payment_slip_file.php?id=<?= (int)$row['payment_id'] ?>" target="_blank" rel="noopener" class="receipt-link">
+                                                <i class="fas fa-file-image"></i> Slip
+                                            </a>
+                                        <?php endif; ?>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
