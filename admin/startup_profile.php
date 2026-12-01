@@ -1,6 +1,8 @@
 <?php
 require "db.php";
 require_once dirname(__DIR__) . '/includes/officer_assignment.php';
+require_once dirname(__DIR__) . '/includes/startup_applications.php';
+startup_apps_ensure_schema($conn);
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -277,8 +279,19 @@ require "nav-head.php";
                         ['fas fa-user-tie',        'CEO Name',        $startup['ceo_name']           ?? 'N/A'],
                         ['fas fa-phone',           'Phone',           $startup['phone']              ?? 'N/A'],
                         ['fas fa-envelope',        'Email',           $startup['email']              ?? 'N/A'],
-                        ['fas fa-map-marker-alt',  'Location',        $startup['company_location']   ?? 'N/A'],
+                        ['fas fa-map-marker-alt',  'Location',        trim(($startup['company_location'] ?? '') . (!empty($startup['district']) ? ', ' . $startup['district'] : ''), ', ') ?: 'N/A'],
                     ];
+                    // Details collected when the startup applied (website or ESO portal).
+                    $esoLinked = !empty($startup['eso_id']) ? eso_find($conn, (int)$startup['eso_id']) : null;
+                    $sourceLabels = ['self' => 'Registered on the website', 'eso' => 'Registered by an ESO', 'admin' => 'Added by staff'];
+                    $companyFields[] = ['fas fa-route', 'Came through', $esoLinked ? $esoLinked['name'] . ' (ESO)' : ($sourceLabels[$startup['source'] ?? 'admin'] ?? 'Added by staff')];
+                    foreach ([['fas fa-industry', 'Sector', 'sector'], ['fas fa-id-badge', 'Registration No.', 'registration_number'],
+                              ['fas fa-calendar', 'Year Started', 'year_started'], ['fas fa-users', 'Employees', 'employees'],
+                              ['fas fa-align-left', 'About the Business', 'description'], ['fas fa-comment', 'Review Note', 'review_note']] as [$icon, $label, $key]) {
+                        if (trim((string)($startup[$key] ?? '')) !== '') {
+                            $companyFields[] = [$icon, $label, (string)$startup[$key]];
+                        }
+                    }
                     foreach ($companyFields as [$icon, $label, $val]): ?>
                         <div class="sp-row">
                             <div class="sp-key"><i class="<?= $icon ?>"></i><?= $label ?></div>

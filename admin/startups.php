@@ -1,6 +1,8 @@
 <?php
 require "db.php";
 require_once dirname(__DIR__) . '/includes/officer_assignment.php';
+require_once dirname(__DIR__) . '/includes/startup_applications.php';
+startup_apps_ensure_schema($conn);
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -26,9 +28,11 @@ $sql = "
         u.id AS user_id,
         u.username,
         u.role,
-        u.status AS user_status
+        u.status AS user_status,
+        e.name AS eso_name
     FROM startups s
     INNER JOIN user u ON s.startup_id = u.id
+    LEFT JOIN esos e ON e.id = s.eso_id
     WHERE u.role = 5" . officer_client_sql('s') . "
     ORDER BY s.id DESC
 ";
@@ -47,11 +51,17 @@ $active = count(array_filter($rows, function ($r) {
     return strtolower((string)($r['startup_status'] ?? $r['status'] ?? '')) === 'active';
 }));
 
-$blocked = count(array_filter($rows, function ($r) {
-    return (int)($r['user_status'] ?? 0) === 0;
+// Applications from the website or an ESO, waiting for approval.
+$pendingRows = array_values(array_filter($rows, static function ($r) {
+    return strtolower((string)($r['status'] ?? '')) === 'pending';
 }));
 
-$inactive = max(0, $total - $active);
+$blocked = count(array_filter($rows, function ($r) {
+    return (int)($r['user_status'] ?? 0) === 0
+        && !in_array(strtolower((string)($r['status'] ?? '')), ['pending', 'rejected'], true);
+}));
+
+$inactive = max(0, $total - $active - count($pendingRows));
 
 /* ============================================================
    CSV / PDF EXPORT
@@ -270,7 +280,74 @@ require "nav-head.php";
                 <div class="su-stat-label">Inactive</div>
             </div>
         </div>
+
+        <div class="su-stat-card">
+            <div class="su-stat-icon cyan">
+                <i class="fas fa-hourglass-half"></i>
+            </div>
+            <div>
+                <div class="su-stat-value"><?= number_format(count($pendingRows)) ?></div>
+                <div class="su-stat-label">Waiting for Approval</div>
+            </div>
+        </div>
     </div>
+
+    <p class="su-page-subtitle" style="margin:-4px 0 16px">
+        Startups can also register themselves at <a href="/apply-startup" target="_blank" rel="noopener">/apply-startup</a>,
+        or be registered by an approved ESO. Those arrive below for approval; once approved they sign in and apply for financing.
+    </p>
+
+    <?php if ($pendingRows): ?>
+    <div class="su-card" id="pending" style="margin-bottom:20px;border:1px solid #f59e0b">
+        <div class="su-card-header">
+            <span class="su-card-header-title">
+                <i class="fas fa-inbox"></i>
+                Startup Applications Waiting for Approval
+                <span class="su-count-pill"><?= number_format(count($pendingRows)) ?></span>
+            </span>
+        </div>
+        <div class="su-table-wrap">
+            <table class="su-table">
+                <thead>
+                    <tr><th>Company</th><th>Founder</th><th>Business</th><th>Brought by</th><th>Applied</th><th>Decision</th></tr>
+                </thead>
+                <tbody>
+                <?php foreach ($pendingRows as $p): ?>
+                    <tr>
+                        <td>
+                            <div class="su-company-name"><?= h($p['company_name']) ?></div>
+                            <div class="su-company-loc"><i class="fas fa-map-marker-alt"></i> <?= h(trim(($p['company_location'] ?? '') . (!empty($p['district']) ? ', ' . $p['district'] : ''), ', ')) ?></div>
+                            <?php if (!empty($p['registration_number'])): ?><div class="su-text-muted">Reg. <?= h($p['registration_number']) ?></div><?php endif; ?>
+                        </td>
+                        <td>
+                            <span class="su-text-main"><?= h($p['ceo_name']) ?></span>
+                            <div class="su-text-muted"><?= h($p['phone']) ?><br><?= h($p['email']) ?></div>
+                            <div class="su-text-muted">Username: <?= h($p['username']) ?></div>
+                        </td>
+                        <td style="max-width:320px">
+                            <?php if (!empty($p['sector'])): ?><strong><?= h($p['sector']) ?></strong><br><?php endif; ?>
+                            <?php if (!empty($p['year_started'])): ?><span class="su-text-muted">Since <?= (int)$p['year_started'] ?><?= !empty($p['employees']) ? ', ' . (int)$p['employees'] . ' employees' : '' ?></span><br><?php endif; ?>
+                            <span class="su-text-muted" style="white-space:pre-line"><?= h(mb_strimwidth((string)($p['description'] ?? ''), 0, 300, '...', 'UTF-8')) ?></span>
+                        </td>
+                        <td><?= !empty($p['eso_name']) ? '<span class="su-badge su-badge-success">ESO</span> ' . h($p['eso_name']) : '<span class="su-text-muted">Website</span>' ?></td>
+                        <td><span class="su-text-muted"><?= h(!empty($p['created_at']) ? date('j M Y', strtotime((string)$p['created_at'])) : '-') ?></span></td>
+                        <td>
+                            <form method="post" action="includes/process_startup.php" style="display:flex;flex-direction:column;gap:6px;min-width:220px">
+                                <input type="hidden" name="id" value="<?= (int)$p['id'] ?>">
+                                <textarea name="review_note" rows="2" maxlength="500" class="form-control form-control-sm" placeholder="Note to the founder (required to reject)"></textarea>
+                                <div style="display:flex;gap:6px">
+                                    <button type="submit" name="action" value="approve" class="su-btn su-btn-primary"><i class="fas fa-check"></i> Approve</button>
+                                    <button type="submit" name="action" value="reject" class="su-btn su-btn-danger" onclick="return this.form.review_note.value.trim() !== '' || (alert('Give a reason for rejecting; it is emailed to the founder.'), false);"><i class="fas fa-times"></i> Reject</button>
+                                </div>
+                            </form>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <?php endif; ?>
 
     <div class="su-card">
         <div class="su-card-header">
@@ -325,7 +402,7 @@ require "nav-head.php";
 
                             $statusBadge = match ($statusVal) {
                                 'active' => 'su-badge-success',
-                                'blocked' => 'su-badge-danger',
+                                'blocked', 'rejected' => 'su-badge-danger',
                                 default => 'su-badge-warn',
                             };
 
@@ -358,6 +435,11 @@ require "nav-head.php";
                                                     <?= h($row['company_location']) ?>
                                                 </div>
                                             <?php endif; ?>
+                                            <?php if (!empty($row['eso_name'])): ?>
+                                                <div class="su-company-loc"><i class="fas fa-handshake"></i> via <?= h($row['eso_name']) ?></div>
+                                            <?php elseif (($row['source'] ?? '') === 'self'): ?>
+                                                <div class="su-company-loc"><i class="fas fa-globe"></i> Registered on the website</div>
+                                            <?php endif; ?>
                                         </div>
                                     </div>
                                 </td>
@@ -379,14 +461,14 @@ require "nav-head.php";
                                 </td>
 
                                 <td>
-                                    <span class="su-badge <?= $userActive ? 'su-badge-success' : 'su-badge-danger' ?>">
-                                        <?= $userActive ? 'Active' : 'Blocked' ?>
+                                    <span class="su-badge <?= $userActive ? 'su-badge-success' : ($statusVal === 'pending' ? 'su-badge-warn' : 'su-badge-danger') ?>">
+                                        <?= $userActive ? 'Active' : ($statusVal === 'pending' ? 'Not yet approved' : 'Blocked') ?>
                                     </span>
                                 </td>
 
                                 <td>
                                     <span class="su-badge <?= h($statusBadge) ?>">
-                                        <?= h(ucfirst($statusVal)) ?>
+                                        <?= h($statusVal === 'pending' ? 'Waiting for approval' : ucfirst($statusVal)) ?>
                                     </span>
                                 </td>
 

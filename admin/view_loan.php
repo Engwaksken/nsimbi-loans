@@ -7,6 +7,7 @@ require_once __DIR__ . '/db.php';
 require_once dirname(__DIR__) . '/includes/loan_assessment.php';
 require_once dirname(__DIR__) . '/includes/credit_scoring.php';
 require_once dirname(__DIR__) . '/includes/file_links.php';
+require_once dirname(__DIR__) . '/includes/loan_financing.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -343,8 +344,14 @@ if ($clientSource === 'customer' && $client_id > 0) {
         error_log('view_loan credit docs: ' . $e->getMessage());
     }
 }
+// Loan type (standard / LPO / asset financing) and the files attached to the loan.
+$loanTypeKey = (string)($loan['loan_type'] ?? '');
+$loanTypeLabel = loan_financing_type_label($loanTypeKey);
+$financingParty = trim((string)($loan['financing_party'] ?? ''));
+$loanAttachments = loan_attachments_for($conn, (int)$loan_id);
+
 $docCount = count(array_filter($regFiles, static fn($p) => trim((string)$p) !== ''))
-    + ($collateralDoc !== '' ? 1 : 0) + count($supportDocs) + count($creditDocs);
+    + ($collateralDoc !== '' ? 1 : 0) + count($supportDocs) + count($creditDocs) + count($loanAttachments);
 
 /* ============================================================
    PDF EXPORT
@@ -425,6 +432,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
     <div class="section">Client Information</div>
     <table>
         <tr><td>Client Type</td><td><?= h($clientType) ?></td></tr>
+        <tr><td>Type of Loan</td><td><?= h($loanTypeLabel) ?><?= $financingParty !== '' ? ' (' . h($financingParty) . ')' : '' ?></td></tr>
 
         <?php if ($clientSource === 'startup'): ?>
             <tr><td>Company Name</td><td><?= h($client['company_name'] ?? 'N/A') ?></td></tr>
@@ -1168,6 +1176,28 @@ require 'nav-head.php';
                 </div>
                 <?= stored_file_card_css() ?>
 
+                <?php if ($loanAttachments): ?>
+                    <h6 class="fw-bold mt-1">Attached to this loan (<?= h($loanTypeLabel) ?>)</h6>
+                    <div class="table-responsive mb-3">
+                        <table class="loan-table" data-no-paginate>
+                            <thead><tr><th>File</th><th>Uploaded</th><th>Size</th><th></th></tr></thead>
+                            <tbody>
+                            <?php foreach ($loanAttachments as $att): ?>
+                                <tr>
+                                    <td><?= h($att['original_name']) ?></td>
+                                    <td><?= h(safeDate($att['created_at'] ?? '')) ?></td>
+                                    <td><?= h(number_format(((int)$att['file_size']) / 1024, 0)) ?> KB</td>
+                                    <td class="text-nowrap">
+                                        <a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="loan_attachment.php?id=<?= (int)$att['id'] ?>"><i class="fas fa-eye"></i> View</a>
+                                        <a class="btn btn-sm btn-outline-secondary" href="loan_attachment.php?id=<?= (int)$att['id'] ?>&amp;download=1"><i class="fas fa-download"></i></a>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
+
                 <?php if ($collateralDesc !== '' || $collateralDoc !== ''): ?>
                     <h6 class="fw-bold mt-1">Collateral offered with this loan</h6>
                     <?php if ($collateralDesc !== ''): ?><p class="mb-2"><?= nl2br(h($collateralDesc)) ?></p><?php endif; ?>
@@ -1254,6 +1284,23 @@ require 'nav-head.php';
                     <div class="info-item">
                         <span class="info-label">Status</span>
                         <span class="info-value"><?= h($status) ?></span>
+                    </div>
+
+                    <div class="info-item">
+                        <span class="info-label">Type of Loan</span>
+                        <span class="info-value"><?= h($loanTypeLabel) ?></span>
+                    </div>
+
+                    <?php if ($financingParty !== ''): ?>
+                    <div class="info-item">
+                        <span class="info-label"><?= $loanTypeKey === 'lpo' ? 'LPO Issued By' : 'Supplier' ?></span>
+                        <span class="info-value"><?= h($financingParty) ?></span>
+                    </div>
+                    <?php endif; ?>
+
+                    <div class="info-item">
+                        <span class="info-label">Period</span>
+                        <span class="info-value"><?= (int)($loan['loan_period'] ?? 0) ?> month(s) at <?= h(rtrim(rtrim(number_format((float)($loan['interest_rate'] ?? 0), 2), '0'), '.')) ?>%</span>
                     </div>
 
                     <div class="info-item">

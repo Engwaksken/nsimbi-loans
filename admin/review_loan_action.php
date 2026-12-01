@@ -9,6 +9,7 @@ require_once __DIR__ . '/../includes/loan_offers.php';
 require_once __DIR__ . '/../includes/loan_products.php';
 require_once __DIR__ . '/../includes/loan_notifications.php';
 require_once __DIR__ . '/../includes/organisations.php';
+require_once __DIR__ . '/../includes/loan_financing.php';
 
 function finishReview(string $message): never {
     $_SESSION['loan_action_feedback'] = $message;
@@ -267,7 +268,10 @@ foreach ($ids as $id) {
         } elseif ($action === 'approve') {
             // Members and startups keep the previous direct approval.
             $period = max(1, min(120, (int)($loan['loan_period'] ?? 1)));
-            $rate = $period === 1 ? 10.0 : 6.6;
+            $isStartupOrOrganisation = (int)($loan['organisation_id'] ?? 0) > 0
+                || in_array(strtolower(trim((string)($loan['client_type'] ?? ''))), ['startup', 'organisation'], true);
+            // Startup / organisation loans keep the tiered rate they were created with.
+            $rate = $isStartupOrOrganisation ? startup_loan_rate($period) : ($period === 1 ? 10.0 : 6.6);
             $dueDate = (new DateTimeImmutable('now'))->add(new DateInterval('P' . $period . 'M'))->format('Y-m-d H:i:s');
             $newStatus = 'OUTSTANDING';
             $s = $conn->prepare("UPDATE loan SET status = ?, interest_rate = ?, due_date = ? WHERE id = ? AND UPPER(TRIM(status)) IN ('PENDING','INFO_PROVIDED')");

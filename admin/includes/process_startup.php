@@ -140,6 +140,37 @@ if ($action === 'create') {
 
 require_once dirname(__DIR__, 2) . '/includes/officer_assignment.php';
 
+// Startups that applied on the website or through an ESO.
+if ($action === 'approve' || $action === 'reject') {
+    require_once dirname(__DIR__, 2) . '/includes/startup_applications.php';
+    $id = (int)($_POST['id'] ?? 0);
+    officer_require_client($conn, 'startup', $id);
+    $note = (string)($_POST['review_note'] ?? '');
+
+    if ($action === 'reject' && trim($note) === '') {
+        $_SESSION['message'] = "Give a reason for rejecting the startup; it is emailed to the founder.";
+        $_SESSION['message_type'] = "danger";
+        backNow();
+    }
+
+    try {
+        $startup = startup_application_review($conn, $id, $action === 'approve', (int)($_SESSION['logged_in'] ?? 0), $note);
+        $_SESSION['message'] = $action === 'approve'
+            ? $startup['company_name'] . " approved. The founder can now sign in and apply for financing."
+            : $startup['company_name'] . " rejected. The founder has been emailed.";
+        $_SESSION['message_type'] = "success";
+    } catch (DomainException $e) {
+        $_SESSION['message'] = $e->getMessage();
+        $_SESSION['message_type'] = "danger";
+    } catch (Throwable $e) {
+        error_log('Startup review failed: ' . $e->getMessage());
+        $_SESSION['message'] = "Could not save the decision. Please try again.";
+        $_SESSION['message_type'] = "danger";
+    }
+
+    backNow();
+}
+
 if ($action === 'update') {
     $id                = (int)($_POST['id'] ?? 0);
     // Loan officers may only change their own startups.

@@ -105,8 +105,10 @@ require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../../includes/loan_workflow.php';
 require_once __DIR__ . '/../../includes/loan_products.php';
 require_once __DIR__ . '/../../includes/organisations.php';
+require_once __DIR__ . '/../../includes/loan_financing.php';
 // Before any transaction: adding a column would commit it early.
 organisations_ensure_table($conn);
+loan_financing_ensure_schema($conn);
 
 date_default_timezone_set('Africa/Kampala');
 
@@ -242,6 +244,19 @@ $amount     = loanPostFloat('amount');
 $loanPeriod = loanPostInt('loan_period');
 $notes      = loanPostString('notes');
 $productId  = loanPostInt('product_id');
+$loanType   = loanPostString('loan_type', 'standard');
+$financingParty = mb_substr(loanPostString('financing_party'), 0, 190, 'UTF-8');
+
+if (!isset(loan_financing_types()[$loanType])) {
+    loanRespond(false, 'Please choose the type of loan.');
+}
+
+// LPO and asset financing need the LPO or supplier invoice attached.
+try {
+    $attachmentFiles = loan_attachments_from_request('attachments', $loanType);
+} catch (DomainException $e) {
+    loanRespond(false, $e->getMessage());
+}
 
 $allowedClientTypes = [
     'customer',
@@ -369,14 +384,15 @@ switch ($clientType) {
 
     case 'startup':
     case 'organisation':
-        if ($loanPeriod < 24 || $loanPeriod > 36) {
+        if (!startup_loan_period_valid($loanPeriod)) {
             loanRespond(
                 false,
-                ucfirst($clientType) . ' loans must have a period between 24 and 36 months (2 to 3 years).'
+                ucfirst($clientType) . ' loans must have a period between 1 and 36 months.'
             );
         }
 
-        $interestRate = 10.0;
+        // 1 month 10%, 2-6 months 12%, 7+ months 2.8% per month.
+        $interestRate = startup_loan_rate($loanPeriod);
         break;
 }
 
@@ -836,6 +852,14 @@ try {
         $organisationStatement->close();
     }
 
+    // Loan type (standard / LPO / asset financing) and its documents.
+    $typeStatement = $conn->prepare('UPDATE loan SET loan_type = ?, financing_party = ? WHERE id = ?');
+    $partyValue = $financingParty !== '' ? $financingParty : null;
+    $typeStatement->bind_param('ssi', $loanType, $partyValue, $loanId);
+    $typeStatement->execute();
+    $typeStatement->close();
+    $attachmentPaths = loan_attachments_save($conn, $loanId, $attachmentFiles, (int)$_SESSION['logged_in']);
+
     // Customer loans: save the product's terms and figures on the loan.
     if ($product) {
         [$productColumns, $productTypes, $productValues] = loan_product_existing_columns(
@@ -886,6 +910,8 @@ try {
             'loan_balance'  => $loanBalance,
             'loan_period'   => $loanPeriod,
             'loan_product'  => $product ? $product['name'] : null,
+            'loan_type'     => $loanType,
+            'attachments'   => count($attachmentFiles),
             'status'        => $status,
             'due_date'      => $dueDate,
             'redirect'      => 'pending_loans.php',
@@ -893,6 +919,7 @@ try {
         201
     );
 } catch (Throwable $exception) {
+    loan_attachments_discard($attachmentPaths ?? []);
     try {
         $conn->rollback();
     } catch (Throwable $rollbackException) {

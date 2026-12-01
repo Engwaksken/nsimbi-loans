@@ -252,7 +252,7 @@ if ($startupName === '') {
             </div>
             <div>
                 <p class="stp-brand__title">Startup Panel</p>
-                <p class="stp-brand__subtitle">Role 5 Dashboard</p>
+                <p class="stp-brand__subtitle">Nsimbi Impact</p>
             </div>
         </div>
 
@@ -286,15 +286,9 @@ if ($startupName === '') {
         <div class="stp-nav-title">Applications</div>
         <ul class="stp-nav">
             <li>
-                <a class="<?= startup_nav_is_active(['applications.php']) ?>" href="applications">
-                    <i class="fas fa-file-alt"></i>
-                    <span>My Applications</span>
-                </a>
-            </li>
-            <li>
                 <a class="<?= startup_nav_is_active(['new-application.php']) ?>" href="new-application">
                     <i class="fas fa-plus-circle"></i>
-                    <span>New Application</span>
+                    <span>Apply for Financing</span>
                 </a>
             </li>
         </ul>
@@ -304,7 +298,7 @@ if ($startupName === '') {
             <li>
                 <a class="<?= startup_nav_is_active(['loans.php']) ?>" href="loans">
                     <i class="fas fa-hand-holding-usd"></i>
-                    <span>Loans</span>
+                    <span>My Loans</span>
                 </a>
             </li>
             <li>
@@ -316,7 +310,7 @@ if ($startupName === '') {
         </ul>
 
         <div class="stp-sidebar__footer">
-            <a href="../logout.php">
+            <a href="logout">
                 <i class="fas fa-sign-out-alt"></i>
                 <span>Logout</span>
             </a>

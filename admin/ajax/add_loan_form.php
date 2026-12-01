@@ -13,6 +13,7 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../../includes/loan_products.php';
+require_once __DIR__ . '/../../includes/loan_financing.php';
 
 if (empty($_SESSION['logged_in'])) {
     http_response_code(403);
@@ -548,7 +549,7 @@ foreach (['business', 'new_onboarded'] as $productCategory) {
          *
          * Customer: 1-6 months
          * Member / Staff: fixed at 3 months
-         * Startup: 24-36 months (2-3 years)
+         * Startup / organisation: 1-36 months
          */
         var productSelect = form.querySelector('[name=product_id]');
         var productOption = productSelect && productSelect.selectedOptions
@@ -608,16 +609,32 @@ foreach (['business', 'new_onboarded'] as $productCategory) {
             (clientType.value === 'startup' || clientType.value === 'organisation') &&
             (
                 !selectedPeriod ||
-                selectedPeriod < 24 ||
+                selectedPeriod < 1 ||
                 selectedPeriod > 36
             )
         ) {
             messageBox.className = 'alert alert-danger';
             messageBox.textContent =
-                (clientType.value === 'organisation' ? 'Organisation' : 'Startup') + ' loans must use a period between 24 and 36 months (2 to 3 years).';
+                (clientType.value === 'organisation' ? 'Organisation' : 'Startup') + ' loans must use a period between 1 and 36 months.';
             messageBox.style.display = 'block';
 
             loanPeriod.focus();
+
+            return false;
+        }
+
+        var loanTypeSelect = form.querySelector('[name=loan_type]');
+        var typeOption = loanTypeSelect.selectedOptions[0];
+        var neededDocument = typeOption ? typeOption.getAttribute('data-document') : '';
+        var attachmentInput = form.querySelector('#loan_attachments');
+
+        if (neededDocument && attachmentInput.files.length === 0) {
+            messageBox.className = 'alert alert-danger';
+            messageBox.textContent =
+                typeOption.textContent.trim() + ' needs the ' + neededDocument + ' attached.';
+            messageBox.style.display = 'block';
+
+            attachmentInput.focus();
 
             return false;
         }
@@ -830,23 +847,20 @@ foreach (['business', 'new_onboarded'] as $productCategory) {
                         periodHelp.textContent = '';
                     } else if (clientType === 'startup' || clientType === 'organisation') {
                         /*
-                         * Startup financing runs from 2 to 3 years.
-                         * Values are stored/submitted in months so the
-                         * processing endpoint receives 24-36.
+                         * Startup and organisation loans run 1 to 36 months.
+                         * The rate depends on the period (see loan_period).
                          */
                         for (
-                            var startupMonth = 24;
-                            startupMonth <= 36;
+                            var startupMonth = <?= STARTUP_LOAN_MIN_MONTHS ?>;
+                            startupMonth <= <?= STARTUP_LOAN_MAX_MONTHS ?>;
                             startupMonth++
                         ) {
                             addMonth(startupMonth);
                         }
 
-                        rateDisplay.value = '10%';
+                        rateDisplay.value = 'Select loan period';
 
-                        periodHelp.textContent = clientType === 'organisation'
-                            ? 'Organisation loans can run from 24 to 36 months (2 to 3 years) at 10% interest.'
-                            : 'Startup loans can run from 24 to 36 months (2 to 3 years) at 10% interest.';
+                        periodHelp.textContent = '<?= addLoanEscape(startup_loan_rate_help()) ?>';
                     } else {
                         rateDisplay.value = '';
 
@@ -1052,8 +1066,17 @@ foreach (['business', 'new_onboarded'] as $productCategory) {
                         rateDisplay.value =
                             this.value === '3' ? '10%' : '';
                     } else if (clientType === 'startup' || clientType === 'organisation') {
-                        rateDisplay.value =
-                            this.value !== '' ? '10%' : '';
+                        /* Same tiers as startup_loan_rate() in includes/loan_financing.php. */
+                        var months = parseInt(this.value, 10);
+                        if (!months) {
+                            rateDisplay.value = 'Select loan period';
+                        } else if (months <= 1) {
+                            rateDisplay.value = '10%';
+                        } else if (months <= 6) {
+                            rateDisplay.value = '12%';
+                        } else {
+                            rateDisplay.value = (+(2.8 * months).toFixed(2)) + '% (2.8% x ' + months + ' months)';
+                        }
                     }
                 "
             >
@@ -1106,6 +1129,75 @@ foreach (['business', 'new_onboarded'] as $productCategory) {
                 value="Pending approval"
                 readonly
             >
+        </div>
+
+        <!-- Type of loan -->
+        <div class="form-group">
+            <label class="form-label" for="loan_type">
+                Type of Loan
+                <span class="text-danger">*</span>
+            </label>
+
+            <select
+                name="loan_type"
+                id="loan_type"
+                class="form-select"
+                required
+                onchange="
+                    var option = this.selectedOptions[0];
+                    var form = this.form;
+                    var needed = option ? option.getAttribute('data-document') : '';
+                    form.querySelector('[data-loan-type-help]').textContent = option ? option.getAttribute('data-hint') : '';
+                    form.querySelector('[data-financing-party]').style.display = needed ? '' : 'none';
+                    form.querySelector('[data-financing-party-label]').textContent = this.value === 'lpo' ? 'Buyer who issued the LPO' : 'Supplier';
+                    form.querySelector('[data-attachments-label]').textContent = needed ? needed : 'Attachments (optional)';
+                    form.querySelector('[data-attachments-required]').style.display = needed ? '' : 'none';
+                "
+            >
+                <?php foreach (loan_financing_types() as $typeKey => $typeInfo): ?>
+                    <option
+                        value="<?= addLoanEscape($typeKey) ?>"
+                        data-document="<?= addLoanEscape($typeInfo['document']) ?>"
+                        data-hint="<?= addLoanEscape($typeInfo['hint']) ?>"
+                    ><?= addLoanEscape($typeInfo['label']) ?></option>
+                <?php endforeach; ?>
+            </select>
+
+            <small class="form-help" data-loan-type-help><?= addLoanEscape(loan_financing_types()['standard']['hint']) ?></small>
+        </div>
+
+        <!-- Supplier / LPO issuer -->
+        <div class="form-group" data-financing-party style="display:none">
+            <label class="form-label" for="financing_party" data-financing-party-label>Supplier</label>
+            <input
+                type="text"
+                name="financing_party"
+                id="financing_party"
+                class="form-control"
+                maxlength="190"
+                placeholder="Company name"
+            >
+        </div>
+
+        <!-- Attachments -->
+        <div class="form-group" style="grid-column:1/-1">
+            <label class="form-label" for="loan_attachments">
+                <span data-attachments-label>Attachments (optional)</span>
+                <span class="text-danger" data-attachments-required style="display:none">*</span>
+            </label>
+
+            <input
+                type="file"
+                name="attachments[]"
+                id="loan_attachments"
+                class="form-control"
+                accept="application/pdf,image/jpeg,image/png,image/webp"
+                multiple
+            >
+
+            <small class="form-help">
+                PDF, JPG, PNG or WebP, up to <?= LOAN_ATTACHMENT_MAX_FILES ?> files of 8 MB each.
+            </small>
         </div>
 
         <!-- Notes -->

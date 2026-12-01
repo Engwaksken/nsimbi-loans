@@ -1,8 +1,5 @@
 <?php
-session_start();
-require '../db.php';
-
-require 'nav.php';
+require_once __DIR__ . '/portal.php';
 
 if (!isset($_SESSION['id'], $_SESSION['role']) || (int)$_SESSION['role'] !== 5) {
     $_SESSION['error'] = "Please login to access your profile.";
@@ -315,8 +312,8 @@ if (!$startup) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Startup Profile</title>
-    <link rel="stylesheet" href="../assets/css/bootstrap.min.css">
-    <link rel="stylesheet" href="../assets/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <style>
         body {
             background: #f6f8fb;
@@ -364,6 +361,7 @@ if (!$startup) {
     </style>
 </head>
 <body>
+<?php require __DIR__ . '/sidebar.php'; ?>
 
 <div class="container profile-wrap">
 
@@ -568,6 +566,4 @@ if (!$startup) {
 
 </div>
 
-require 'footer.php';
-</body>
-</html>
+<?php require __DIR__ . '/footer.php'; ?>

@@ -102,6 +102,10 @@ switch ($roleId) {
         header('Location: /startups/dashboard');
         exit;
 
+    case 7: // ESO partner
+        header('Location: /esos/dashboard');
+        exit;
+
     default:
         session_unset();
         session_destroy();

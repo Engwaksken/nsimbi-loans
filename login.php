@@ -14,6 +14,8 @@ if (isset($_SESSION['logged_in'])) {
         header('Location: /staff/dashboard');
     } elseif ($role === 5) {
         header('Location: /startups/dashboard');
+    } elseif ($role === 7) {
+        header('Location: /esos/dashboard');
     } else {
         session_destroy();
         header('Location: index.php');

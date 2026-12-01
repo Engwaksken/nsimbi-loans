@@ -35,6 +35,8 @@ function site_public_header(array $menu, array $navPages): string
     $s = site_settings();
     $donor = '/join-us';
     $html = '<div class="top-strip"><span><i class="fa-solid fa-location-dot"></i> Plot 12, Corporation Rise, Bukoto | Kampala | Uganda</span><div>'
+        . '<a href="/apply-startup">Register a Startup</a>'
+        . '<a href="/eso-apply">ESO Partners</a>'
         . '<a href="' . $donor . '">Join as Donor / ESO</a>'
         . '<a href="https://www.facebook.com/witug/" aria-label="Facebook"><i class="fa-brands fa-facebook-f"></i></a>'
         . '<a href="https://x.com/wituganda" aria-label="X"><i class="fa-brands fa-x-twitter"></i></a>'
@@ -44,6 +46,7 @@ function site_public_header(array $menu, array $navPages): string
         $html .= '<a href="' . site_e($item['href']) . '">' . site_e($item['label']) . '</a>';
     }
     $html .= '<a class="mobile-apply" href="/apply">Apply for a Loan</a>';
+    $html .= '<a class="mobile-apply" href="/apply-startup">Register a Startup</a>';
     foreach ($navPages as $navPage) {
         $html .= '<a href="/' . site_e($navPage['slug']) . '">' . site_e($navPage['title']) . '</a>';
     }
@@ -61,7 +64,7 @@ function site_public_footer(): string
         . '<a href="https://x.com/wituganda" aria-label="X"><i class="fa-brands fa-x-twitter"></i></a>'
         . '<a href="https://www.linkedin.com/company/witu/" aria-label="LinkedIn"><i class="fa-brands fa-linkedin-in"></i></a></div></div>'
         . '<div class="footer-bottom"><span>© ' . date('Y') . ' ' . site_e($s['site_name']) . ' | Plot 12, Corporation Rise, Bukoto | Kampala, Uganda</span>'
-        . '<nav class="footer-links" aria-label="Footer"><a href="/contact-us">Contact us</a><a href="/join-us">Join as Donor / ESO</a><a href="/privacy-policy">Privacy policy</a>'
+        . '<nav class="footer-links" aria-label="Footer"><a href="/contact-us">Contact us</a><a href="/join-us">Join as Donor / ESO</a><a href="/apply-startup">Register a startup</a><a href="/eso-apply">Apply as an ESO</a><a href="/privacy-policy">Privacy policy</a>'
         . '<a href="/login">Client &amp; staff login <i class="fa-solid fa-arrow-right"></i></a></nav></div></footer>'
         . '<script src="' . site_asset('/assets/js/site-builder.js') . '" defer></script></body></html>';
 }

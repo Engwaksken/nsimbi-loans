@@ -4,7 +4,9 @@ declare(strict_types=1);
 /*
  * People > ESOs: Enterprise Support Organisations that refer clients.
  * Active ESOs are listed on the /apply sign-up form under "Who referred you?"
- * next to the loan officers. Admins add, edit and delete them here.
+ * next to the loan officers. Admins add, edit and delete them here, and
+ * approve or reject ESOs that applied on the website (/eso-apply). An approved
+ * ESO signs in to the ESO portal (/esos/) and registers its startups.
  */
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
@@ -18,7 +20,8 @@ if (empty($_SESSION['logged_in']) || (int)($_SESSION['role'] ?? 0) !== 1) {
 $conn->set_charset('utf8mb4');
 
 require_once dirname(__DIR__) . '/includes/esos.php';
-esos_ensure_schema($conn);
+require_once dirname(__DIR__) . '/includes/startup_applications.php';
+startup_apps_ensure_schema($conn);
 
 const ESO_FIELDS = [
     'name'           => ['ESO name', true],
@@ -53,17 +56,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = (int)($_POST['id'] ?? 0);
     $counts = eso_client_counts($conn);
 
+    $startupCounts = eso_startup_counts($conn);
+
     if (!hash_equals($csrf, (string)($_POST['csrf_token'] ?? ''))) {
         $error = 'Your session expired. Please try again.';
-    } elseif ($action === 'delete') {
-        $clients = $counts[$id] ?? 0;
-        if ($clients > 0) {
-            $error = "This ESO referred {$clients} client(s), so it can't be deleted. Edit it and set Status to Inactive to hide it from the sign-up form.";
+    } elseif ($action === 'approve' || $action === 'reject') {
+        $note = (string)($_POST['review_note'] ?? '');
+        if ($action === 'reject' && trim($note) === '') {
+            $error = 'Give a reason for rejecting the application; it is emailed to the ESO.';
         } else {
+            try {
+                $reviewed = eso_application_review($conn, $id, $action === 'approve', $note);
+                eso_done($action === 'approve'
+                    ? $reviewed['name'] . ' approved. It can now sign in to the ESO portal and appears on the sign-up form.'
+                    : $reviewed['name'] . ' rejected. The ESO has been emailed.');
+            } catch (DomainException $e) {
+                $error = $e->getMessage();
+            }
+        }
+    } elseif ($action === 'delete') {
+        $clients = ($counts[$id] ?? 0) + ($startupCounts[$id] ?? 0);
+        if ($clients > 0) {
+            $error = "This ESO brought {$clients} client(s) or startup(s), so it can't be deleted. Edit it and set Status to Inactive to hide it from the sign-up form.";
+        } else {
+            $eso = eso_find($conn, $id);
             $stmt = $conn->prepare('DELETE FROM esos WHERE id = ?');
             $stmt->bind_param('i', $id);
             $stmt->execute();
             $stmt->close();
+            if ($eso && (int)($eso['user_id'] ?? 0) > 0) {
+                $userId = (int)$eso['user_id'];
+                $stmt = $conn->prepare('DELETE FROM user WHERE id = ? AND role = ' . ROLE_ESO);
+                $stmt->bind_param('i', $userId);
+                $stmt->execute();
+                $stmt->close();
+            }
             eso_done('ESO deleted.');
         }
     } elseif ($action === 'create' || $action === 'update') {
@@ -90,6 +117,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $stmt->execute();
                 $stmt->close();
+                if ($action === 'update') {
+                    $linked = eso_find($conn, $id);
+                    if ($linked && (int)($linked['user_id'] ?? 0) > 0) {
+                        $loginStatus = $status === 'active' ? 1 : 0;
+                        $linkedUser = (int)$linked['user_id'];
+                        $stmt = $conn->prepare('UPDATE user SET status = ? WHERE id = ? AND role = ' . ROLE_ESO);
+                        $stmt->bind_param('ii', $loginStatus, $linkedUser);
+                        $stmt->execute();
+                        $stmt->close();
+                    }
+                }
                 eso_done($action === 'create'
                     ? 'ESO added. Clients can now choose it under "Who referred you?" when they sign up.'
                     : 'ESO updated.');
@@ -107,10 +145,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $flash = (string)($_SESSION['eso_flash'] ?? '');
 unset($_SESSION['eso_flash']);
 
-$esos = esos_list($conn, true);
+$allEsos = esos_list($conn, true);
+$pendingEsos = array_values(array_filter($allEsos, static fn($e) => $e['status'] === 'pending'));
+$esos = array_values(array_filter($allEsos, static fn($e) => $e['status'] !== 'pending'));
 $counts = eso_client_counts($conn);
+$startupCounts = eso_startup_counts($conn);
 $activeCount = count(array_filter($esos, static fn($e) => $e['status'] === 'active'));
-$referredTotal = array_sum($counts);
+$referredTotal = array_sum($counts) + array_sum($startupCounts);
 
 $phead = 'ESOs';
 require 'nav-head.php';
@@ -132,7 +173,8 @@ require 'nav-head.php';
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <div>
             <h4 class="mb-0 fw-bold">ESOs</h4>
-            <div class="eso-muted">Enterprise Support Organisations. Active ESOs appear under "Who referred you?" on the client sign-up form, next to the loan officers.</div>
+            <div class="eso-muted">Enterprise Support Organisations. Active ESOs appear under "Who referred you?" on the client sign-up form, next to the loan officers.
+                ESOs can apply at <a href="/eso-apply" target="_blank" rel="noopener">/eso-apply</a>; once approved they sign in and register the startups they support.</div>
         </div>
         <button type="button" class="btn btn-primary" data-eso-add>
             <i class="fas fa-plus-circle me-1"></i> Add ESO
@@ -159,24 +201,67 @@ require 'nav-head.php';
         <div class="stat-card c-indigo">
             <div class="stat-head"><div class="stat-ico c-indigo"><i class="fas fa-users"></i></div></div>
             <div class="stat-value sm"><?= number_format($referredTotal) ?></div>
-            <div class="stat-label">Clients referred by ESOs</div>
+            <div class="stat-label">Clients &amp; startups from ESOs</div>
+        </div>
+        <div class="stat-card c-orange">
+            <div class="stat-head"><div class="stat-ico c-orange"><i class="fas fa-hourglass-half"></i></div></div>
+            <div class="stat-value sm"><?= number_format(count($pendingEsos)) ?></div>
+            <div class="stat-label">Applications waiting</div>
         </div>
     </div>
+
+    <?php if ($pendingEsos): ?>
+    <div class="eso-card mb-3" style="border-color:#f59e0b">
+        <h6 class="fw-bold mb-2"><i class="fas fa-inbox me-1 text-warning"></i> ESO applications waiting for approval</h6>
+        <div class="table-responsive">
+            <table class="eso-table">
+                <thead><tr><th>ESO</th><th>Contact</th><th>Location</th><th>Businesses supported</th><th>Applied</th><th class="text-end">Decision</th></tr></thead>
+                <tbody>
+                <?php foreach ($pendingEsos as $eso): ?>
+                    <tr>
+                        <td>
+                            <strong><?= eso_e($eso['name']) ?></strong>
+                            <?php if (!empty($eso['registration_number'])): ?><div class="eso-muted">Reg. <?= eso_e($eso['registration_number']) ?></div><?php endif; ?>
+                            <?php if (!empty($eso['website'])): ?><div class="eso-muted"><a href="<?= eso_e($eso['website']) ?>" target="_blank" rel="noopener nofollow"><?= eso_e($eso['website']) ?></a></div><?php endif; ?>
+                            <div class="eso-muted" style="max-width:380px;white-space:pre-line"><?= eso_e($eso['services']) ?></div>
+                        </td>
+                        <td><?= eso_e($eso['contact_person']) ?><div class="eso-muted"><?= eso_e($eso['phone']) ?> | <?= eso_e($eso['email']) ?></div></td>
+                        <td><?= eso_e($eso['location'] ?: '-') ?></td>
+                        <td><?= $eso['businesses_supported'] !== null ? number_format((int)$eso['businesses_supported']) : '-' ?></td>
+                        <td><?= eso_e(date('j M Y', strtotime((string)$eso['created_at']))) ?></td>
+                        <td>
+                            <form method="post" class="d-flex flex-column gap-1 align-items-end">
+                                <input type="hidden" name="csrf_token" value="<?= eso_e($csrf) ?>">
+                                <input type="hidden" name="id" value="<?= (int)$eso['id'] ?>">
+                                <textarea name="review_note" class="form-control form-control-sm" rows="2" maxlength="500" placeholder="Note to the ESO (required to reject)" style="min-width:220px"></textarea>
+                                <div class="d-flex gap-1">
+                                    <button type="submit" name="action" value="approve" class="btn btn-sm btn-success"><i class="fas fa-check me-1"></i>Approve</button>
+                                    <button type="submit" name="action" value="reject" class="btn btn-sm btn-outline-danger"><i class="fas fa-times me-1"></i>Reject</button>
+                                </div>
+                            </form>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <?php endif; ?>
 
     <div class="eso-card">
         <div class="table-responsive">
             <table class="eso-table">
                 <thead>
-                <tr><th>ESO</th><th>Contact</th><th>Location</th><th>Clients referred</th><th>Status</th><th class="text-end">Actions</th></tr>
+                <tr><th>ESO</th><th>Contact</th><th>Location</th><th>Clients referred</th><th>Startups</th><th>Status</th><th class="text-end">Actions</th></tr>
                 </thead>
                 <tbody>
                 <?php if (!$esos): ?>
-                    <tr><td colspan="6" class="text-center eso-muted py-4">No ESOs yet. Click "Add ESO" to add one.</td></tr>
+                    <tr><td colspan="7" class="text-center eso-muted py-4">No ESOs yet. Click "Add ESO" to add one.</td></tr>
                 <?php endif; ?>
                 <?php foreach ($esos as $eso):
                     $active = $eso['status'] === 'active';
                     $data = ['id' => (int)$eso['id'], 'status' => $eso['status'], 'services' => (string)($eso['services'] ?? ''),
-                             'clients' => $counts[(int)$eso['id']] ?? 0];
+                             'clients' => ($counts[(int)$eso['id']] ?? 0) + ($startupCounts[(int)$eso['id']] ?? 0)];
                     foreach (array_keys(ESO_FIELDS) as $field) {
                         $data[$field] = (string)$eso[$field];
                     }
@@ -195,7 +280,11 @@ require 'nav-head.php';
                         </td>
                         <td><?= eso_e($eso['location'] ?: '-') ?></td>
                         <td><?= number_format($counts[(int)$eso['id']] ?? 0) ?></td>
-                        <td><span class="badge <?= $active ? 'bg-success' : 'bg-secondary' ?>"><?= $active ? 'Active' : 'Inactive' ?></span></td>
+                        <td><?= number_format($startupCounts[(int)$eso['id']] ?? 0) ?></td>
+                        <td>
+                            <span class="badge <?= $active ? 'bg-success' : ($eso['status'] === 'rejected' ? 'bg-danger' : 'bg-secondary') ?>"><?= $active ? 'Active' : ($eso['status'] === 'rejected' ? 'Rejected' : 'Inactive') ?></span>
+                            <?php if (!empty($eso['user_id'])): ?><div class="eso-muted">Has portal login</div><?php endif; ?>
+                        </td>
                         <td>
                             <div class="eso-actions">
                                 <button type="button" class="btn btn-sm btn-outline-primary" data-eso-edit="<?= $json ?>" title="Edit" aria-label="Edit <?= eso_e($eso['name']) ?>"><i class="fas fa-edit"></i></button>
@@ -313,7 +402,7 @@ require 'nav-head.php';
             $('esoDeleteId').value = eso.id;
             $('esoDeleteSubmit').disabled = eso.clients > 0;
             $('esoDeleteText').textContent = eso.clients > 0
-                ? eso.name + ' referred ' + eso.clients + ' client(s), so it can\'t be deleted. Edit it and set Status to Inactive instead.'
+                ? eso.name + ' brought ' + eso.clients + ' client(s) or startup(s), so it can\'t be deleted. Edit it and set Status to Inactive instead.'
                 : 'Delete ' + eso.name + '? This can\'t be undone.';
             open('esoDeleteModal');
         } else {
