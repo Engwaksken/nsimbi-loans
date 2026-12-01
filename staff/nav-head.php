@@ -153,6 +153,14 @@ $page_active = "active";
     <span class="nav-link-text ms-1">Messages<?php if ($mail_unread > 0): ?> <span class="badge bg-danger ms-1"><?= $mail_unread ?></span><?php endif; ?></span>
   </a>
 </li>
+<li class="nav-item">
+   <a class="nav-link <?php echo basename($_SERVER['PHP_SELF']) === 'profile.php' ? 'active' : ''; ?>" href="profile">
+    <div class="icon icon-shape icon-sm shadow border-radius-md bg-success text-center me-2 d-flex align-items-center justify-content-center">
+      <i class="ni ni-single-02 text-lg text-white" aria-hidden="true"></i>
+    </div>
+    <span class="nav-link-text ms-1">My Profile</span>
+  </a>
+</li>
         
         <li class="nav-item">
           <a class="nav-link" href="logout">

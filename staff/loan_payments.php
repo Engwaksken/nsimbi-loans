@@ -661,10 +661,10 @@ if ($hasRequests) {
                     <label class="form-label">Payment Method</label>
                     <select name="payment_method" class="form-control" required>
                         <option value="">Select method</option>
-                        <option value="Mobile Money">Mobile Money</option>
-                        <option value="Bank Deposit">Bank Deposit</option>
-                        <option value="Bank Transfer">Bank Transfer</option>
-                        <option value="Cash">Cash</option>
+                        <option value="mobile_money">Mobile Money</option>
+                        <option value="bank_transfer">Bank deposit / transfer</option>
+                        <option value="cash">Cash at office</option>
+                        <option value="other">Other</option>
                     </select>
                 </div>
 
@@ -674,8 +674,9 @@ if ($hasRequests) {
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label">Receipt / Transaction Screenshot</label>
-                    <input type="file" name="receipt_file" class="form-control" accept=".jpg,.jpeg,.png,.pdf,.webp" required>
+                    <label class="form-label">Payment Slip / Receipt</label>
+                    <input type="file" name="receipt_file" class="form-control" accept="image/jpeg,image/png,image/webp,application/pdf" required>
+                    <small class="text-muted">Photo, screenshot or PDF of the slip or receipt, up to 5 MB.</small>
                 </div>
 
                 <div class="mb-3">

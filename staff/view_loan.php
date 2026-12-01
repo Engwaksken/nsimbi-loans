@@ -90,9 +90,19 @@ if ($outstanding <= 0) {
 }
 
 $loan_number = $loan["loan_number"] ?? "LOAN-" . $loan_id;
+$flashSuccess = (string)($_SESSION['success'] ?? '');
+$flashError = (string)($_SESSION['error'] ?? '');
+unset($_SESSION['success'], $_SESSION['error']);
 ?>
 
 <div class="container-fluid py-4">
+
+    <?php if ($flashSuccess !== ''): ?>
+        <div class="alert alert-success text-white"><?= htmlspecialchars($flashSuccess, ENT_QUOTES, 'UTF-8') ?></div>
+    <?php endif; ?>
+    <?php if ($flashError !== ''): ?>
+        <div class="alert alert-danger text-white"><?= htmlspecialchars($flashError, ENT_QUOTES, 'UTF-8') ?></div>
+    <?php endif; ?>
 
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
@@ -240,10 +250,10 @@ $loan_number = $loan["loan_number"] ?? "LOAN-" . $loan_id;
 
                     <?php else: ?>
 
-                        <form method="post" action="added_payment.php">
+                        <form method="post" action="process_loan_repayment.php" enctype="multipart/form-data">
 
-                            <input type="hidden" name="loan" value="<?= (int)$loan_id ?>">
-                            <input type="hidden" name="client" value="<?= (int)$user_id ?>">
+                            <input type="hidden" name="loan_id" value="<?= (int)$loan_id ?>">
+                            <input type="hidden" name="return_to" value="view_loan">
 
                             <div class="mb-3">
                                 <label class="form-label">Payment Amount</label>
@@ -263,10 +273,28 @@ $loan_number = $loan["loan_number"] ?? "LOAN-" . $loan_id;
                                 <input 
                                     type="text" 
                                     class="form-control" 
-                                    name="rec" 
+                                    name="reference_number" 
+                                    maxlength="100"
                                     placeholder="Enter transaction number" 
                                     required
                                 >
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">Payment Method</label>
+                                <select name="payment_method" class="form-control" required>
+                                    <option value="mobile_money">Mobile Money</option>
+                                    <option value="bank_transfer">Bank deposit / transfer</option>
+                                    <option value="cash">Cash at office</option>
+                                    <option value="other">Other</option>
+                                </select>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">Payment Slip / Receipt</label>
+                                <input type="file" name="slip" class="form-control"
+                                       accept="image/jpeg,image/png,image/webp,application/pdf" required>
+                                <small class="text-muted">Photo, screenshot or PDF, up to 5 MB. Your balance is updated once a loan officer confirms it.</small>
                             </div>
 
                             <button type="submit" name="add" class="btn bg-gradient-info w-100">

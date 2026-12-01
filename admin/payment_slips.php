@@ -85,14 +85,15 @@ $limit = $tab === 'pending' ? 200 : 100;
 $sql = "
     SELECT p.*, l.loan_balance, l.status AS loan_status, l.amount AS loan_amount, l.due_date,
            l.assigned_officer_id,
-           COALESCE(org.company_name, TRIM(CONCAT(COALESCE(u.fname, ''), ' ', COALESCE(u.lname, '')))) AS client_name,
-           COALESCE(org.phone, c.phone) AS client_phone,
+           COALESCE(org.company_name, st.company_name, TRIM(CONCAT(COALESCE(u.fname, ''), ' ', COALESCE(u.lname, '')))) AS client_name,
+           COALESCE(org.phone, st.phone, c.phone) AS client_phone,
            TRIM(CONCAT(COALESCE(r.fname, ''), ' ', COALESCE(r.lname, ''))) AS reviewer_name,
            (SELECT COALESCE(SUM(p2.amount), 0) FROM payments p2
              WHERE p2.loan_id = p.loan_id AND UPPER(p2.status) = 'PENDING' AND p2.id < p.id) AS pending_before
     FROM payments p
     INNER JOIN loan l ON l.id = p.loan_id
     LEFT JOIN organisations org ON org.id = l.organisation_id
+    LEFT JOIN startups st ON l.organisation_id IS NULL AND l.client_type = 'startup' AND st.id = l.client_id
     LEFT JOIN user u ON l.organisation_id IS NULL AND u.id = COALESCE(p.user_id, l.client_id)
     LEFT JOIN customers c ON c.user_id = u.id
     LEFT JOIN user r ON r.id = p.reviewed_by

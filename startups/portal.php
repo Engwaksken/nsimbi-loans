@@ -105,7 +105,8 @@ function stp_status_label(string $status): string
 function stp_loans(mysqli $conn, int $startupId): array
 {
     $stmt = $conn->prepare("
-        SELECT l.*, COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.loan_id = l.id), 0) AS paid
+        SELECT l.*, COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.loan_id = l.id
+                              AND UPPER(COALESCE(p.status, '')) NOT IN ('PENDING', 'REJECTED')), 0) AS paid
         FROM loan l
         WHERE l.client_id = ? AND l.client_type = 'startup' AND l.organisation_id IS NULL
         ORDER BY l.id DESC

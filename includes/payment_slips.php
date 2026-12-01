@@ -93,6 +93,7 @@ function payment_slip_pending_total(mysqli $conn, int $loanId): float
 /**
  * Records a repayment for review.
  *
+ * @param int|null    $loanClientId loan.client_id when it is not $userId (startup loans)
  * @param string|null $slipBytes file contents, or null when no slip was sent
  *                               (older app versions); staff then check the
  *                               payment with the client before approving.
@@ -108,7 +109,8 @@ function payment_slip_submit(
     string $reference,
     ?string $slipBytes,
     string $slipName,
-    string $via
+    string $via,
+    ?int $loanClientId = null
 ): array {
     payment_slips_ensure_schema($conn);
 
@@ -119,7 +121,8 @@ function payment_slip_submit(
     $method = array_key_exists($method, PAYMENT_METHODS) ? $method : 'mobile_money';
     $reference = mb_substr(trim($reference), 0, 100);
 
-    $loan = payment_slip_open_loan($conn, $userId, $loanId);
+    // loan.client_id is the user id, except startup loans (startups.id): pass it as $loanClientId.
+    $loan = payment_slip_open_loan($conn, $loanClientId ?? $userId, $loanId);
     if (!$loan) {
         throw new DomainException('You have no loan to repay.');
     }

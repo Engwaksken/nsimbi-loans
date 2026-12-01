@@ -22,7 +22,7 @@ if (!$lget) {
     exit("Database query failed: " . mysqli_error($conn));
 }
 
-$lfect = mysqli_fetch_assoc($lget);
+$lfect = mysqli_fetch_assoc($lget) ?: [];
 
 $clog = mysqli_query($conn, "SELECT COUNT(*) AS loan_count FROM loan WHERE client_id = '$user_id'");
 $logfetch = mysqli_fetch_assoc($clog);
@@ -85,35 +85,35 @@ document.getElementById('photoForm').addEventListener('selfie:change', function 
           <li class="list-group-item border-0 d-flex p-4 mb-2 bg-gray-100 border-radius-lg">
             <div class="d-flex flex-column">
               <span class="mb-2 text-xs">First Name: 
-                <span class="text-dark font-weight-bold ms-sm-2"><?= htmlspecialchars($lfect['fname']) ?></span></span><hr/>
+                <span class="text-dark font-weight-bold ms-sm-2"><?= htmlspecialchars((string)($lfect['fname'] ?? '')) ?></span></span><hr/>
               <span class="mb-2 text-xs">Last Name: 
-                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars($lfect['lname']) ?></span></span><hr/>
+                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars((string)($lfect['lname'] ?? '')) ?></span></span><hr/>
               <span class="text-xs">Phone: 
-                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars($lfect['phone']) ?></span></span><hr/>
+                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars((string)($lfect['phone'] ?? '')) ?></span></span><hr/>
               <span class="text-xs">Status: 
                 <span class="text-dark ms-sm-2 font-weight-bold">
-                  <?= $lfect['status'] == 1 ? 'Active' : 'Blocked' ?>
+                  <?= (int)($lfect['status'] ?? 0) === 1 ? 'Active' : 'Blocked' ?>
                 </span></span><hr/>
               <span class="text-xs">Created: 
-                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars($lfect['created_at']) ?></span></span><hr/>
+                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars((string)($lfect['created_at'] ?? '')) ?></span></span><hr/>
               <span class="text-xs">Loan Limit: 
-                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars($lfect['loan_limit']) ?></span></span><hr/>
+                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars((string)($lfect['loan_limit'] ?? '')) ?></span></span><hr/>
               <span class="text-xs">Loans: 
                 <span class="text-dark ms-sm-2 font-weight-bold"><?= $logfetch['loan_count'] ?? 0 ?></span></span><hr/>
             </div>
          <div class="ms-auto text-end">
                     <span class="text-xs">Personal Email: 
-                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars($lfect['email']) ?></span></span><hr/>
+                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars((string)($lfect['email'] ?? '')) ?></span></span><hr/>
               <span class="text-xs">Work Email: 
-                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars($lfect['work_email']) ?></span></span><hr/>
+                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars((string)($lfect['work_email'] ?? '')) ?></span></span><hr/>
                  <span class="text-xs">NIN Number: 
-                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars($lfect['nin']) ?></span></span><hr/>
+                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars((string)($lfect['nin'] ?? '')) ?></span></span><hr/>
                  <span class="text-xs">Home Address: 
-                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars($lfect['home_address']) ?></span></span><hr/>
+                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars((string)($lfect['home_address'] ?? '')) ?></span></span><hr/>
               <span class="text-xs">Gross Salary: 
-                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars($lfect['gross_salary']) ?></span></span><hr/>
+                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars((string)($lfect['gross_salary'] ?? '')) ?></span></span><hr/>
                 <span class="text-xs">Net Salary: 
-                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars($lfect['net_salary']) ?></span></span><hr/>
+                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars((string)($lfect['net_salary'] ?? '')) ?></span></span><hr/>
                   </div>
                 </li>
                 
@@ -133,15 +133,15 @@ document.getElementById('photoForm').addEventListener('selfie:change', function 
             <div class="col-md-6">
               <div class="form-group">
                 <label>Gross Salary</label>
-                <input type="text" class="form-control" name="gross_salary" value="<?= htmlspecialchars($lfect['gross_salary']) ?>" required>
+                <input type="text" class="form-control" name="gross_salary" value="<?= htmlspecialchars((string)($lfect['gross_salary'] ?? '')) ?>" required>
                 <input type="hidden" name="admin" value="<?= $user_id ?>">
-                <input type="hidden" name="staff" value="<?= $lfect['user_id'] ?>">
+                <input type="hidden" name="staff" value="<?= (int)($lfect['user_id'] ?? $user_id) ?>">
               </div>
             </div>
             <div class="col-md-6">
               <div class="form-group">
                 <label>Net Salary</label>
-                <input type="text" class="form-control" name="net_salary" value="<?= htmlspecialchars($lfect['net_salary']) ?>" required>
+                <input type="text" class="form-control" name="net_salary" value="<?= htmlspecialchars((string)($lfect['net_salary'] ?? '')) ?>" required>
               </div>
             </div>
           </div>
@@ -150,13 +150,13 @@ document.getElementById('photoForm').addEventListener('selfie:change', function 
             <div class="col-md-6">
               <div class="form-group">
                 <label>Phone</label>
-                <input type="text" class="form-control" name="phone" value="<?= htmlspecialchars($lfect['phone']) ?>" required>
+                <input type="text" class="form-control" name="phone" value="<?= htmlspecialchars((string)($lfect['phone'] ?? '')) ?>" required>
               </div>
             </div>
             <div class="col-md-6">
               <div class="form-group">
                 <label>Home Address</label>
-                <input type="text" class="form-control" name="home_address" value="<?= htmlspecialchars($lfect['home_address']) ?>" required>
+                <input type="text" class="form-control" name="home_address" value="<?= htmlspecialchars((string)($lfect['home_address'] ?? '')) ?>" required>
               </div>
             </div>
           </div>
@@ -165,13 +165,13 @@ document.getElementById('photoForm').addEventListener('selfie:change', function 
             <div class="col-md-6">
               <div class="form-group">
                 <label>Bank Name</label>
-                <input type="text" class="form-control" name="bank_name" value="<?= htmlspecialchars($lfect['bank_name']) ?>" required>
+                <input type="text" class="form-control" name="bank_name" value="<?= htmlspecialchars((string)($lfect['bank_name'] ?? '')) ?>" required>
               </div>
             </div>
             <div class="col-md-6">
               <div class="form-group">
                 <label>Bank Account</label>
-                <input type="number" class="form-control" name="bank_account" value="<?= htmlspecialchars($lfect['bank_account']) ?>" required>
+                <input type="number" class="form-control" name="bank_account" value="<?= htmlspecialchars((string)($lfect['bank_account'] ?? '')) ?>" required>
               </div>
             </div>
           </div>
