@@ -52,7 +52,7 @@ $overdueLoans    = fetch_one($conn, "SELECT COUNT(*) FROM loan WHERE client_id =
 $recentStmt = $conn->prepare("
     SELECT id, client_id, amount, interest, loan_balance, status, datetime, due_date
     FROM loan
-    WHERE client_id = ? AND status != 'PENDING'
+    WHERE client_id = ?
     ORDER BY id DESC
     LIMIT 5
 ");

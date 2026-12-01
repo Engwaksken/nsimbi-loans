@@ -10,6 +10,7 @@ require_once __DIR__ . '/../includes/loan_products.php';
 require_once __DIR__ . '/../includes/loan_notifications.php';
 require_once __DIR__ . '/../includes/organisations.php';
 require_once __DIR__ . '/../includes/loan_financing.php';
+require_once __DIR__ . '/../includes/loan_info_requests.php';
 
 function finishReview(string $message): never {
     $_SESSION['loan_action_feedback'] = $message;
@@ -108,6 +109,7 @@ organisations_ensure_table($conn);
 // and rolled the loan back to Pending: loan.status as an old ENUM, or
 // loan.rejection_reason missing or too short for the reason typed.
 loan_offers_ensure_schema($conn); // also widens an ENUM loan.status
+loan_info_ensure_schema($conn);  // info_request_status, info_requested_at, ...
 $hasRejectionReason = false;
 try {
     $res = $conn->query("SHOW COLUMNS FROM loan LIKE 'rejection_reason'");
@@ -172,6 +174,7 @@ foreach ($ids as $id) {
         $clientName = trim((string)($client['fname'] ?? '') . ' ' . (string)($client['lname'] ?? '')) ?: 'Applicant';
         $clientEmail = (string)($client['email'] ?? '');
         $notification = null;
+        $infoRequestEmail = null;
         $officerNotification = null;
         $offerEvent = null;
         $staffAmount = (float)($loan['amount'] ?? 0);
@@ -297,20 +300,20 @@ foreach ($ids as $id) {
             $assigned = (int)($loan['assigned_officer_id'] ?? 0);
             if ($assigned > 0) $officerNotification = [$assigned, 'loan_rejected', "Loan #{$id} rejected. Reason: {$reason}"];
         } elseif ($action === 'request_info') {
-            $newStatus = 'INFO_REQUESTED';
-            $s = $conn->prepare("UPDATE loan SET status = ?, assigned_officer_id = ?, info_request_details = ?, officer_response = NULL WHERE id = ? AND UPPER(TRIM(status)) IN ('PENDING','INFO_PROVIDED')");
-            $s->bind_param('sisi', $newStatus, $officerId, $infoDetails, $id);
-            $auditAction = 'info_requested'; $auditReason = null;
-            $officerNotification = [$officerId, 'loan_info_requested', "Please gather information for loan #{$id} ({$clientName}): {$infoDetails}"];
-            $officerName = trim((string)$officer['fname'].' '.(string)$officer['lname']) ?: 'Your loan officer';
-            $officerEmail = (string)($officer['email'] ?? '');
-            $notification = ['More Information Needed for Your Loan Request - Nsimbi Impact',
-                '<h3>Dear '.htmlValue($clientName).',</h3>'
-                .'<p>Thank you for your loan request of UGX '.htmlValue($amount).'. Before we can make a decision, we need some more information from you:</p>'
-                .'<p style="background:#f6f7fb;border-left:3px solid #5e72e4;padding:10px 12px">'.nl2br(htmlValue($infoDetails)).'</p>'
-                .'<p>Your loan officer, <strong>'.htmlValue($officerName).'</strong>, will contact you to collect it.'
-                .($officerEmail !== '' ? ' You can also reach them at <a href="mailto:'.htmlValue($officerEmail).'">'.htmlValue($officerEmail).'</a>.' : '')
-                .'</p>'.loan_notify_track_html($clientType).'<p>Nsimbi Impact</p>'];
+            // The loan keeps its status: the client edits the application and
+            // attaches the files (includes/loan_info_requests.php).
+            $newStatus = $oldStatus;
+            $s = $conn->prepare("
+                UPDATE loan
+                SET assigned_officer_id = ?, info_request_details = ?, officer_response = NULL,
+                    info_request_status = 'requested', info_requested_at = NOW(),
+                    info_provided_at = NULL, info_client_response = NULL
+                WHERE id = ? AND UPPER(TRIM(status)) IN ('PENDING','INFO_PROVIDED')
+            ");
+            $s->bind_param('isi', $officerId, $infoDetails, $id);
+            $auditAction = 'info_requested'; $auditReason = $infoDetails;
+            $officerNotification = [$officerId, 'loan_info_requested', "More information was requested from the client for loan #{$id} ({$clientName}): {$infoDetails}"];
+            $infoRequestEmail = [$id, $infoDetails, $officer];
         } else {
             // Soft delete, preserving the loan and audit trail for accountability.
             // The loan.status column must accept the value DELETED (VARCHAR or suitable ENUM).
@@ -348,6 +351,9 @@ foreach ($ids as $id) {
     }
     if ($offerEvent) {
         afterDecision('offer notification', $id, static fn() => loan_notify_client($conn, $clientId, $id, 'loan_offer', $offerEvent['title'], $offerEvent['body']));
+    }
+    if ($infoRequestEmail) {
+        loan_info_notify_requested($conn, $infoRequestEmail[0], $infoRequestEmail[1], $infoRequestEmail[2]);
     }
     if ($notification) {
         // Client email after the response, so slow mail can't stop a bulk

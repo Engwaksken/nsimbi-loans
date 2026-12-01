@@ -22,7 +22,9 @@ $client_id = (int)$_SESSION['logged_in'];
 
 // Staff loans use the loan products made available to Staff (Admin > Loan Products).
 require_once __DIR__ . '/../includes/loan_products.php';
+require_once __DIR__ . '/../includes/loan_info_requests.php';
 $staff_products = loan_products_for_client($conn, 'staff');
+loan_info_ensure_schema($conn);
 
 function e($value): string
 {
@@ -46,10 +48,12 @@ $stmt = $conn->prepare("
         loan_balance,
         status,
         datetime,
-        due_date
+        due_date,
+        info_request_status,
+        info_request_details
     FROM loan
     WHERE client_id = ?
-    AND UPPER(status) = 'PENDING'
+    AND UPPER(status) IN ('PENDING', 'INFO_REQUESTED')
     ORDER BY id DESC
 ");
 $stmt->bind_param("i", $client_id);
@@ -285,9 +289,10 @@ $stmt->close();
                                 <td class="fw-bold text-danger"><?= money($balance) ?></td>
 
                                 <td>
-                                    <span class="badge bg-gradient-warning">
-                                        <?= e($loan['status']) ?>
-                                    </span>
+                                    <span class="badge bg-gradient-warning">PENDING</span>
+                                    <?php if (loan_info_is_open($loan)): ?>
+                                        <div class="text-xs text-warning fw-bold mt-1">More info needed</div>
+                                    <?php endif; ?>
                                 </td>
 
                                 <td><?= e($loan['datetime'] ?? '-') ?></td>
@@ -300,7 +305,9 @@ $stmt->close();
                                         onclick='openEditModal(<?= json_encode([
                                             "id" => $loanId,
                                             "amount" => $amount,
-                                            "product_id" => (int)($loan['loan_product_id'] ?? 0)
+                                            "product_id" => (int)($loan['loan_product_id'] ?? 0),
+                                            "info_open" => loan_info_is_open($loan),
+                                            "info_details" => (string)($loan['info_request_details'] ?? '')
                                         ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'
                                     >
                                         <i class="fas fa-edit me-1"></i>
@@ -355,6 +362,11 @@ $stmt->close();
 
                 <input type="hidden" name="loan_id" id="edit_loan_id">
 
+                <div id="edit_info_box" class="alert alert-warning text-dark d-none">
+                    <strong><i class="fas fa-paperclip me-1"></i> We need more information:</strong>
+                    <div id="edit_info_details" style="white-space:pre-line" class="mt-1"></div>
+                </div>
+
                 <div class="mb-3">
                     <label class="form-label">Loan Amount</label>
                     <input type="number" step="0.01" min="1" name="amount" id="edit_amount" class="form-control" required>
@@ -371,6 +383,18 @@ $stmt->close();
                     <?php if (!$staff_products): ?>
                         <small class="text-danger">No staff loan products are available. Please contact the administrator.</small>
                     <?php endif; ?>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Attach files</label>
+                    <input type="file" name="info_files[]" id="edit_info_files" class="form-control" multiple
+                           accept="application/pdf,image/jpeg,image/png,image/webp">
+                    <small class="text-muted">PDF or photos, up to <?= (int)LOAN_ATTACHMENT_MAX_FILES ?> files of 8 MB each.</small>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Message to the loan team (optional)</label>
+                    <textarea name="info_note" id="edit_info_note" class="form-control" rows="3" maxlength="2000"></textarea>
                 </div>
 
                 <div class="alert alert-info mb-0">
@@ -500,6 +524,10 @@ function openEditModal(loan) {
     document.getElementById("edit_loan_id").value = loan.id || "";
     document.getElementById("edit_amount").value = loan.amount || "";
     document.getElementById("edit_product_id").value = loan.product_id || "";
+    document.getElementById("edit_info_box").classList.toggle("d-none", !loan.info_open);
+    document.getElementById("edit_info_details").textContent = loan.info_details || "";
+    document.getElementById("edit_info_files").value = "";
+    document.getElementById("edit_info_note").value = "";
 
     openModalFallback("editLoanModal");
 }

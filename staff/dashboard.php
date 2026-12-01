@@ -111,7 +111,6 @@ $stmt = $conn->prepare("
     SELECT *
     FROM loan
     WHERE client_id = ?
-    AND UPPER(COALESCE(status, '')) <> 'PENDING'
     ORDER BY id DESC
     LIMIT 5
 ");

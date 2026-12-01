@@ -12,6 +12,8 @@ require_once __DIR__ . "/../includes/loan_products.php";
 require_once __DIR__ . "/../includes/districts.php";
 require_once __DIR__ . "/../includes/profile_photo.php";
 require_once __DIR__ . "/../includes/organisations.php";
+require_once __DIR__ . "/../includes/loan_info_requests.php";
+loan_info_ensure_schema($conn);
 organisations_ensure_table($conn);
 loan_products_ensure_schema($conn);
 
@@ -1221,7 +1223,9 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
         );
         ?>
         <?php
-        $hasNotes = in_array($status, ['INFO_PROVIDED', 'INFO_REQUESTED'], true);
+        $infoState = strtolower((string)($loan['info_request_status'] ?? ''));
+        $clientReply = trim((string)($loan['info_client_response'] ?? ''));
+        $hasNotes = in_array($status, ['INFO_PROVIDED', 'INFO_REQUESTED'], true) || in_array($infoState, ['requested', 'provided'], true);
         $hasDetail = $isReviewer || $hasNotes || !empty($trail);
         $hasAiAmount = $assessment['available'] && $assessment['limit'] > 0;
         if ($hasAiAmount) {
@@ -1277,6 +1281,10 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                                 <div class="fs-xs text-muted mt-1"><i class="fas fa-reply"></i> Officer replied</div>
                             <?php elseif ($status === 'INFO_REQUESTED'): ?>
                                 <div class="fs-xs text-muted mt-1"><i class="fas fa-user-clock"></i> <?= $officerName !== '' ? h($officerName) : 'With officer' ?></div>
+                            <?php elseif ($infoState === 'requested'): ?>
+                                <div class="fs-xs mt-1" style="color:#b45309"><i class="fas fa-hourglass-half"></i> Waiting for client's information</div>
+                            <?php elseif ($infoState === 'provided'): ?>
+                                <div class="fs-xs mt-1" style="color:#15803d"><i class="fas fa-paperclip"></i> Requested information received</div>
                             <?php endif; ?>
                             <?php if (isset($rejectedButPending[$loanId])): ?>
                                 <?php $rej = $rejectedButPending[$loanId]; ?>
@@ -1397,6 +1405,22 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                 <div class="workflow-note">
                     <strong><i class="fas fa-user-clock"></i> Awaiting <?= $officerName !== '' ? h($officerName) : 'assigned officer' ?>:</strong>
                     <div class="mt-1"><?= nl2br(h($infoRequestDetails)) ?></div>
+                </div>
+            <?php elseif ($infoState === 'requested'): ?>
+                <div class="workflow-note">
+                    <strong><i class="fas fa-hourglass-half"></i> More information requested from the client<?= !empty($loan['info_requested_at']) ? ' on ' . h(date('M j, Y', strtotime((string)$loan['info_requested_at']))) : '' ?>:</strong>
+                    <div class="mt-1"><?= nl2br(h($infoRequestDetails)) ?></div>
+                    <div class="mt-1 text-muted">The client was emailed and can attach the files from their account.<?= $officerName !== '' ? ' Officer: ' . h($officerName) . '.' : '' ?></div>
+                </div>
+            <?php elseif ($infoState === 'provided'): ?>
+                <div class="workflow-note">
+                    <strong><i class="fas fa-paperclip"></i> Requested information received<?= !empty($loan['info_provided_at']) ? ' on ' . h(date('M j, Y', strtotime((string)$loan['info_provided_at']))) : '' ?>:</strong>
+                    <?php if ($clientReply !== ''): ?><div class="mt-1"><strong>Client:</strong> <?= nl2br(h($clientReply)) ?></div><?php endif; ?>
+                    <?php if ($officerResponse !== ''): ?><div class="mt-1"><strong>Officer<?= $officerName !== '' ? ' ' . h($officerName) : '' ?>:</strong> <?= nl2br(h($officerResponse)) ?></div><?php endif; ?>
+                    <div class="mt-1"><a href="view_loan.php?id=<?= $loanId ?>&amp;tab=documents"><i class="fas fa-folder-open"></i> View the attached files</a></div>
+                    <?php if ($infoRequestDetails !== ''): ?>
+                        <div class="mt-2 text-muted"><strong>Original request:</strong> <?= nl2br(h($infoRequestDetails)) ?></div>
+                    <?php endif; ?>
                 </div>
             <?php endif; ?>
 
@@ -1548,6 +1572,10 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                             <label class="form-label fs-sm">What's needed from the applicant? <span class="text-danger">*</span></label>
                             <textarea name="info_details" class="form-control mb-3" rows="3" required
                                       placeholder="e.g. proof of income, updated NIN, collateral documents..."></textarea>
+                            <div class="fs-xs text-muted mb-3" style="margin-top:-.6rem">
+                                The loan stays pending. The applicant is emailed this text and can edit the application
+                                and attach the files from their account; the officer can help them.
+                            </div>
 
                             <label class="form-label fs-sm">Assign to loan officer <span class="text-danger">*</span></label>
                             <select name="officer_id" class="form-select mb-3" required>

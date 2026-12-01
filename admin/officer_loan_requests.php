@@ -7,6 +7,8 @@ $phead = 'My Loan Info Requests';
 require "nav-head.php";
 require "services_check.php";
 require_once __DIR__ . "/loan_audit.php";
+require_once __DIR__ . "/../includes/loan_info_requests.php";
+loan_info_ensure_schema($conn);
 
 if (!isset($conn) || !$conn instanceof mysqli) {
     die("Database connection not established.");
@@ -44,7 +46,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'compl
     } else {
         $stmtCheck = $conn->prepare("
             SELECT id, status FROM loan
-            WHERE id = ? AND assigned_officer_id = ? AND status = 'INFO_REQUESTED'
+            WHERE id = ? AND assigned_officer_id = ?
+              AND (status = 'INFO_REQUESTED' OR info_request_status = 'requested')
             LIMIT 1
         ");
         $stmtCheck->bind_param("ii", $loanId, $userId);
@@ -55,12 +58,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'compl
         if (!$loanRow) {
             $error = "This request is not assigned to you or is no longer open.";
         } else {
-            $newStatus = 'INFO_PROVIDED';
+            // Older requests moved the loan to INFO_REQUESTED; newer ones keep its status.
+            $oldStatus = (string)$loanRow['status'];
+            $newStatus = $oldStatus === 'INFO_REQUESTED' ? 'INFO_PROVIDED' : $oldStatus;
 
             $stmtUpdate = $conn->prepare("
                 UPDATE loan
-                SET status = ?, officer_response = ?
-                WHERE id = ? AND assigned_officer_id = ? AND status = 'INFO_REQUESTED'
+                SET status = ?, officer_response = ?, info_request_status = 'provided', info_provided_at = NOW()
+                WHERE id = ? AND assigned_officer_id = ?
+                  AND (status = 'INFO_REQUESTED' OR info_request_status = 'requested')
             ");
             $stmtUpdate->bind_param("ssii", $newStatus, $response, $loanId, $userId);
 
@@ -73,7 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'compl
                     'info_provided',
                     $response,
                     null,
-                    'INFO_REQUESTED',
+                    $oldStatus,
                     $newStatus
                 );
 
@@ -95,8 +101,10 @@ $stmt = $conn->prepare("
     FROM loan l
     LEFT JOIN user u ON u.id = l.client_id
     WHERE l.assigned_officer_id = ?
-      AND l.status IN ('INFO_REQUESTED', 'INFO_PROVIDED')
-    ORDER BY l.status = 'INFO_REQUESTED' DESC, l.id DESC
+      AND (l.status IN ('INFO_REQUESTED', 'INFO_PROVIDED')
+           OR (l.info_request_status IN ('requested', 'provided')
+               AND UPPER(COALESCE(l.status, '')) IN ('PENDING', 'INFO_PROVIDED')))
+    ORDER BY (l.status = 'INFO_REQUESTED' OR l.info_request_status = 'requested') DESC, l.id DESC
 ");
 $stmt->bind_param("i", $userId);
 $stmt->execute();
@@ -152,7 +160,8 @@ $stmt->close();
     <?php foreach ($requests as $loan): ?>
         <?php
         $loanId = (int)$loan['id'];
-        $isDone = ($loan['status'] === 'INFO_PROVIDED');
+        $isDone = !loan_info_is_open($loan);
+        $clientReply = trim((string)($loan['info_client_response'] ?? ''));
         $clientName = trim((string)($loan['fname'] ?? '') . ' ' . (string)($loan['lname'] ?? ''));
         $clientName = $clientName !== '' ? $clientName : ('Client #' . (int)$loan['client_id']);
         ?>
@@ -163,7 +172,7 @@ $stmt->close();
                     <div class="fs-sm text-muted"><?= money($loan['amount'] ?? 0) ?> requested</div>
                 </div>
                 <span class="badge <?= $isDone ? 'badge-purple' : 'badge-info' ?>">
-                    <?= $isDone ? 'Sent back to reviewer' : 'Awaiting your response' ?>
+                    <?= $isDone ? 'Information received' : 'Waiting for the information' ?>
                 </span>
             </div>
 
@@ -173,11 +182,18 @@ $stmt->close();
             </div>
 
             <?php if ($isDone): ?>
-                <div class="mt-2 fs-sm text-muted">
-                    <strong>Your response:</strong>
-                    <?= nl2br(h($loan['officer_response'] ?? '')) ?>
-                </div>
+                <?php if ($clientReply !== ''): ?>
+                    <div class="mt-2 fs-sm"><strong>Client's reply:</strong> <?= nl2br(h($clientReply)) ?></div>
+                <?php endif; ?>
+                <?php if (trim((string)($loan['officer_response'] ?? '')) !== ''): ?>
+                    <div class="mt-2 fs-sm text-muted">
+                        <strong>Your response:</strong>
+                        <?= nl2br(h($loan['officer_response'] ?? '')) ?>
+                    </div>
+                <?php endif; ?>
+                <div class="mt-2 fs-sm"><a href="view_loan.php?id=<?= $loanId ?>&amp;tab=documents"><i class="fas fa-folder-open"></i> Attached files</a></div>
             <?php else: ?>
+                <div class="mt-2 fs-sm text-muted">The client was emailed and can attach the files from their account. If you collect the information yourself, record it here.</div>
                 <form method="POST" class="mt-3">
                     <input type="hidden" name="action" value="complete">
                     <input type="hidden" name="id" value="<?= $loanId ?>">

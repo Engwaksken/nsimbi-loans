@@ -225,7 +225,7 @@ $recentLoansSql = "
         FROM loan l
         INNER JOIN customers c ON l.client_id = c.user_id AND l.organisation_id IS NULL
         INNER JOIN user u ON c.user_id = u.id
-        WHERE l.status != 'PENDING'{$lScope}
+        WHERE 1 = 1{$lScope}
     )
 
     UNION ALL
@@ -242,7 +242,7 @@ $recentLoansSql = "
         FROM loan l
         INNER JOIN members m ON l.client_id = m.user_id AND l.organisation_id IS NULL
         INNER JOIN user u ON m.user_id = u.id
-        WHERE l.status != 'PENDING'{$lScope}
+        WHERE 1 = 1{$lScope}
     )
 
     UNION ALL
@@ -258,7 +258,7 @@ $recentLoansSql = "
             st.company_name AS organization_name
         FROM loan l
         INNER JOIN startups st ON l.client_id = st.id AND l.organisation_id IS NULL
-        WHERE l.status != 'PENDING'{$lScope}
+        WHERE 1 = 1{$lScope}
     )
 
     UNION ALL
@@ -274,7 +274,7 @@ $recentLoansSql = "
             org.company_name AS organization_name
         FROM loan l
         INNER JOIN organisations org ON l.organisation_id = org.id
-        WHERE l.status != 'PENDING'{$lScope}
+        WHERE 1 = 1{$lScope}
     )
 
     ORDER BY id DESC

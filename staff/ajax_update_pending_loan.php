@@ -5,6 +5,7 @@ session_start();
 
 require "db.php";
 require_once __DIR__ . '/../includes/loan_products.php';
+require_once __DIR__ . '/../includes/loan_info_requests.php';
 
 header("Content-Type: application/json");
 
@@ -50,12 +51,21 @@ if ($product_error !== '') {
     json_response(false, $product_error);
 }
 
+// Files and a note sent with the edit (e.g. information the loan team asked for).
+try {
+    $info_files = loan_info_files_from_request('info_files');
+} catch (DomainException $e) {
+    json_response(false, $e->getMessage());
+}
+$info_note = trim((string)($_POST['info_note'] ?? ''));
+
+loan_info_ensure_schema($conn);
 $stmt = $conn->prepare("
-    SELECT id
+    SELECT *
     FROM loan
     WHERE id = ?
     AND client_id = ?
-    AND UPPER(status) = 'PENDING'
+    AND UPPER(status) IN ('PENDING', 'INFO_REQUESTED')
     LIMIT 1
 ");
 $stmt->bind_param("ii", $loan_id, $client_id);
@@ -65,6 +75,9 @@ $stmt->close();
 
 if (!$loan) {
     json_response(false, "Loan not found or cannot be edited.");
+}
+if (loan_info_is_open($loan) && !$info_files && $info_note === '') {
+    json_response(false, "Please attach the requested files (or write a short message) before saving.");
 }
 
 // All of the product's terms (period, rate, fee, penalty, balances, due date).
@@ -78,7 +91,7 @@ $columns = loan_product_request_columns($product, $amount) + [
 [$names, $types, $values] = loan_product_existing_columns($conn, $columns);
 
 $stmt = $conn->prepare(
-    'UPDATE loan SET ' . implode(' = ?, ', $names) . " = ? WHERE id = ? AND client_id = ? AND UPPER(status) = 'PENDING'"
+    'UPDATE loan SET ' . implode(' = ?, ', $names) . " = ? WHERE id = ? AND client_id = ? AND UPPER(status) IN ('PENDING', 'INFO_REQUESTED')"
 );
 $types .= 'ii';
 $values[] = $loan_id;
@@ -91,4 +104,19 @@ if (!$stmt->execute()) {
 
 $stmt->close();
 
-json_response(true, "Loan updated successfully.");
+$saved_files = 0;
+if ($info_files || $info_note !== '') {
+    try {
+        $saved_files = loan_info_submit($conn, $loan, $client_id, $info_note, $info_files);
+    } catch (DomainException $e) {
+        json_response(false, $e->getMessage());
+    } catch (Throwable $e) {
+        error_log('Staff loan files for #' . $loan_id . ' failed: ' . $e->getMessage());
+        json_response(false, "The loan was updated but the files could not be saved. Please try again.");
+    }
+}
+
+$files_text = $saved_files ? $saved_files . ' file' . ($saved_files === 1 ? '' : 's') : '';
+json_response(true, loan_info_is_open($loan)
+    ? 'Thank you. Your information was sent' . ($files_text !== '' ? ' with ' . $files_text : '') . '. The review will continue.'
+    : 'Loan updated successfully.' . ($files_text !== '' ? ' ' . $files_text . ' attached.' : ''));

@@ -8,6 +8,7 @@ header('Content-Type: application/json');
 require_once __DIR__ . '/../../php/db.php';
 require_once __DIR__ . '/../../includes/loan_workflow.php';
 require_once __DIR__ . '/../../includes/loan_products.php';
+require_once __DIR__ . '/../../includes/loan_info_requests.php';
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
     json_response(false, 'Database connection error.');
@@ -224,6 +225,7 @@ if ($action === 'get_loan') {
         json_response(false, 'Invalid loan selected.');
     }
 
+    loan_info_ensure_schema($conn);
     $stmt = $conn->prepare("
         SELECT
             id,
@@ -238,7 +240,9 @@ if ($action === 'get_loan') {
             bank_name,
             bank_account,
             status,
-            due_date
+            due_date,
+            info_request_status,
+            info_request_details
         FROM loan
         WHERE id = ?
           AND client_id = ?
@@ -261,7 +265,7 @@ if ($action === 'get_loan') {
         json_response(false, 'Loan not found.');
     }
 
-    if (strtoupper((string)$loan['status']) !== 'PENDING') {
+    if (!in_array(strtoupper((string)$loan['status']), ['PENDING', 'INFO_REQUESTED'], true)) {
         json_response(false, 'Only pending loans can be edited.');
     }
 
@@ -431,8 +435,17 @@ if ($action === 'update_pending_loan') {
     validate_loan_inputs($amount, $loan_method, $phone, $bank_name, $bank_account, $loan_limit);
     $product = require_loan_product($conn, $product_id, $is_new_onboarded, $amount);
 
+    // Files and a note the client sends with the edit (requested information).
+    try {
+        $info_files = loan_info_files_from_request('info_files');
+    } catch (DomainException $e) {
+        json_response(false, $e->getMessage());
+    }
+    $info_note = trim((string)($_POST['info_note'] ?? ''));
+
+    loan_info_ensure_schema($conn);
     $check = $conn->prepare("
-        SELECT id, status
+        SELECT *
         FROM loan
         WHERE id = ?
           AND client_id = ?
@@ -455,8 +468,11 @@ if ($action === 'update_pending_loan') {
         json_response(false, 'Loan not found.');
     }
 
-    if (strtoupper((string)$loan['status']) !== 'PENDING') {
+    if (!in_array(strtoupper((string)$loan['status']), ['PENDING', 'INFO_REQUESTED'], true)) {
         json_response(false, 'Only pending loans can be edited.');
+    }
+    if (loan_info_is_open($loan) && !$info_files && $info_note === '') {
+        json_response(false, 'Please attach the requested files (or write a short message) before saving.');
     }
 
 
@@ -483,7 +499,7 @@ if ($action === 'update_pending_loan') {
 
         $stmt = $conn->prepare(
             'UPDATE loan SET ' . implode(' = ?, ', $names) . " = ?
-            WHERE id = ? AND client_id = ? AND UPPER(status) = 'PENDING'"
+            WHERE id = ? AND client_id = ? AND UPPER(status) IN ('PENDING', 'INFO_REQUESTED')"
         );
 
         if (!$stmt) {
@@ -499,15 +515,23 @@ if ($action === 'update_pending_loan') {
             throw new Exception($stmt->error);
         }
 
-        if ($stmt->affected_rows < 1) {
+        if ($stmt->affected_rows < 1 && !$info_files && $info_note === '') {
             throw new Exception('No changes saved or loan is no longer pending.');
         }
 
         $stmt->close();
 
+        $saved_files = 0;
+        if ($info_files || $info_note !== '') {
+            $saved_files = loan_info_submit($conn, $loan, $user_id, $info_note, $info_files);
+        }
+
         $conn->commit();
 
-        json_response(true, 'Pending loan updated successfully.');
+        $files_text = $saved_files ? $saved_files . ' file' . ($saved_files === 1 ? '' : 's') : '';
+        json_response(true, loan_info_is_open($loan)
+            ? 'Thank you. Your information was sent' . ($files_text !== '' ? ' with ' . $files_text : '') . '. We will continue the review.'
+            : 'Pending loan updated successfully.' . ($files_text !== '' ? ' ' . $files_text . ' attached.' : ''));
 
     } catch (Throwable $e) {
         $conn->rollback();

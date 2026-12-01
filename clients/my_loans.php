@@ -7,6 +7,7 @@ require_once __DIR__ . '/../php/db.php';
 require_once __DIR__ . '/../includes/loan_workflow.php';
 require_once __DIR__ . '/../includes/loan_offers.php';
 require_once __DIR__ . '/../includes/loan_products.php';
+require_once __DIR__ . '/../includes/loan_info_requests.php';
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
     die('Database connection error.');
@@ -234,6 +235,7 @@ $open_request = $reopen_with_error || isset($_GET['request']);
 | Loans
 |--------------------------------------------------------------------------
 */
+loan_info_ensure_schema($conn);
 $loanStmt = $conn->prepare("
     SELECT
         id,
@@ -250,7 +252,9 @@ $loanStmt = $conn->prepare("
         bank_account,
         status,
         due_date,
-        datetime
+        datetime,
+        info_request_status,
+        info_request_details
     FROM loan
     WHERE client_id = ?
     ORDER BY id DESC
@@ -263,6 +267,18 @@ if (!$loanStmt) {
 $loanStmt->bind_param('i', $client_id);
 $loanStmt->execute();
 $loans = $loanStmt->get_result();
+
+// Applications where we asked the client for more information.
+$infoStmt = $conn->prepare("
+    SELECT id, amount, info_request_details FROM loan
+    WHERE client_id = ? AND UPPER(COALESCE(status, '')) IN ('PENDING', 'INFO_REQUESTED')
+      AND (info_request_status = 'requested' OR UPPER(status) = 'INFO_REQUESTED')
+    ORDER BY id DESC
+");
+$infoStmt->bind_param('i', $client_id);
+$infoStmt->execute();
+$info_needed = $infoStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$infoStmt->close();
 
 if (file_exists(__DIR__ . '/services_check.php')) {
     require_once __DIR__ . '/services_check.php';
@@ -566,6 +582,16 @@ if (file_exists(__DIR__ . '/services_check.php')) {
 
 <div class="my-loans-page">
 
+<?php foreach ($info_needed as $info_loan): ?>
+    <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:14px;padding:1rem 1.2rem;margin-bottom:1rem">
+        <h5 style="margin:0 0 .4rem;font-weight:800"><i class="fa fa-paperclip"></i> More information needed for application #<?= (int)$info_loan['id']; ?></h5>
+        <p style="margin:0 0 .6rem;white-space:pre-line"><?= esc($info_loan['info_request_details'] ?? ''); ?></p>
+        <button type="button" class="btn btn-warning btn-edit-loan" data-id="<?= (int)$info_loan['id']; ?>">
+            <i class="fa fa-upload"></i> Edit application &amp; attach files
+        </button>
+    </div>
+<?php endforeach; ?>
+
 <?php if ($pending_offer): ?>
     <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:14px;padding:1rem 1.2rem;margin-bottom:1rem">
         <h5 style="margin:0 0 .4rem;font-weight:800">Your loan offer is ready</h5>
@@ -738,7 +764,8 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                                 default => 'badge-muted',
                             };
 
-                            $canEdit = ($status === 'PENDING');
+                            $canEdit = in_array($status, ['PENDING', 'INFO_REQUESTED'], true);
+                            $needsInfo = $canEdit && loan_info_is_open($loan);
                             $canPay = in_array($status, ['OUTSTANDING', 'OVERDUE'], true)
                                 && (float)$loan['loan_balance'] > 0;
                             ?>
@@ -753,8 +780,11 @@ if (file_exists(__DIR__ . '/services_check.php')) {
 
                                 <td class="text-center">
                                     <span class="badge <?= $badgeClass; ?>">
-                                        <?= esc($status); ?>
+                                        <?= esc($status === 'INFO_REQUESTED' ? 'PENDING' : $status); ?>
                                     </span>
+                                    <?php if ($needsInfo): ?>
+                                        <div style="font-size:.72rem;color:#b45309;margin-top:.25rem">More info needed</div>
+                                    <?php endif; ?>
                                 </td>
 
                                 <td class="text-center"><?= esc($loan['datetime'] ?? '-'); ?></td>
@@ -1126,6 +1156,11 @@ if (file_exists(__DIR__ . '/services_check.php')) {
             <div class="modal-body">
                 <div class="alert modal-alert" role="alert"></div>
 
+                <div id="edit_info_box" style="display:none;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:.8rem 1rem;margin-bottom:1rem">
+                    <strong><i class="fa fa-paperclip"></i> We need more information:</strong>
+                    <div id="edit_info_details" style="white-space:pre-line;margin-top:.3rem"></div>
+                </div>
+
                 <div class="loan-form-grid">
                     <div>
                         <div class="form-group">
@@ -1182,6 +1217,18 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                             <div class="summary-line"><span>Rate</span><span class="summary-rate">0%</span></div>
                             <div class="summary-line"><span>Interest</span><span class="summary-interest">UGX 0</span></div>
                             <div class="summary-line"><span>Total Repayable</span><span class="summary-total">UGX 0</span></div>
+                        </div>
+
+                        <div class="form-group" style="margin-top:1rem">
+                            <label class="form-label" for="edit_info_files">Attach files</label>
+                            <input type="file" class="form-control" name="info_files[]" id="edit_info_files" multiple
+                                   accept="application/pdf,image/jpeg,image/png,image/webp">
+                            <div class="form-help">PDF or photos, up to <?= (int)LOAN_ATTACHMENT_MAX_FILES; ?> files of 8 MB each.</div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="edit_info_note">Message to our team (optional)</label>
+                            <textarea class="form-control" name="info_note" id="edit_info_note" rows="3" maxlength="2000"
+                                      placeholder="Anything you want to explain about the files or changes"></textarea>
                         </div>
                     </div>
                 </div>
@@ -1512,6 +1559,12 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                 const loan = data.loan || {};
 
                 document.getElementById('edit_loan_id').value = loan.id || '';
+                const infoBox = document.getElementById('edit_info_box');
+                const infoOpen = loan.info_request_status === 'requested' || String(loan.status || '').toUpperCase() === 'INFO_REQUESTED';
+                infoBox.style.display = infoOpen ? '' : 'none';
+                document.getElementById('edit_info_details').textContent = loan.info_request_details || '';
+                document.getElementById('edit_info_files').value = '';
+                document.getElementById('edit_info_note').value = '';
                 // Pending requests made before products existed have none: the client picks one.
                 document.getElementById('edit_loan_period').value = loan.loan_product_id || '';
                 document.getElementById('edit_loan_method').value = loan.loan_method || '';
