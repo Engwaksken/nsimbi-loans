@@ -57,6 +57,9 @@ $expenses = [];
 
 $total_income = 0;
 $total_expenses = 0;
+$total_collections = 0; // payments received (before expenses)
+$best_month = null;
+$positive_months = 0;
 
 while ($row = $result->fetch_assoc()) {
     $month_num = (int)$row['month'];
@@ -76,9 +79,54 @@ while ($row = $result->fetch_assoc()) {
 
     $total_income += $income;
     $total_expenses += $expense;
+    $total_collections += (float)$row['total_income'];
+
+    if ((float)$row['total_income'] > 0 || $expense > 0) {
+        if ($income > 0) {
+            $positive_months++;
+        }
+        if ($best_month === null || $income > $best_month['net']) {
+            $best_month = ['name' => $month_name, 'net' => $income];
+        }
+    }
 }
 
 $stmt->close();
+
+/* Previous year, for the comparisons on the statistics cards. */
+$prev_year = $selected_year - 1;
+$prev = ['collections' => 0.0, 'expenses' => 0.0];
+$prevStmt = $conn->prepare("
+    SELECT
+        (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE YEAR(datetime) = ?) AS collections,
+        (SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE YEAR(expense_date) = ?) AS expenses
+");
+if ($prevStmt) {
+    $prevStmt->bind_param("ii", $prev_year, $prev_year);
+    if ($prevStmt->execute()) {
+        $prevRow = $prevStmt->get_result()->fetch_assoc() ?: [];
+        $prev = ['collections' => (float)($prevRow['collections'] ?? 0), 'expenses' => (float)($prevRow['expenses'] ?? 0)];
+    }
+    $prevStmt->close();
+}
+
+$months_elapsed = $selected_year < (int)date('Y') ? 12 : ($selected_year === (int)date('Y') ? (int)date('n') : 0);
+$avg_net = $months_elapsed > 0 ? $total_income / $months_elapsed : 0;
+$net_margin = $total_collections > 0 ? $total_income / $total_collections * 100 : 0;
+
+/** "+12.5% vs 2025" badge data: [class, icon, text]; up is good unless $lowerIsBetter. */
+function ie_change(float $now, float $before, int $year, bool $lowerIsBetter = false): array
+{
+    if ($before <= 0) {
+        return ['flat', 'fa-minus', $now > 0 ? 'New vs ' . $year : 'No data ' . $year];
+    }
+    $pct = ($now - $before) / $before * 100;
+    $good = $lowerIsBetter ? $pct <= 0 : $pct >= 0;
+    return [$good ? 'up' : 'down', $pct >= 0 ? 'fa-arrow-up' : 'fa-arrow-down', ($pct >= 0 ? '+' : '') . number_format($pct, 1) . '% vs ' . $year];
+}
+
+$collectionsChange = ie_change($total_collections, $prev['collections'], $prev_year);
+$expensesChange = ie_change($total_expenses, $prev['expenses'], $prev_year, true);
 ?>
 
 
@@ -98,6 +146,49 @@ $stmt->close();
     <div class="d-flex gap-2">
         <button class="btn btn-info" onclick="printReport()">Print Report</button>
         <button class="btn btn-success" onclick="exportPDF()">Export to PDF</button>
+    </div>
+</div>
+
+<!-- Statistics for the selected year -->
+<div class="stats-grid stats-compact mb-4">
+    <div class="stat-card c-blue">
+        <div class="stat-head">
+            <div class="stat-ico c-blue"><i class="fas fa-hand-holding-usd"></i></div>
+            <span class="stat-badge <?= $collectionsChange[0] ?>"><i class="fas <?= $collectionsChange[1] ?>"></i> <?= htmlspecialchars($collectionsChange[2]) ?></span>
+        </div>
+        <div class="stat-value">UGX <?= number_format($total_collections) ?></div>
+        <div class="stat-label">Payments Collected</div>
+        <div class="stat-foot"><i class="fas fa-calendar"></i> <?= $prev_year ?>: UGX <?= number_format($prev['collections']) ?></div>
+    </div>
+
+    <div class="stat-card c-red">
+        <div class="stat-head">
+            <div class="stat-ico c-red"><i class="fas fa-file-invoice-dollar"></i></div>
+            <span class="stat-badge <?= $expensesChange[0] ?>"><i class="fas <?= $expensesChange[1] ?>"></i> <?= htmlspecialchars($expensesChange[2]) ?></span>
+        </div>
+        <div class="stat-value">UGX <?= number_format($total_expenses) ?></div>
+        <div class="stat-label">Expenses</div>
+        <div class="stat-foot"><i class="fas fa-calendar"></i> <?= $prev_year ?>: UGX <?= number_format($prev['expenses']) ?></div>
+    </div>
+
+    <div class="stat-card <?= $total_income >= 0 ? 'c-green' : 'c-orange' ?>">
+        <div class="stat-head">
+            <div class="stat-ico <?= $total_income >= 0 ? 'c-green' : 'c-orange' ?>"><i class="fas fa-chart-line"></i></div>
+            <span class="stat-badge <?= $total_income >= 0 ? 'up' : 'down' ?>"><?= number_format($net_margin, 1) ?>% margin</span>
+        </div>
+        <div class="stat-value"><?= $total_income < 0 ? '-' : '' ?>UGX <?= number_format(abs($total_income)) ?></div>
+        <div class="stat-label">Net Income</div>
+        <div class="stat-foot"><i class="fas fa-check-circle"></i> <?= $positive_months ?> month<?= $positive_months === 1 ? '' : 's' ?> with positive net income</div>
+    </div>
+
+    <div class="stat-card c-indigo">
+        <div class="stat-head">
+            <div class="stat-ico c-indigo"><i class="fas fa-trophy"></i></div>
+            <span class="stat-badge flat"><?= $best_month ? htmlspecialchars($best_month['name']) : 'No data' ?></span>
+        </div>
+        <div class="stat-value"><?= $best_month ? ($best_month['net'] < 0 ? '-' : '') . 'UGX ' . number_format(abs($best_month['net'])) : '-' ?></div>
+        <div class="stat-label">Best Month (net)</div>
+        <div class="stat-foot"><i class="fas fa-divide"></i> Average <?= $avg_net < 0 ? '-' : '' ?>UGX <?= number_format(abs($avg_net)) ?> a month</div>
     </div>
 </div>
 
