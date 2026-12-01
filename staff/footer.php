@@ -5,4 +5,5 @@
 <script src="datatables/jquery.dataTables.min.js"></script>
 <script src="js/loanpro.js"></script>
 <script src="../assets/js/table-pager.js"></script>
+<script src="/assets/js/form-placeholders.js" defer></script>
 </body></html>

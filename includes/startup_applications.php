@@ -610,27 +610,27 @@ function startup_application_fields_html(array $v, string $loginIntro): string
     $year = (int)($v['year_started'] ?? 0);
 
     return '<h2>The business</h2>'
-        . '<div class="ef-grid"><label>Company / business name *<input name="company_name" required maxlength="190" value="' . $val('company_name') . '" autocomplete="organization"></label>'
+        . '<div class="ef-grid"><label>Company / business name *<input name="company_name" placeholder="e.g. Kawa Agro Ltd" required maxlength="190" value="' . $val('company_name') . '" autocomplete="organization"></label>'
         . '<label>Sector / what you sell<input name="sector" maxlength="150" value="' . $val('sector') . '" placeholder="e.g. Agro-processing"></label></div>'
         . '<div class="ef-grid"><label>Where the business is located *<input name="company_location" required maxlength="190" value="' . $val('company_location') . '" placeholder="Town, street or market"></label>'
         . '<label>District<select name="district">' . $districts . '</select></label></div>'
-        . '<div class="ef-grid"><label>Year started<input type="number" name="year_started" min="1950" max="' . date('Y') . '" value="' . ($year ?: '') . '"></label>'
-        . '<label>Number of employees<input type="number" name="employees" min="0" value="' . ((int)($v['employees'] ?? 0) ?: '') . '"></label></div>'
-        . '<label>Registration number <span class="hint">(URSB or other, if registered)</span><input name="registration_number" maxlength="100" value="' . $val('registration_number') . '"></label>'
-        . '<label>What does the business do, and what would financing help it achieve? *<textarea name="description" rows="4" required maxlength="3000">' . $val('description') . '</textarea></label>'
+        . '<div class="ef-grid"><label>Year started<input type="number" name="year_started" placeholder="e.g. 2021" min="1950" max="' . date('Y') . '" value="' . ($year ?: '') . '"></label>'
+        . '<label>Number of employees<input type="number" name="employees" placeholder="e.g. 5" min="0" value="' . ((int)($v['employees'] ?? 0) ?: '') . '"></label></div>'
+        . '<label>Registration number <span class="hint">(URSB or other, if registered)</span><input name="registration_number" placeholder="e.g. 80020001234567" maxlength="100" value="' . $val('registration_number') . '"></label>'
+        . '<label>What does the business do, and what would financing help it achieve? *<textarea name="description" placeholder="What you make or sell, who buys from you, and what the financing will help you do" rows="4" required maxlength="3000">' . $val('description') . '</textarea></label>'
         . '<h2>Founder / CEO</h2>'
-        . '<div class="ef-grid"><label>Full name *<input name="ceo_name" required maxlength="190" value="' . $val('ceo_name') . '" autocomplete="name"></label>'
+        . '<div class="ef-grid"><label>Full name *<input name="ceo_name" placeholder="e.g. Grace Namuli" required maxlength="190" value="' . $val('ceo_name') . '" autocomplete="name"></label>'
         . '<label>Phone *<input type="tel" name="phone" required maxlength="40" value="' . $val('phone') . '" placeholder="2567..." autocomplete="tel"></label></div>'
-        . '<label>Email *<input type="email" name="email" required maxlength="190" value="' . $val('email') . '" autocomplete="email"></label>'
+        . '<label>Email *<input type="email" name="email" placeholder="e.g. name@company.com" required maxlength="190" value="' . $val('email') . '" autocomplete="email"></label>'
         . '<h2>Bank account <span class="hint">(optional, needed before a loan is paid out)</span></h2>'
-        . '<div class="ef-grid"><label>Bank<input name="bank_name" maxlength="190" value="' . $val('bank_name') . '"></label>'
-        . '<label>Branch<input name="bank_branch" maxlength="190" value="' . $val('bank_branch') . '"></label></div>'
-        . '<div class="ef-grid"><label>Account name<input name="account_name" maxlength="190" value="' . $val('account_name') . '"></label>'
-        . '<label>Account number<input name="account_number" maxlength="100" value="' . $val('account_number') . '"></label></div>'
+        . '<div class="ef-grid"><label>Bank<input name="bank_name" placeholder="e.g. Stanbic Bank" maxlength="190" value="' . $val('bank_name') . '"></label>'
+        . '<label>Branch<input name="bank_branch" placeholder="e.g. Kampala Road" maxlength="190" value="' . $val('bank_branch') . '"></label></div>'
+        . '<div class="ef-grid"><label>Account name<input name="account_name" placeholder="Name on the account" maxlength="190" value="' . $val('account_name') . '"></label>'
+        . '<label>Account number<input name="account_number" placeholder="e.g. 9030012345678" maxlength="100" value="' . $val('account_number') . '"></label></div>'
         . '<h2>Sign-in details</h2><p class="hint" style="margin:0">' . startup_apps_e($loginIntro) . '</p>'
-        . '<label>Username *<input name="username" required minlength="3" maxlength="60" pattern="[A-Za-z0-9._\-]{3,60}" value="' . $val('username') . '" autocomplete="username"></label>'
-        . '<div class="ef-grid"><label>Password * <span class="hint">(at least ' . PASSWORD_MIN_LENGTH . ' characters)</span><input type="password" name="password" required minlength="' . PASSWORD_MIN_LENGTH . '" autocomplete="new-password"></label>'
-        . '<label>Confirm password *<input type="password" name="password_confirm" required minlength="' . PASSWORD_MIN_LENGTH . '" autocomplete="new-password"></label></div>';
+        . '<label>Username *<input name="username" placeholder="e.g. kawaagro" required minlength="3" maxlength="60" pattern="[A-Za-z0-9._\-]{3,60}" value="' . $val('username') . '" autocomplete="username"></label>'
+        . '<div class="ef-grid"><label>Password * <span class="hint">(at least ' . PASSWORD_MIN_LENGTH . ' characters)</span><input type="password" name="password" placeholder="At least 8 characters" required minlength="' . PASSWORD_MIN_LENGTH . '" autocomplete="new-password"></label>'
+        . '<label>Confirm password *<input type="password" name="password_confirm" placeholder="Type the password again" required minlength="' . PASSWORD_MIN_LENGTH . '" autocomplete="new-password"></label></div>';
 }
 
 /** Startups each ESO brought, keyed by ESO id. */

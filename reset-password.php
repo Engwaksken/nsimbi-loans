@@ -531,5 +531,6 @@ if (empty($_SESSION['csrf_token'])) {
             }
         });
     </script>
+<script src="/assets/js/form-placeholders.js" defer></script>
 </body>
 </html>

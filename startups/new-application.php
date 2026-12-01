@@ -94,7 +94,7 @@ stp_page_start('Apply for Financing');
     <div class="row g-3">
         <div class="col-md-6">
             <label class="form-label fw-semibold" for="amount">Amount (UGX) *</label>
-            <input type="number" class="form-control" name="amount" id="amount" min="1000" step="1000" required value="<?= stp_e($form['amount']) ?>">
+            <input type="number" class="form-control" name="amount" placeholder="e.g. 5000000" id="amount" min="1000" step="1000" required value="<?= stp_e($form['amount']) ?>">
         </div>
         <div class="col-md-6">
             <label class="form-label fw-semibold" for="loan_period">Loan period *</label>
@@ -116,7 +116,7 @@ stp_page_start('Apply for Financing');
         </div>
         <div class="col-12">
             <label class="form-label fw-semibold" for="notes">What will the financing be used for?</label>
-            <textarea class="form-control" name="notes" id="notes" rows="3" maxlength="1000"><?= stp_e($form['notes']) ?></textarea>
+            <textarea class="form-control" name="notes" placeholder="e.g. Buy raw coffee to fulfil the Shoprite LPO" id="notes" rows="3" maxlength="1000"><?= stp_e($form['notes']) ?></textarea>
         </div>
     </div>
 

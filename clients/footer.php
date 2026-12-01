@@ -35,5 +35,6 @@ $(function(){
 });
 </script>
 
+<script src="/assets/js/form-placeholders.js" defer></script>
 </body>
 </html>

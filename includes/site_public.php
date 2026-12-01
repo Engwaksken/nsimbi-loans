@@ -66,7 +66,7 @@ function site_public_footer(): string
         . '<div class="footer-bottom"><span>© ' . date('Y') . ' ' . site_e($s['site_name']) . ' | Plot 12, Corporation Rise, Bukoto | Kampala, Uganda</span>'
         . '<nav class="footer-links" aria-label="Footer"><a href="/contact-us">Contact us</a><a href="/join-us">Join as Donor / ESO</a><a href="/apply-startup">Register a startup</a><a href="/eso-apply">Apply as an ESO</a><a href="/privacy-policy">Privacy policy</a>'
         . '<a href="/login">Client &amp; staff login <i class="fa-solid fa-arrow-right"></i></a></nav></div></footer>'
-        . '<script src="' . site_asset('/assets/js/site-builder.js') . '" defer></script></body></html>';
+        . '<script src="' . site_asset('/assets/js/site-builder.js') . '" defer></script><script src="' . site_asset('/assets/js/form-placeholders.js') . '" defer></script></body></html>';
 }
 
 /** Published pages for the header menu (excluding home). */

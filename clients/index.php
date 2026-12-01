@@ -439,6 +439,7 @@ $applyAsset = static function (string $path): string {
 <script src="<?= site_e($applyAsset('assets/js/client-registration.js')) ?>" defer></script>
 <script src="<?= site_e($applyAsset('assets/js/selfie-capture.js')) ?>" defer></script>
 
+<script src="/assets/js/form-placeholders.js" defer></script>
 </body>
 </html>
 

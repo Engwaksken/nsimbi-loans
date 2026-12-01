@@ -88,5 +88,5 @@ function eso_page_start(string $title, string $active): void
 
 function eso_page_end(): void
 {
-    echo '</main></div></body></html>';
+    echo '</main></div><script src="/assets/js/form-placeholders.js" defer></script></body></html>';
 }

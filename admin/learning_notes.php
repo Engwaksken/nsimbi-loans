@@ -66,6 +66,7 @@ function ln_client(mysqli $conn, int $userId, string $scopeSql): ?array
 $singleClient = ln_client($conn, (int)($_GET['client'] ?? $_POST['client'] ?? 0), $scopeSql);
 $clientQuery = $singleClient ? '?client=' . (int)$singleClient['user_id'] : '';
 $error = '';
+$uploadFailed = false; // reopen the upload modal with the typed values
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
@@ -81,6 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             error_log('Learning note upload failed: ' . $e->getMessage());
             $error = 'Could not save the note. Please try again.';
         }
+        $uploadFailed = true;
     } elseif ($action === 'send') {
         $note = learning_note_find($conn, (int)($_POST['note_id'] ?? 0));
         $audience = (string)($_POST['audience'] ?? '');
@@ -140,12 +142,17 @@ require 'nav-head.php';
 </style>
 
 <div class="ln-page">
-    <div class="mb-3">
-        <h4 class="mb-0 fw-bold">Learning Notes</h4>
-        <div class="ln-muted">Financial and business literacy notes for clients. Sign-up asks whether a client has had financial/business training; send notes to those who haven't, or to anyone. Clients read them under "Learning Notes" in their portal and get an email.</div>
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+        <div>
+            <h4 class="mb-0 fw-bold">Learning Notes</h4>
+            <div class="ln-muted">Financial and business literacy notes for clients. Sign-up asks whether a client has had financial/business training; send notes to those who haven't, or to anyone. Clients read them under "Learning Notes" in their portal and get an email.</div>
+        </div>
+        <button type="button" class="btn btn-primary" data-ln-upload>
+            <i class="fas fa-upload me-1"></i> Upload note
+        </button>
     </div>
 
-    <?php if ($error !== ''): ?>
+    <?php if ($error !== '' && !$uploadFailed): ?>
         <div class="alert alert-danger"><?= ln_e($error) ?></div>
     <?php elseif ($flash !== ''): ?>
         <div class="alert alert-success"><?= ln_e($flash) ?></div>
@@ -179,41 +186,13 @@ require 'nav-head.php';
     </div>
 
     <div class="ln-card">
-        <h6 class="fw-bold mb-2"><i class="fas fa-upload me-1"></i> Upload a note</h6>
-        <form method="post" enctype="multipart/form-data">
-            <input type="hidden" name="csrf_token" value="<?= ln_e($csrf) ?>">
-            <input type="hidden" name="action" value="upload">
-            <?php if ($singleClient): ?><input type="hidden" name="client" value="<?= (int)$singleClient['user_id'] ?>"><?php endif; ?>
-            <div class="ln-grid">
-                <div>
-                    <label class="form-label fs-sm" for="ln_title">Title <span class="text-danger">*</span></label>
-                    <input class="form-control" id="ln_title" name="title" maxlength="190" required placeholder="e.g. Keeping simple business records">
-                </div>
-                <div>
-                    <label class="form-label fs-sm" for="ln_file">File <span class="text-danger">*</span></label>
-                    <input class="form-control" id="ln_file" type="file" name="note_file" required
-                           accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png">
-                    <div class="ln-muted">PDF, Word, PowerPoint, JPG or PNG, up to 15 MB.</div>
-                </div>
-                <div class="wide">
-                    <label class="form-label fs-sm" for="ln_desc">Short description (optional, included in the email)</label>
-                    <textarea class="form-control" id="ln_desc" name="description" rows="2" maxlength="2000"></textarea>
-                </div>
-            </div>
-            <div class="mt-2 text-end">
-                <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i> Upload note</button>
-            </div>
-        </form>
-    </div>
-
-    <div class="ln-card">
         <h6 class="fw-bold mb-2"><i class="fas fa-book-open me-1"></i> Notes</h6>
         <div class="table-responsive">
             <table class="ln-table">
                 <thead><tr><th>Note</th><th>Sent to</th><th>Send</th><th class="text-end">Actions</th></tr></thead>
                 <tbody>
                 <?php if (!$notes): ?>
-                    <tr><td colspan="4" class="text-center ln-muted py-4">No notes yet. Upload one above.</td></tr>
+                    <tr><td colspan="4" class="text-center ln-muted py-4">No notes yet. Click "Upload note" to add one.</td></tr>
                 <?php endif; ?>
                 <?php foreach ($notes as $note): ?>
                     <tr>
@@ -273,5 +252,80 @@ require 'nav-head.php';
         <?php endif; ?>
     </div>
 </div>
+
+<!-- Upload a note -->
+<div class="modal-overlay ln-modal" id="lnUploadModal" aria-hidden="true">
+    <div class="modal-box lg" role="dialog" aria-modal="true" aria-labelledby="lnUploadTitle">
+        <form method="post" enctype="multipart/form-data">
+            <div class="modal-header">
+                <div class="modal-title"><div class="modal-ico"><i class="fas fa-upload"></i></div>
+                    <span class="modal-title-text" id="lnUploadTitle">Upload a note</span></div>
+                <button type="button" class="modal-close" data-ln-close aria-label="Close"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <?php if ($uploadFailed && $error !== ''): ?>
+                    <div class="alert alert-danger"><?= ln_e($error) ?></div>
+                <?php endif; ?>
+                <input type="hidden" name="csrf_token" value="<?= ln_e($csrf) ?>">
+                <input type="hidden" name="action" value="upload">
+                <?php if ($singleClient): ?><input type="hidden" name="client" value="<?= (int)$singleClient['user_id'] ?>"><?php endif; ?>
+                <div class="ln-grid">
+                    <div>
+                        <label class="form-label fs-sm" for="ln_title">Title <span class="text-danger">*</span></label>
+                        <input class="form-control" id="ln_title" name="title" maxlength="190" required placeholder="e.g. Keeping simple business records"
+                               value="<?= $uploadFailed ? ln_e($_POST['title'] ?? '') : '' ?>">
+                    </div>
+                    <div>
+                        <label class="form-label fs-sm" for="ln_file">File <span class="text-danger">*</span></label>
+                        <input class="form-control" id="ln_file" type="file" name="note_file" required
+                               accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png">
+                        <div class="ln-muted">PDF, Word, PowerPoint, JPG or PNG, up to 15 MB.</div>
+                    </div>
+                    <div class="wide">
+                        <label class="form-label fs-sm" for="ln_desc">Short description (optional, included in the email)</label>
+                        <textarea class="form-control" id="ln_desc" name="description" rows="3" maxlength="2000"
+                                  placeholder="e.g. A one-page guide to recording daily sales and expenses"><?= $uploadFailed ? ln_e($_POST['description'] ?? '') : '' ?></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-ln-close>Cancel</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i> Upload note</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(function () {
+    var modal = document.getElementById('lnUploadModal');
+    function open() {
+        if (window.Modal) { Modal.open(modal.id); } else { modal.classList.add('open'); }
+        modal.setAttribute('aria-hidden', 'false');
+        setTimeout(function () { document.getElementById('ln_title').focus(); }, 50);
+    }
+    function close() {
+        if (window.Modal) { Modal.close(modal.id); } else { modal.classList.remove('open'); }
+        modal.setAttribute('aria-hidden', 'true');
+    }
+    document.addEventListener('click', function (e) {
+        if (e.target.closest('[data-ln-upload]')) {
+            open();
+        } else if (e.target === modal || e.target.closest('[data-ln-close]')) {
+            close();
+        }
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && modal.classList.contains('open')) close();
+    });
+    // Submitting shows progress, since uploads can take a moment.
+    modal.querySelector('form').addEventListener('submit', function () {
+        var btn = this.querySelector('[type=submit]');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Uploading...';
+    });
+    <?php if ($uploadFailed): ?>open();<?php endif; ?>
+})();
+</script>
 
 <?php require 'footer.php'; ?>

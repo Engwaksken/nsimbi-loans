@@ -194,5 +194,6 @@ unset($_SESSION['old_login']);
 </div>
 </div>
 
+<script src="/assets/js/form-placeholders.js" defer></script>
 </body>
 </html>
