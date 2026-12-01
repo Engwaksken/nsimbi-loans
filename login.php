@@ -43,12 +43,26 @@ unset($_SESSION['old_login']);
 
     <link rel="stylesheet" href="assets/css/loanpro.css">
     <?= site_panel_style_tags() ?>
+    <style>
+        /* "Back to website": top left of the brand panel; above the form on small screens. */
+        .login-back{position:absolute;top:1.4rem;left:1.6rem;z-index:2;display:inline-flex;align-items:center;gap:.5rem;
+            color:rgba(255,255,255,.85);font-size:.84rem;font-weight:600;text-decoration:none;padding:.45rem .8rem;
+            border:1px solid rgba(255,255,255,.25);border-radius:999px;transition:background .15s,color .15s}
+        .login-back:hover,.login-back:focus-visible{background:rgba(255,255,255,.12);color:#fff}
+        .login-back-mobile{display:none}
+        @media(max-width:1024px){
+            .login-back-mobile{display:inline-flex;align-items:center;gap:.45rem;font-size:.82rem;font-weight:600;
+                color:var(--text-muted);text-decoration:none;margin-bottom:1rem}
+            .login-back-mobile:hover{color:var(--primary)}
+        }
+    </style>
 </head>
 <body>
 
 <div class="login-page">
 
     <div class="login-brand">
+        <a class="login-back" href="/"><i class="fas fa-arrow-left"></i> Back to website</a>
         <div class="login-brand-inner">
             <div class="login-logo-box">
                 <img src="<?= site_e($brand['logo']) ?>" alt="<?= site_e($brand['site_name']) ?> logo" style="max-width:80px;max-height:80px;object-fit:contain;">
@@ -76,6 +90,7 @@ unset($_SESSION['old_login']);
 
    <div class="login-form-panel">
     <div class="login-card">
+        <a class="login-back-mobile" href="/"><i class="fas fa-arrow-left"></i> Back to website</a>
 
         <!-- Logo -->
         <div style="display:flex;justify-content:center;align-items:center;margin-bottom:1.2rem;">
