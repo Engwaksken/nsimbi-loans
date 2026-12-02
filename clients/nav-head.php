@@ -41,6 +41,7 @@ function cn($p,$c){ return $p===$c?' active':''; }
 
 </head>
 <body>
+<?php require_once dirname(__DIR__) . '/includes/portal_nav.php'; echo portal_nav_tags(); ?>
 
 <aside class="sidebar" id="sidebar">
   <div class="sidebar-logo">
@@ -86,7 +87,7 @@ function cn($p,$c){ return $p===$c?' active':''; }
 <div class="main-wrapper">
 <header class="topbar">
   <div class="topbar-left">
-    <button class="hamburger" onclick="toggleSidebar()"><i class="fas fa-bars"></i></button>
+    <button type="button" class="hamburger" data-nav-toggle aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"><i class="fas fa-bars"></i></button>
     <div>
       <div class="topbar-title"><?= htmlspecialchars($phead??'Dashboard') ?></div>
       <div class="topbar-sub"><?= date('l, F j Y') ?></div>

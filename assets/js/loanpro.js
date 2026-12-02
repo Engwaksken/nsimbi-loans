@@ -828,12 +828,14 @@ window.LoanView = (() => {
 /* =========================================================
    PAGE UTILITIES
 ========================================================= */
+// The phone menu is handled by includes/portal_nav.php (window.portalNav).
 window.toggleSidebar = function () {
-    const sidebar = document.querySelector('.sidebar');
-
-    if (sidebar) {
-        sidebar.classList.toggle('open');
+    if (window.portalNav) {
+        window.portalNav.toggle();
+        return;
     }
+    const sidebar = document.querySelector('.sidebar');
+    if (sidebar) sidebar.classList.toggle('open');
 };
 
 window.toggleNotifications = function () {

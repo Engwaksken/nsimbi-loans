@@ -232,17 +232,17 @@ if ($startupName === '') {
     }
 </style>
 
+<?php require_once dirname(__DIR__) . '/includes/portal_nav.php'; echo portal_nav_tags(); ?>
 <div class="stp-topbar">
     <div class="stp-topbar__brand">
         <i class="fas fa-building"></i>
         <span>Startup Panel</span>
     </div>
-    <button class="stp-menu-btn" type="button" onclick="toggleStartupSidebar()">
+    <button class="stp-menu-btn" type="button" data-nav-toggle aria-label="Open menu" aria-controls="stpSidebar" aria-expanded="false">
         <i class="fas fa-bars"></i>
     </button>
 </div>
 
-<div class="stp-overlay" id="stpSidebarOverlay" onclick="toggleStartupSidebar(false)"></div>
 
 <div class="stp-layout">
     <aside class="stp-sidebar" id="stpSidebar">

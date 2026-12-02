@@ -99,6 +99,7 @@ function asset_url(string $relative): string {
   <?= site_panel_style_tags() ?>
 </head>
 <body>
+<?php require_once dirname(__DIR__) . '/includes/portal_nav.php'; echo portal_nav_tags(); ?>
 
 <!-- === SIDEBAR ============================================== -->
 <aside class="sidebar" id="sidebar">
@@ -259,7 +260,7 @@ foreach ($navSections as $key => [$groupLabel, $links]):
 <!-- TOPBAR -->
 <header class="topbar">
   <div class="topbar-left">
-    <button class="hamburger" onclick="toggleSidebar()"><i class="fas fa-bars"></i></button>
+    <button type="button" class="hamburger" data-nav-toggle aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"><i class="fas fa-bars"></i></button>
     <div>
       <div class="topbar-title"><?= htmlspecialchars($phead ?? 'Dashboard') ?></div>
       <div class="topbar-sub"><?= date('l, F j Y') ?></div>

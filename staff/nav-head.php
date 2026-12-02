@@ -73,6 +73,7 @@ $page_active = "active";
 </head>
 
 <body class="g-sidenav-show  bg-gray-100">
+<?php require_once dirname(__DIR__) . '/includes/portal_nav.php'; echo portal_nav_tags(); ?>
   <aside class="sidenav navbar navbar-vertical navbar-expand-xs border-0 border-radius-xl my-3 fixed-start ms-3 " id="sidenav-main">
     <div class="sidenav-header">
       <i class="fas fa-times p-3 cursor-pointer text-secondary opacity-5 position-absolute end-0 top-0 d-none d-xl-none" aria-hidden="true" id="iconSidenav"></i>
@@ -271,7 +272,7 @@ $page_active = "active";
         </li>
        
         <li class="nav-item d-xl-none ps-3 d-flex align-items-center">
-          <a href="#" class="nav-link text-body p-0" id="iconNavbarSidenav">
+          <a href="#" class="nav-link text-body p-0" id="iconNavbarSidenav" data-nav-toggle role="button" aria-label="Open menu" aria-controls="sidenav-main" aria-expanded="false">
             <div class="sidenav-toggler-inner">
               <i class="sidenav-toggler-line"></i>
               <i class="sidenav-toggler-line"></i>
@@ -286,11 +287,6 @@ $page_active = "active";
 
 
   
-  <!-- Sidenav toggle script -->
-  <script>
-    document.getElementById('iconNavbarSidenav')?.addEventListener('click', function () {
-      document.getElementById('sidenav-main')?.classList.toggle('active');
-    });
-  </script>
+  <!-- The menu button is handled by includes/portal_nav.php. -->
    
 
