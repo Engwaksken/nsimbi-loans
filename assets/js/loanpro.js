@@ -396,11 +396,22 @@ window.viewLoan = async function (id) {
     }
 };
 
-window.addLoanModal = async function () {
+/**
+ * New loan form. type ('customer', 'member', 'startup', 'organisation')
+ * limits the borrower list to that kind of client; omit it to list everyone.
+ */
+window.addLoanModal = async function (type) {
     const modalId = 'm-add-loan';
+    const titles = {
+        customer: 'Issue New Loan - Customer',
+        member: 'Issue New Loan - Staff / Member',
+        startup: 'Issue New Loan - Startup',
+        organisation: 'Issue New Loan - Organisation'
+    };
+    const kind = titles[type] ? type : '';
 
     Modal.open(modalId, {
-        title: 'Issue New Loan',
+        title: kind ? titles[kind] : 'Issue New Loan',
         icon: 'plus-circle',
         size: 'lg'
     });
@@ -408,7 +419,7 @@ window.addLoanModal = async function () {
     Modal.loading(modalId);
 
     try {
-        const html = await Ajax.get('ajax/add_loan_form.php');
+        const html = await Ajax.get('ajax/add_loan_form.php' + (kind ? '?type=' + encodeURIComponent(kind) : ''));
         Modal.setBody(modalId, normalizeModalHtml(html));
         bindAjaxForms(modalId);
 

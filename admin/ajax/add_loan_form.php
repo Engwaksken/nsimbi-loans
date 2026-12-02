@@ -491,6 +491,28 @@ $totalEligible += count($organisations);
 
 /*
 |--------------------------------------------------------------------------
+| ?type= from the dashboard cards: list only that kind of borrower
+|--------------------------------------------------------------------------
+*/
+$typeLabels = [
+    'customer' => ['Customer', 'customers'],
+    'member' => ['Staff / Member', 'staff or members'],
+    'startup' => ['Startup', 'startups'],
+    'organisation' => ['Organisation', 'organisations'],
+];
+$onlyType = (string)($_GET['type'] ?? '');
+if (isset($typeLabels[$onlyType])) {
+    if ($onlyType !== 'customer') $customers = [];
+    if ($onlyType !== 'member') $members = [];
+    if ($onlyType !== 'startup') $startups = [];
+    if ($onlyType !== 'organisation') $organisations = [];
+    $totalEligible = count($customers) + count($members) + count($startups) + count($organisations);
+} else {
+    $onlyType = '';
+}
+
+/*
+|--------------------------------------------------------------------------
 | Loan products for customer and staff (member) loans
 |--------------------------------------------------------------------------
 */
@@ -738,8 +760,8 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
         <div class="alert alert-warning">
             <i class="fas fa-exclamation-triangle"></i>
 
-            No eligible clients are currently available. Clients with pending
-            or open loans are not shown.
+            No eligible <?= $onlyType !== '' ? $typeLabels[$onlyType][1] : 'clients' ?> are currently available.
+            <?= $onlyType !== '' ? 'Those' : 'Clients' ?> with pending or open loans are not shown.
         </div>
     <?php endif; ?>
 
@@ -754,7 +776,7 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
                 class="form-label"
                 for="client_ref"
             >
-                Select Client
+                Select <?= $onlyType !== '' ? $typeLabels[$onlyType][0] : 'Client' ?>
                 <span class="text-danger">*</span>
             </label>
 
@@ -854,7 +876,7 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
                 "
             >
                 <option value="">
-                     Choose an eligible client 
+                     Choose an eligible <?= $onlyType !== '' ? strtolower($typeLabels[$onlyType][0]) : 'client' ?> 
                 </option>
 
                 <?php if ($customers): ?>
@@ -913,7 +935,7 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
             </select>
 
             <small class="form-help">
-                Only clients without pending or open loans are listed.
+                Only <?= $onlyType !== '' ? $typeLabels[$onlyType][1] : 'clients' ?> without pending or open loans are listed.<?php if ($onlyType !== ''): ?> <a href="#" onclick="addLoanModal(); return false;">Show all clients</a><?php endif; ?>
             </small>
 
             <input

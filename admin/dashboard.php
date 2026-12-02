@@ -629,7 +629,7 @@ if ($es) {
 
 <!-- == NEW LOAN ELIGIBILITY STATS ===================== -->
 <div class="stats-grid g3 stats-compact">
-    <a href="#" onclick="addLoanModal(); return false;" class="stat-card c-blue">
+    <a href="#" onclick="addLoanModal('customer'); return false;" class="stat-card c-blue">
         <div class="stat-head">
             <div class="stat-ico c-blue"><i class="fas fa-users"></i></div>
             <span class="stat-badge flat">Eligible</span>
@@ -639,7 +639,7 @@ if ($es) {
         <div class="stat-foot">No open or pending loan</div>
     </a>
 
-    <a href="#" onclick="addLoanModal(); return false;" class="stat-card c-purple">
+    <a href="#" onclick="addLoanModal('member'); return false;" class="stat-card c-purple">
         <div class="stat-head">
             <div class="stat-ico c-purple"><i class="fas fa-user-tie"></i></div>
             <span class="stat-badge flat">Eligible</span>
@@ -649,7 +649,7 @@ if ($es) {
         <div class="stat-foot">No open or pending loan</div>
     </a>
 
-    <a href="#" onclick="addLoanModal(); return false;" class="stat-card c-orange">
+    <a href="#" onclick="addLoanModal('startup'); return false;" class="stat-card c-orange">
         <div class="stat-head">
             <div class="stat-ico c-orange"><i class="fas fa-rocket"></i></div>
             <span class="stat-badge flat">Eligible</span>
