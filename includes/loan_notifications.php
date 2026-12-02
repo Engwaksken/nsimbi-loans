@@ -6,7 +6,9 @@ declare(strict_types=1);
  * recipient gets an email and an in-app notification (the bell in the
  * admin header, table `notifications`).
  *
- *  - New request          -> every active administrator (role 1) and the lead
+ *  - New request          -> every active administrator (role 1), the loan's
+ *                            assigned officer (e.g. Ruth Musiimenta for
+ *                            Mbarara) and the lead
  *                            loan officer, Esther Kayondo.
  *  - Approved / rejected  -> Esther Kayondo, the assigned loan officer and
  *                            every active accountant (role 6).
@@ -57,17 +59,22 @@ function loan_notify_new_request(mysqli $conn, int $loanId): void
             return; // rolled back, or not actually a pending request
         }
 
+        // Admins, Esther Kayondo, and the loan's own officer from the district
+        // rules (e.g. Ruth Musiimenta for Mbarara).
+        $officer = loan_notify_user($conn, (int)($loan['assigned_officer_id'] ?? 0));
         $recipients = loan_notify_staff_by_role($conn, LOAN_NOTIFY_ROLE_ADMIN);
         if ($lead = loan_notify_lead_officer($conn)) {
             $recipients[] = $lead;
         }
+        if ($officer) {
+            $recipients[] = $officer;
+        }
         $recipients = array_filter($recipients, static fn(array $u): bool => $u['id'] !== $actorId);
         if (!$recipients) {
-            error_log("Loan #{$loanId}: no administrator or lead officer to alert about the new request.");
+            error_log("Loan #{$loanId}: no administrator or loan officer to alert about the new request.");
             return;
         }
 
-        $officer = loan_notify_user($conn, (int)($loan['assigned_officer_id'] ?? 0));
         $rows = loan_notify_summary_rows($loan);
         $rows['Assigned officer'] = $officer ? $officer['name'] : 'Not yet assigned';
         $amount = loan_notify_money(loan_notify_requested($loan));
