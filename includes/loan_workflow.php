@@ -186,6 +186,32 @@ function loan_assign_officer(mysqli $conn, int $loanId): int
 }
 
 /**
+ * Overdue / defaulted loans that are fully paid (balance 0 or less) are
+ * cleared. Older repayment paths lowered the balance without changing the
+ * status, so these stayed on the Overdue page. Safe on every page load:
+ * once fixed the update matches nothing. Loans whose balance is unknown
+ * (NULL) are left alone. Returns how many loans were cleared.
+ */
+function loan_clear_paid_overdue(mysqli $conn): int
+{
+    try {
+        $conn->query("
+            UPDATE loan SET status = 'CLEARED'
+            WHERE UPPER(TRIM(COALESCE(status, ''))) IN ('OVERDUE', 'DEFAULTED')
+              AND loan_balance IS NOT NULL AND loan_balance <= 0
+        ");
+        $cleared = max(0, (int)$conn->affected_rows);
+        if ($cleared > 0) {
+            error_log("Cleared {$cleared} fully paid loan(s) that were still marked overdue.");
+        }
+        return $cleared;
+    } catch (Throwable $e) {
+        error_log('Clearing paid overdue loans failed: ' . $e->getMessage());
+        return 0;
+    }
+}
+
+/**
  * Assign any pending loan requests that were created before automatic
  * assignment was enabled. Safe to call on every page load: once every loan
  * has an owner the lookup returns no rows.

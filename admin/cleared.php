@@ -4,6 +4,9 @@ declare(strict_types=1);
 require "nav-head.php";
 require_once dirname(__DIR__) . '/includes/organisations.php';
 organisations_ensure_table($conn);
+// Fully paid loans still marked overdue move to Cleared.
+require_once dirname(__DIR__) . '/includes/loan_workflow.php';
+loan_clear_paid_overdue($conn);
 require "services_check.php";
 
 if (!isset($conn)) {

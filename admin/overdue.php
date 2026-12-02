@@ -4,6 +4,9 @@ declare(strict_types=1);
 require "nav-head.php";
 require_once dirname(__DIR__) . '/includes/organisations.php';
 organisations_ensure_table($conn);
+// Fully paid loans still marked overdue move to Cleared.
+require_once dirname(__DIR__) . '/includes/loan_workflow.php';
+loan_clear_paid_overdue($conn);
 require "services_check.php";
 
 if (!isset($conn)) {
@@ -92,9 +95,11 @@ $offset = ($page - 1) * $limit;
 | - Applies exclusion to table, pagination count, and stats because all queries
 |   are built from this same condition.
 */
+// Nothing left to pay is never overdue (loans with an unknown / NULL balance still show).
 $overdueCondition = "
     (
-        UPPER(COALESCE(l.status, '')) NOT IN ('REJECTED', 'DECLINED', 'CANCELLED', 'DENIED')
+        UPPER(COALESCE(l.status, '')) NOT IN ('REJECTED', 'DECLINED', 'CANCELLED', 'DENIED', 'CLEARED')
+        AND NOT (l.loan_balance IS NOT NULL AND l.loan_balance <= 0)
         AND (
             UPPER(COALESCE(l.status, '')) IN ('OVERDUE', 'DEFAULTED')
             OR (
