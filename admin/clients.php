@@ -3,6 +3,7 @@ $phead = 'Clients';
 require "nav-head.php";
 require "services_check.php";
 require_once dirname(__DIR__) . '/includes/profile_photo.php';
+require_once dirname(__DIR__) . '/includes/bulk_delete.php';
 
 function e($v) {
     return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
@@ -417,10 +418,16 @@ $totalOutstanding = (float)($stats['total_outstanding'] ?? 0);
     </div>
 
     <div class="card-body no-pad">
+        <div class="px-3">
+            <?= bulk_form('clientsBulk', 'delete_client.php', 'client', 'clients',
+                'Clients with loan or payment records are skipped.', false,
+                '<input type="hidden" name="return" value="' . e('clients.php' . (($_SERVER['QUERY_STRING'] ?? '') !== '' ? '?' . $_SERVER['QUERY_STRING'] : '')) . '">') ?>
+        </div>
         <div class="table-responsive client-table-scroll">
             <table class="table data-table clients-table" id="tbl-clients">
                 <thead>
                     <tr>
+                        <?= bulk_th('clientsBulk') ?>
                         <th>#</th>
                         <th>Client</th>
                         <th>Phone</th>
@@ -447,6 +454,7 @@ $totalOutstanding = (float)($stats['total_outstanding'] ?? 0);
                             $isActive = ((int)$c['active'] === 1 && (int)$c['status'] === 1);
                             ?>
                             <tr id="client-row-<?= $clientId ?>">
+                                <?= bulk_td('clientsBulk', $clientId, $fullName) ?>
                                 <td><?= $i++ ?></td>
 
                                 <td>
@@ -531,7 +539,7 @@ $totalOutstanding = (float)($stats['total_outstanding'] ?? 0);
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="<?= $showOfficer ? 11 : 10 ?>">
+                            <td colspan="<?= $showOfficer ? 12 : 11 ?>">
                                 <div class="empty-state">
                                     <i class="fas fa-users"></i>
                                     <h3>No clients found</h3>

@@ -2,6 +2,7 @@
 require "db.php";
 require_once dirname(__DIR__) . '/includes/officer_assignment.php';
 require_once dirname(__DIR__) . '/includes/startup_applications.php';
+require_once dirname(__DIR__) . '/includes/bulk_delete.php';
 startup_apps_ensure_schema($conn);
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -385,10 +386,15 @@ require "nav-head.php";
             </div>
         </div>
 
+        <div style="padding:0 16px">
+            <?= bulk_form('suBulk', 'includes/process_startup.php', 'startup', 'startups', 'Their sign-in accounts are deleted too.') ?>
+        </div>
+
         <div class="su-table-wrap">
             <table class="su-table" id="suTable">
                 <thead>
                     <tr>
+                        <?= bulk_th('suBulk') ?>
                         <th>#</th>
                         <th>Company</th>
                         <th>CEO</th>
@@ -417,6 +423,7 @@ require "nav-head.php";
                             ?>
 
                             <tr>
+                                <?= bulk_td('suBulk', (int)$row['id'], (string)($row['company_name'] ?? '')) ?>
                                 <td>
                                     <span class="su-row-num"><?= $i + 1 ?></span>
                                 </td>
@@ -515,7 +522,7 @@ require "nav-head.php";
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr id="suEmptyRow">
-                            <td colspan="9">
+                            <td colspan="10">
                                 <div class="su-empty">
                                     <div class="su-empty-icon">
                                         <i class="fas fa-building"></i>

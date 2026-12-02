@@ -291,6 +291,51 @@ if ($action === 'update') {
     backNow();
 }
 
+/* Delete the startups ticked on startups.php (ids[] = startups.id). */
+if ($action === 'bulk_delete') {
+    require_once dirname(__DIR__, 2) . '/includes/bulk_delete.php';
+    if (!bulk_csrf_ok()) {
+        $_SESSION['message'] = "Your session expired. Please try again.";
+        $_SESSION['message_type'] = "danger";
+        backNow();
+    }
+
+    $deleted = 0;
+    $skipped = [];
+    foreach (bulk_ids() as $id) {
+        $find = $conn->prepare("SELECT s.startup_id, s.company_name FROM startups s JOIN user u ON u.id = s.startup_id AND u.role = 5 WHERE s.id = ? LIMIT 1");
+        $find->bind_param("i", $id);
+        $find->execute();
+        $startup = $find->get_result()->fetch_assoc();
+        $find->close();
+        $name = trim((string)($startup['company_name'] ?? '')) ?: 'Startup #' . $id;
+
+        if (!$startup) {
+            $skipped[] = $name . ' (not found)';
+            continue;
+        }
+        if (!officer_may_access_client($conn, 'startup', $id)) {
+            $skipped[] = $name . ' (not one of your startups)';
+            continue;
+        }
+        $startupUserId = (int)$startup['startup_id'];
+        try {
+            $u = $conn->prepare("DELETE FROM user WHERE id = ? AND role = 5 LIMIT 1");
+            $u->bind_param("i", $startupUserId);
+            $u->execute();
+            $u->close();
+            $deleted++;
+        } catch (Throwable $e) {
+            error_log('Startup delete failed for ' . $id . ': ' . $e->getMessage());
+            $skipped[] = $name . (str_contains($e->getMessage(), 'foreign key constraint') ? ' (has linked records)' : ' (could not be deleted)');
+        }
+    }
+
+    $_SESSION['message'] = bulk_summary($deleted, $skipped, 'startup', 'startups');
+    $_SESSION['message_type'] = $skipped ? ($deleted > 0 ? "warning" : "danger") : "success";
+    backNow();
+}
+
 if ($action === 'delete') {
     $id = (int)($_POST['id'] ?? 0);
     officer_require_client($conn, 'startup', $id);

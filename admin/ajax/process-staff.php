@@ -63,7 +63,87 @@ function fetch_staff($conn, $userId) {
     return $staff;
 }
 
+/**
+ * Delete one staff borrower (members row + user). Returns null when deleted,
+ * otherwise why it was not. Staff with open loans are kept.
+ */
+function staff_delete_one(mysqli $conn, int $userId): ?string
+{
+    $staff = fetch_staff($conn, $userId);
+
+    if (!$staff) {
+        return 'Staff not found.';
+    }
+
+    $loanCheck = $conn->prepare("
+        SELECT COUNT(*) AS total
+        FROM loan
+        WHERE client_id = ?
+        AND status NOT IN ('CLEARED', 'CANCELLED', 'REJECTED')
+    ");
+    $loanCheck->bind_param("i", $userId);
+    $loanCheck->execute();
+    $activeLoans = (int)$loanCheck->get_result()->fetch_assoc()['total'];
+    $loanCheck->close();
+
+    if ($activeLoans > 0) {
+        return 'This staff member has active loans and cannot be deleted.';
+    }
+
+    $conn->begin_transaction();
+
+    try {
+        $deleteMember = $conn->prepare("DELETE FROM members WHERE user_id = ?");
+        $deleteMember->bind_param("i", $userId);
+        $deleteMember->execute();
+        $deleteMember->close();
+
+        $deleteUser = $conn->prepare("DELETE FROM user WHERE id = ?");
+        $deleteUser->bind_param("i", $userId);
+        $deleteUser->execute();
+        $deleteUser->close();
+
+        $conn->commit();
+        return null;
+    } catch (Throwable $e) {
+        $conn->rollback();
+        return 'Delete failed: ' . $e->getMessage();
+    }
+}
+
 $action = $_REQUEST['action'] ?? '';
+
+/* DELETE THE STAFF TICKED ON staff.php (ids[] = user ids) */
+if ($action === 'bulk_delete') {
+    require_once dirname(__DIR__, 2) . '/includes/bulk_delete.php';
+    if (!can_manage_staff()) {
+        json_response(false, 'Not authorized for this action.');
+    }
+    if (!bulk_csrf_ok()) {
+        json_response(false, 'Your session expired. Please refresh the page and try again.');
+    }
+
+    $deleted = 0;
+    $skipped = [];
+    foreach (bulk_ids() as $id) {
+        $staff = fetch_staff($conn, $id);
+        $name = $staff ? trim(($staff['fname'] ?? '') . ' ' . ($staff['lname'] ?? '')) : '';
+        $name = $name !== '' ? $name : 'Staff #' . $id;
+
+        if ($staff && !officer_may_access_client($conn, 'member', $id)) {
+            $skipped[] = $name . ' (not one of your staff borrowers)';
+            continue;
+        }
+        $why = staff_delete_one($conn, $id);
+        if ($why === null) {
+            $deleted++;
+        } else {
+            $skipped[] = $name . ' (' . ($why === 'Staff not found.' ? 'not found' : rtrim(preg_replace('/^This staff member /', '', $why), '.')) . ')';
+        }
+    }
+
+    json_response($deleted > 0, bulk_summary($deleted, $skipped, 'staff member', 'staff members'));
+}
 $userId = (int)($_REQUEST['user_id'] ?? $_REQUEST['staff'] ?? 0);
 
 if ($action === '') {
@@ -450,47 +530,8 @@ if ($action === 'delete') {
         json_response(false, 'Not authorized for this action.');
     }
 
-    $staff = fetch_staff($conn, $userId);
-
-    if (!$staff) {
-        json_response(false, 'Staff not found.');
-    }
-
-    $loanCheck = $conn->prepare("
-        SELECT COUNT(*) AS total
-        FROM loan
-        WHERE client_id = ?
-        AND status NOT IN ('CLEARED', 'CANCELLED', 'REJECTED')
-    ");
-    $loanCheck->bind_param("i", $userId);
-    $loanCheck->execute();
-    $activeLoans = (int)$loanCheck->get_result()->fetch_assoc()['total'];
-    $loanCheck->close();
-
-    if ($activeLoans > 0) {
-        json_response(false, 'This staff member has active loans and cannot be deleted.');
-    }
-
-    $conn->begin_transaction();
-
-    try {
-        $deleteMember = $conn->prepare("DELETE FROM members WHERE user_id = ?");
-        $deleteMember->bind_param("i", $userId);
-        $deleteMember->execute();
-        $deleteMember->close();
-
-        $deleteUser = $conn->prepare("DELETE FROM user WHERE id = ?");
-        $deleteUser->bind_param("i", $userId);
-        $deleteUser->execute();
-        $deleteUser->close();
-
-        $conn->commit();
-
-        json_response(true, 'Staff deleted successfully.');
-    } catch (Throwable $e) {
-        $conn->rollback();
-        json_response(false, 'Delete failed: ' . $e->getMessage());
-    }
+    $why = staff_delete_one($conn, $userId);
+    json_response($why === null, $why === null ? 'Staff deleted successfully.' : $why);
 }
 
 json_response(false, 'Invalid action.');

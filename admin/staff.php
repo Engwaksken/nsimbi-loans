@@ -428,11 +428,22 @@ require "nav-head.php";
         </form>
     </div>
 
+    <?php
+    // Deleting staff is for admins and loan officers (ajax/process-staff.php).
+    require_once dirname(__DIR__) . '/includes/bulk_delete.php';
+    $canBulk = in_array((int)($_SESSION['role'] ?? 0), [1, 2], true);
+    ?>
     <div class="card-body no-pad">
+        <?php if ($canBulk): ?>
+            <div class="px-3">
+                <?= bulk_form('staffBulk', 'ajax/process-staff.php', 'staff member', 'staff members', 'Staff with active loans are skipped.', true) ?>
+            </div>
+        <?php endif; ?>
         <div class="table-responsive client-table-scroll">
             <table class="table data-table clients-table" id="report">
                 <thead>
                     <tr>
+                        <?= $canBulk ? bulk_th('staffBulk') : '' ?>
                         <th>#</th>
                         <th>Staff Name</th>
                         <th>Home Address</th>
@@ -457,6 +468,7 @@ require "nav-head.php";
                             $initials = strtoupper(substr($row['fname'] ?? '', 0, 1) . substr($row['lname'] ?? '', 0, 1));
                             ?>
                             <tr id="staff-row-<?= $userId ?>">
+                                <?= $canBulk ? bulk_td('staffBulk', $userId, $fullName) : '' ?>
                                 <td><?= $counter++ ?></td>
 
                                 <td>
@@ -535,7 +547,7 @@ require "nav-head.php";
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="12">
+                            <td colspan="<?= $canBulk ? 13 : 12 ?>">
                                 <div class="empty-state">
                                     <i class="fas fa-users"></i>
                                     <h3>No staff members found</h3>

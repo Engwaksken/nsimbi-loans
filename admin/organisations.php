@@ -19,6 +19,7 @@ $conn->set_charset('utf8mb4');
 
 require_once dirname(__DIR__) . '/includes/organisations.php';
 require_once dirname(__DIR__) . '/includes/officer_assignment.php';
+require_once dirname(__DIR__) . '/includes/bulk_delete.php';
 organisations_ensure_table($conn);
 
 const ORG_FIELDS = [
@@ -73,6 +74,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!hash_equals($csrf, (string)($_POST['csrf_token'] ?? ''))) {
         $error = 'Your session expired. Please try again.';
+    } elseif ($action === 'bulk_delete') {
+        // The organisations ticked in the table; ones with loans stay.
+        $deleted = 0;
+        $skipped = [];
+        foreach (bulk_ids() as $orgId) {
+            $stmt = $conn->prepare('SELECT company_name FROM organisations WHERE id = ? LIMIT 1');
+            $stmt->bind_param('i', $orgId);
+            $stmt->execute();
+            $orgName = $stmt->get_result()->fetch_row()[0] ?? null;
+            $stmt->close();
+            if ($orgName === null) {
+                continue; // already gone
+            }
+            if (!officer_may_access_client($conn, 'organisation', $orgId)) {
+                $skipped[] = $orgName . ' (not one of your organisations)';
+                continue;
+            }
+            $loans = org_loan_count($conn, $orgId);
+            if ($loans > 0) {
+                $skipped[] = $orgName . " ({$loans} loan(s); set it to Inactive instead)";
+                continue;
+            }
+            $stmt = $conn->prepare('DELETE FROM organisations WHERE id = ?');
+            $stmt->bind_param('i', $orgId);
+            $stmt->execute();
+            $stmt->close();
+            $deleted++;
+        }
+        $summary = bulk_summary($deleted, $skipped, 'organisation', 'organisations');
+        if ($deleted > 0) {
+            org_done($summary);
+        }
+        $error = $summary;
     } elseif ($action === 'delete') {
         $loans = org_loan_count($conn, $id);
         if ($loans > 0) {
@@ -338,14 +372,17 @@ require 'nav-head.php';
         <?php if ($filtered): ?>
             <div class="org-muted mb-2">Showing <?= number_format($orgTotal) ?> of <?= number_format($allCount) ?> organisations.</div>
         <?php endif; ?>
+        <?= bulk_form('orgBulk', 'organisations.php', 'organisation', 'organisations',
+            'Organisations with loans are skipped.', false,
+            '<input type="hidden" name="csrf_token" value="' . org_e($csrf) . '">') ?>
         <div class="table-responsive">
             <table class="org-table">
                 <thead>
-                <tr><th>Company</th><th>CEO</th><th>Contact</th><th>Location</th><th>Loans</th><th>Status</th><th class="text-end">Actions</th></tr>
+                <tr><?= bulk_th('orgBulk') ?><th>Company</th><th>CEO</th><th>Contact</th><th>Location</th><th>Loans</th><th>Status</th><th class="text-end">Actions</th></tr>
                 </thead>
                 <tbody>
                 <?php if (!$organisations): ?>
-                    <tr><td colspan="7" class="text-center org-muted py-4"><?= $filtered
+                    <tr><td colspan="8" class="text-center org-muted py-4"><?= $filtered
                         ? 'No organisations match these filters. <a href="organisations.php">Reset</a>'
                         : 'No organisations yet. Click "Add organisation" to add one.' ?></td></tr>
                 <?php endif; ?>
@@ -358,6 +395,7 @@ require 'nav-head.php';
                     }
                 ?>
                     <tr>
+                        <?= bulk_td('orgBulk', (int)$org['id'], (string)$org['company_name']) ?>
                         <td><strong><?= org_e($org['company_name']) ?></strong></td>
                         <td><?= org_e($org['ceo_name']) ?></td>
                         <td><?= org_e($org['phone']) ?><div class="org-muted"><?= org_e($org['email']) ?></div></td>

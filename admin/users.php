@@ -1,5 +1,9 @@
 <?php
 require "nav-head.php";
+require_once dirname(__DIR__) . '/includes/bulk_delete.php';
+// Bulk delete is for admins (includes/process-users.php checks this too).
+$canBulk = (int)($_SESSION['role'] ?? 0) === 1;
+$myId = (int)($_SESSION['user_id'] ?? 0);
 
 function e($v) {
     return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
@@ -144,10 +148,16 @@ $stats = $conn->query("
     </div>
 
     <div class="card-body no-pad">
+        <?php if ($canBulk): ?>
+            <div class="px-3">
+                <?= bulk_form('usersBulk', 'includes/process-users.php', 'user', 'users', 'Your own account is never deleted.', true) ?>
+            </div>
+        <?php endif; ?>
         <div class="table-responsive client-table-scroll">
             <table class="table clients-table" id="report">
                 <thead>
                     <tr>
+                        <?= $canBulk ? bulk_th('usersBulk') : '' ?>
                         <th>#</th>
                         <th>User Name</th>
                         <th>Username</th>
@@ -169,6 +179,7 @@ $stats = $conn->query("
                             $isActive = (int)$u['status'] === 1;
                             ?>
                             <tr id="user-row-<?= $userId ?>">
+                                <?= $canBulk ? bulk_td('usersBulk', $userId, $fullName, $userId !== $myId) : '' ?>
                                 <td><?= $i++ ?></td>
 
                                 <td>
@@ -220,7 +231,7 @@ $stats = $conn->query("
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="8">
+                            <td colspan="<?= $canBulk ? 9 : 8 ?>">
                                 <div class="empty-state">
                                     <i class="fas fa-users-cog"></i>
                                     <h3>No users found</h3>

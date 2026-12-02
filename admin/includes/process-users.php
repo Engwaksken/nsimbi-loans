@@ -540,4 +540,47 @@ if ($action === 'delete') {
     }
 }
 
+/* Delete the users ticked on users.php (ids[]); admins only. */
+if ($action === 'bulk_delete') {
+    require_once dirname(__DIR__, 2) . '/includes/bulk_delete.php';
+    if (empty($_SESSION['logged_in']) || (int)($_SESSION['role'] ?? 0) !== 1) {
+        json_response(false, 'Only administrators can delete users.');
+    }
+    if (!bulk_csrf_ok()) {
+        json_response(false, 'Your session expired. Please refresh the page and try again.');
+    }
+
+    $me = (int)($_SESSION['user_id'] ?? 0);
+    $deleted = 0;
+    $skipped = [];
+    foreach (bulk_ids() as $id) {
+        $user = fetch_user($conn, $id);
+        $name = $user ? trim(($user['fname'] ?? '') . ' ' . ($user['lname'] ?? '')) : '';
+        $name = $name !== '' ? $name : 'User #' . $id;
+
+        if ($id === $me) {
+            $skipped[] = $name . ' (your own account)';
+            continue;
+        }
+        if (!$user) {
+            $skipped[] = $name . ' (not found)';
+            continue;
+        }
+        try {
+            $stmt = $conn->prepare("DELETE FROM user WHERE id = ? AND role IN (1,2,6)");
+            $stmt->bind_param("i", $id);
+            $stmt->execute();
+            $stmt->close();
+            $deleted++;
+        } catch (Throwable $e) {
+            error_log('User delete failed for ' . $id . ': ' . $e->getMessage());
+            $skipped[] = $name . (str_contains($e->getMessage(), 'foreign key constraint')
+                ? ' (linked to loans or other records; block the user instead)'
+                : ' (could not be deleted)');
+        }
+    }
+
+    json_response($deleted > 0, bulk_summary($deleted, $skipped, 'user', 'users'));
+}
+
 json_response(false, 'Invalid action.');

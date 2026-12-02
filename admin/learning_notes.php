@@ -23,6 +23,7 @@ $actorId = (int)($_SESSION['user_id'] ?? 0);
 
 require_once dirname(__DIR__) . '/includes/client_learning.php';
 require_once dirname(__DIR__) . '/includes/officer_assignment.php';
+require_once dirname(__DIR__) . '/includes/bulk_delete.php';
 learning_ensure_schema($conn);
 
 // Loan officers: only their own clients.
@@ -112,6 +113,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ln_done('Note deleted.', $clientQuery);
         }
         $error = 'You can only delete notes you uploaded.';
+    } elseif ($action === 'bulk_delete') {
+        // The notes ticked in the table; loan officers only delete their own.
+        $deleted = 0;
+        $skipped = [];
+        foreach (bulk_ids() as $noteId) {
+            $note = learning_note_find($conn, $noteId);
+            if (!$note) {
+                continue; // already gone
+            }
+            if ($role !== 1 && (int)$note['created_by'] !== $actorId) {
+                $skipped[] = $note['title'] . ' (uploaded by someone else)';
+                continue;
+            }
+            learning_delete_note($conn, (int)$note['id']);
+            $deleted++;
+        }
+        $summary = bulk_summary($deleted, $skipped, 'note', 'notes');
+        if ($deleted > 0) {
+            ln_done($summary, $clientQuery);
+        }
+        $error = $summary;
     } else {
         $error = 'Invalid request.';
     }
@@ -187,15 +209,19 @@ require 'nav-head.php';
 
     <div class="ln-card">
         <h6 class="fw-bold mb-2"><i class="fas fa-book-open me-1"></i> Notes</h6>
+        <?= bulk_form('lnBulk', 'learning_notes.php' . $clientQuery, 'note', 'notes',
+            'Clients will no longer see them.', false,
+            '<input type="hidden" name="csrf_token" value="' . ln_e($csrf) . '">') ?>
         <div class="table-responsive">
             <table class="ln-table">
-                <thead><tr><th>Note</th><th>Sent to</th><th>Send</th><th class="text-end">Actions</th></tr></thead>
+                <thead><tr><?= bulk_th('lnBulk') ?><th>Note</th><th>Sent to</th><th>Send</th><th class="text-end">Actions</th></tr></thead>
                 <tbody>
                 <?php if (!$notes): ?>
-                    <tr><td colspan="4" class="text-center ln-muted py-4">No notes yet. Click "Upload note" to add one.</td></tr>
+                    <tr><td colspan="5" class="text-center ln-muted py-4">No notes yet. Click "Upload note" to add one.</td></tr>
                 <?php endif; ?>
                 <?php foreach ($notes as $note): ?>
                     <tr>
+                        <?= bulk_td('lnBulk', (int)$note['id'], (string)$note['title'], $role === 1 || (int)$note['created_by'] === $actorId) ?>
                         <td>
                             <strong><?= ln_e($note['title']) ?></strong>
                             <?php if (trim((string)$note['description']) !== ''): ?>

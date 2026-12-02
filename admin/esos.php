@@ -21,6 +21,7 @@ $conn->set_charset('utf8mb4');
 
 require_once dirname(__DIR__) . '/includes/esos.php';
 require_once dirname(__DIR__) . '/includes/startup_applications.php';
+require_once dirname(__DIR__) . '/includes/bulk_delete.php';
 startup_apps_ensure_schema($conn);
 
 const ESO_FIELDS = [
@@ -41,6 +42,23 @@ function eso_done(string $message): never
     $_SESSION['eso_flash'] = $message;
     header('Location: esos.php', true, 303);
     exit;
+}
+
+/** Delete an ESO and its portal login (callers check it brought no clients). */
+function eso_delete(mysqli $conn, int $id): void
+{
+    $eso = eso_find($conn, $id);
+    $stmt = $conn->prepare('DELETE FROM esos WHERE id = ?');
+    $stmt->bind_param('i', $id);
+    $stmt->execute();
+    $stmt->close();
+    if ($eso && (int)($eso['user_id'] ?? 0) > 0) {
+        $userId = (int)$eso['user_id'];
+        $stmt = $conn->prepare('DELETE FROM user WHERE id = ? AND role = ' . ROLE_ESO);
+        $stmt->bind_param('i', $userId);
+        $stmt->execute();
+        $stmt->close();
+    }
 }
 
 function eso_e($value): string
@@ -79,20 +97,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($clients > 0) {
             $error = "This ESO brought {$clients} client(s) or startup(s), so it can't be deleted. Edit it and set Status to Inactive to hide it from the sign-up form.";
         } else {
-            $eso = eso_find($conn, $id);
-            $stmt = $conn->prepare('DELETE FROM esos WHERE id = ?');
-            $stmt->bind_param('i', $id);
-            $stmt->execute();
-            $stmt->close();
-            if ($eso && (int)($eso['user_id'] ?? 0) > 0) {
-                $userId = (int)$eso['user_id'];
-                $stmt = $conn->prepare('DELETE FROM user WHERE id = ? AND role = ' . ROLE_ESO);
-                $stmt->bind_param('i', $userId);
-                $stmt->execute();
-                $stmt->close();
-            }
+            eso_delete($conn, $id);
             eso_done('ESO deleted.');
         }
+    } elseif ($action === 'bulk_delete') {
+        // The ESOs ticked in the table; ones that brought clients or startups stay.
+        $deleted = 0;
+        $skipped = [];
+        foreach (bulk_ids() as $esoId) {
+            $eso = eso_find($conn, $esoId);
+            if (!$eso) {
+                continue; // already gone
+            }
+            $clients = ($counts[$esoId] ?? 0) + ($startupCounts[$esoId] ?? 0);
+            if ($clients > 0) {
+                $skipped[] = $eso['name'] . " (brought {$clients} client(s) or startup(s); set it to Inactive instead)";
+                continue;
+            }
+            eso_delete($conn, $esoId);
+            $deleted++;
+        }
+        $summary = bulk_summary($deleted, $skipped, 'ESO', 'ESOs');
+        if ($deleted > 0) {
+            eso_done($summary);
+        }
+        $error = $summary;
     } elseif ($action === 'create' || $action === 'update') {
         $values = [];
         foreach (ESO_FIELDS as $field => [$label, $required]) {
@@ -249,14 +278,17 @@ require 'nav-head.php';
     <?php endif; ?>
 
     <div class="eso-card">
+        <?= bulk_form('esoBulk', 'esos.php', 'ESO', 'ESOs',
+            'ESOs that brought clients or startups are skipped; portal logins of deleted ESOs are removed.', false,
+            '<input type="hidden" name="csrf_token" value="' . eso_e($csrf) . '">') ?>
         <div class="table-responsive">
             <table class="eso-table">
                 <thead>
-                <tr><th>ESO</th><th>Contact</th><th>Location</th><th>Clients referred</th><th>Startups</th><th>Status</th><th class="text-end">Actions</th></tr>
+                <tr><?= bulk_th('esoBulk') ?><th>ESO</th><th>Contact</th><th>Location</th><th>Clients referred</th><th>Startups</th><th>Status</th><th class="text-end">Actions</th></tr>
                 </thead>
                 <tbody>
                 <?php if (!$esos): ?>
-                    <tr><td colspan="7" class="text-center eso-muted py-4">No ESOs yet. Click "Add ESO" to add one.</td></tr>
+                    <tr><td colspan="8" class="text-center eso-muted py-4">No ESOs yet. Click "Add ESO" to add one.</td></tr>
                 <?php endif; ?>
                 <?php foreach ($esos as $eso):
                     $active = $eso['status'] === 'active';
@@ -268,6 +300,7 @@ require 'nav-head.php';
                     $json = eso_e(json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE));
                 ?>
                     <tr>
+                        <?= bulk_td('esoBulk', (int)$eso['id'], (string)$eso['name']) ?>
                         <td>
                             <strong><?= eso_e($eso['name']) ?></strong>
                             <?php if (trim((string)$eso['services']) !== ''): ?>
