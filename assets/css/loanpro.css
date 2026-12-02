@@ -16,6 +16,11 @@
 .client-registration-page .btn { border-radius: 8px; padding: 10px 20px; font-weight: 600; }
 .client-registration-page .main-content { background: linear-gradient(135deg,#f7f9fd 0%,var(--reg-tint,#e2e7f4) 100%); min-height: 100vh; }
 .client-registration-page .step-indicator { display: flex; justify-content: center; margin-bottom: 30px; }
+.client-registration-page .returning-client { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; padding: .8rem 1rem; margin-bottom: 1.4rem; border-radius: 10px; background: var(--reg-tint,#e2e7f4); color: var(--text-body,#334155); font-size: .88rem; }
+.client-registration-page .returning-client > i { color: var(--reg-primary,#0f3399); font-size: 1.1rem; }
+.client-registration-page .returning-client > span { flex: 1; min-width: 200px; }
+.client-registration-page .returning-client .btn { white-space: nowrap; }
+.client-registration-page .existing-account-link { display: inline-block; margin-top: .4rem; font-weight: 700; text-decoration: underline; color: inherit; }
 .client-registration-page .step { width: 30px; height: 30px; border-radius: 50%; background: #ddd; display: flex; align-items: center; justify-content: center; margin: 0 10px; font-weight: 700; transition: all .3s ease; }
 .client-registration-page .step.active { background: var(--reg-primary,#0f3399); color: #fff; box-shadow: 0 0 0 4px rgba(var(--reg-primary-rgb,15,51,153),.15); }
 .client-registration-page .step.completed { background: var(--reg-accent-text,#25a073); color: #fff; }

@@ -1,5 +1,14 @@
 <?php
+if (session_status() === PHP_SESSION_NONE) {
+  session_start();
+}
 require_once dirname(__DIR__) . '/includes/site_cms.php';
+require_once dirname(__DIR__) . '/includes/auth_lookup.php';
+// Signed-in borrowers already have an account: start a new application in their portal.
+if (isset($_SESSION['logged_in']) && auth_apply_url((int)($_SESSION['role'] ?? 0)) !== '') {
+  header('Location: ' . auth_apply_url((int)$_SESSION['role']));
+  exit;
+}
 $brand = site_settings($conn);
 
 // "Who referred you?": loan officers and ESOs (includes/esos.php), Other or None.
@@ -52,7 +61,12 @@ $applyAsset = static function (string $path): string {
                   <p class="mb-0">Join <?= site_e($brand['site_name']) ?> today</p>
                 </div>
                 <div class="card-body p-4">
-                 
+                  <div class="returning-client">
+                    <i class="fas fa-user-check" aria-hidden="true"></i>
+                    <span><strong>Already have an account?</strong> Sign in to apply for a new loan or top-up.</span>
+                    <a href="/login?next=apply" class="btn btn-sm btn-secondary mb-0">Sign in to apply</a>
+                  </div>
+
                   <div class="step-indicator">
                     <div class="step active" id="step-1">1</div>
                     <div class="step" id="step-2">2</div>

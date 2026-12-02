@@ -1,12 +1,16 @@
 <?php
 session_start();
 require_once __DIR__ . '/includes/site_cms.php';
+require_once __DIR__ . '/includes/auth_lookup.php';
 $brand = site_settings($conn);
+$nextApply = ($_GET['next'] ?? '') === 'apply';
 
 if (isset($_SESSION['logged_in'])) {
     $role = (int)($_SESSION['role'] ?? 0);
 
-    if ($role === 1 || $role === 2 || $role === 6) {
+    if ($nextApply && auth_apply_url($role) !== '') {
+        header('Location: ' . auth_apply_url($role));
+    } elseif ($role === 1 || $role === 2 || $role === 6) {
         header('Location: /admin/dashboard');
     } elseif ($role === 3) {
         header('Location: /clients/dashboard');
@@ -119,7 +123,13 @@ unset($_SESSION['old_login']);
         <?php endif; ?>
 
         <!-- Login Form -->
+        <?php if ($nextApply): ?>
+            <div class="alert alert-info" style="text-align:left;font-size:.82rem">
+                <i class="fas fa-info-circle"></i> Sign in to apply for a new loan or top-up. You will go straight to the application.
+            </div>
+        <?php endif; ?>
         <form method="POST" action="php/login.php">
+            <?php if ($nextApply): ?><input type="hidden" name="next" value="apply"><?php endif; ?>
 
             <!-- Email / Username -->
             <div class="form-group" style="text-align:left;">
@@ -198,7 +208,8 @@ unset($_SESSION['old_login']);
 
         <!-- Footer Links -->
         <div style="margin-top:1.8rem;text-align:center;font-size:.76rem;color:var(--text-muted)">
-            <a href="clients/index.php">Have no account?</a>
+            New to <?= site_e($brand['site_name']) ?>? <a href="/apply" style="font-weight:700">Apply for a loan</a>
+            <div style="margin-top:.35rem">Applying creates your account.</div>
         </div>
 
         <div style="margin-top:1.8rem;text-align:center;font-size:.76rem;color:var(--text-muted)">

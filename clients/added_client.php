@@ -214,7 +214,7 @@ try {
     $stmt->store_result();
 
     if ($stmt->num_rows > 0) {
-        jsonResponse("error", "This NIN already exists.", 409);
+        jsonResponse("error", "You already have an account with this NIN. Sign in to apply for a new loan.", 409, ["existing_account" => true]);
     }
 
     $stmt->close();
@@ -227,7 +227,8 @@ try {
     }
     $conflict = auth_identity_conflict($conn, $username, $email, $phone);
     if ($conflict !== '') {
-        jsonResponse("error", $conflict, 409);
+        // A matching email or phone means this person already has an account.
+        jsonResponse("error", $conflict, 409, ["existing_account" => str_contains($conflict, 'sign in')]);
     }
 
     $applicant_signature = saveSignature($_POST["applicant_signature"] ?? "");

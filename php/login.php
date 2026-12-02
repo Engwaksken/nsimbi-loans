@@ -14,10 +14,15 @@ session_start();
 require_once __DIR__ . '/db.php';
 require_once dirname(__DIR__) . '/includes/auth_lookup.php';
 
+// "Sign in to apply" (/login?next=apply): after sign-in, go straight to the
+// borrower's new loan application instead of the dashboard.
+$nextApply = ($_POST['next'] ?? '') === 'apply';
+
 function redirect_login(string $message): void
 {
+    global $nextApply;
     $_SESSION['error'] = $message;
-    header('Location: /login');
+    header('Location: /login' . ($nextApply ? '?next=apply' : ''));
     exit;
 }
 
@@ -82,6 +87,11 @@ $_SESSION['fname']    = $user['fname'] ?? '';
 $_SESSION['lname']    = $user['lname'] ?? '';
 $_SESSION['username'] = $user['username'] ?? '';
 $_SESSION['email']    = $user['email'] ?? '';
+
+if ($nextApply && auth_apply_url($roleId) !== '') {
+    header('Location: ' . auth_apply_url($roleId));
+    exit;
+}
 
 switch ($roleId) {
     case 1:

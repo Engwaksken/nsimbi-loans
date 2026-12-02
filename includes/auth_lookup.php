@@ -168,3 +168,13 @@ function auth_identity_conflict(mysqli $conn, string $username, string $email, s
 
     return '';
 }
+
+/**
+ * Where a signed-in borrower starts a new loan application, by user role
+ * ('' for roles that do not borrow). Used by /apply and the "Sign in to
+ * apply" link (/login?next=apply).
+ */
+function auth_apply_url(int $role): string
+{
+    return [3 => '/clients/requesting_loan', 4 => '/staff/requesting_loan', 5 => '/startups/new-application'][$role] ?? '';
+}

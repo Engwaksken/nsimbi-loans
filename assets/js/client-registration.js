@@ -154,18 +154,51 @@ document.addEventListener("DOMContentLoaded", function () {
         return isValid;
     }
 
+    function goNext() {
+        if (currentStep < steps.length - 1) {
+            currentStep++;
+            showStep(currentStep);
+        }
+    }
+
+    // After step 1 (name, NIN, phone, email, username), check whether this
+    // person already has an account before they fill in the rest.
+    function checkExistingAccount(btn) {
+        const data = new FormData();
+        ["username", "email", "phone", "nin"].forEach(name => {
+            const field = form && form.elements[name];
+            if (field) data.append(name, field.value);
+        });
+        const label = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i> Checking...';
+        return fetch("/clients/check_account.php", { method: "POST", body: data, credentials: "same-origin" })
+            .then(r => r.json())
+            .catch(() => ({ ok: true })) // never block on a network problem; submit checks again
+            .finally(() => { btn.disabled = false; btn.innerHTML = label; });
+    }
+
     nextBtns.forEach(btn => {
         btn.addEventListener("click", function (e) {
             e.preventDefault();
 
-            if (validateStep(currentStep)) {
-                if (currentStep < steps.length - 1) {
-                    currentStep++;
-                    showStep(currentStep);
-                }
-            } else {
+            if (!validateStep(currentStep)) {
                 alert("Please fill all required fields correctly before proceeding.");
+                return;
             }
+            if (currentStep !== 0) {
+                goNext();
+                return;
+            }
+            checkExistingAccount(btn).then(result => {
+                if (result && result.ok === false) {
+                    showMessage(result.message || "Please check your details.", "error", result.existing_account);
+                    return;
+                }
+                const messageArea = document.getElementById("messageArea");
+                if (messageArea) messageArea.style.display = "none";
+                goNext();
+            });
         });
     });
 
@@ -215,7 +248,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         }, data.delay || 2000);
                     }
                 } else {
-                    showMessage(data.message || "Registration failed.", "error");
+                    showMessage(data.message || "Registration failed.", "error", data.existing_account);
                 }
             })
             .catch(error => {
@@ -229,7 +262,7 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    function showMessage(message, type) {
+    function showMessage(message, type, existingAccount) {
         const messageArea = document.getElementById("messageArea");
         const messageContent = document.getElementById("messageContent");
 
@@ -239,7 +272,16 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         messageArea.className = `alert alert-${type === "success" ? "success" : "danger"}`;
-        messageContent.innerHTML = `<i class="fas fa-${type === "success" ? "check-circle" : "exclamation-triangle"} me-2"></i>${message}`;
+        messageContent.innerHTML = `<i class="fas fa-${type === "success" ? "check-circle" : "exclamation-triangle"} me-2"></i>`;
+        messageContent.appendChild(document.createTextNode(message));
+        if (existingAccount) {
+            const link = document.createElement("a");
+            link.href = "/login?next=apply";
+            link.className = "existing-account-link";
+            link.textContent = "Sign in to apply";
+            messageContent.appendChild(document.createElement("br"));
+            messageContent.appendChild(link);
+        }
         messageArea.style.display = "block";
 
         messageArea.scrollIntoView({ behavior: "smooth", block: "center" });
