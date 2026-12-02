@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Loans > Payment Slips: repayments clients sent with a payment slip.
  * A loan officer checks the slip, then approves (the loan balance goes down
  * automatically, and the loan is cleared when fully paid) or rejects with a
- * reason. Reviewer (1), loan officer (2) and accountant (5); officers only see
+ * reason. Reviewer (1), loan officer (2) and accountant (6); officers only see
  * the loans assigned to them.
  */
 
@@ -30,9 +30,17 @@ if (!function_exists('h')) {
     }
 }
 
-payment_slips_ensure_schema($conn);
 require_once dirname(__DIR__) . '/includes/officer_assignment.php';
-organisations_ensure_table($conn);
+// A database problem used to stop the page with a blank screen; it is now
+// logged and shown (to administrators) above an empty list.
+$loadError = '';
+try {
+    payment_slips_ensure_schema($conn);
+    organisations_ensure_table($conn);
+} catch (Throwable $e) {
+    $loadError = $e->getMessage();
+    error_log('Payment slips schema: ' . $loadError);
+}
 
 if (empty($_SESSION['payment_slips_csrf'])) {
     $_SESSION['payment_slips_csrf'] = bin2hex(random_bytes(32));
@@ -82,18 +90,25 @@ $where .= officer_loan_sql('l');
 $order = $tab === 'pending' ? 'p.id ASC' : 'p.reviewed_at DESC';
 $limit = $tab === 'pending' ? 200 : 100;
 
+// Names come from tables created at different times (organisations by this
+// app, user/startups/customers earlier), so their collations can differ;
+// convert before COALESCE so MySQL doesn't refuse to mix them.
+$txt = static fn(string $expr): string => "CONVERT({$expr} USING utf8mb4) COLLATE utf8mb4_unicode_ci";
+// loan.client_id holds startups.startup_id (the startup's user id) where that column exists.
+$startupKey = loan_table_has_column($conn, 'startups', 'startup_id') ? 'startup_id' : 'id';
 $sql = "
     SELECT p.*, l.loan_balance, l.status AS loan_status, l.amount AS loan_amount, l.due_date,
            l.assigned_officer_id,
-           COALESCE(org.company_name, st.company_name, TRIM(CONCAT(COALESCE(u.fname, ''), ' ', COALESCE(u.lname, '')))) AS client_name,
-           COALESCE(org.phone, st.phone, c.phone) AS client_phone,
+           COALESCE({$txt('org.company_name')}, {$txt('st.company_name')},
+                    {$txt("TRIM(CONCAT(COALESCE(u.fname, ''), ' ', COALESCE(u.lname, '')))")}) AS client_name,
+           COALESCE({$txt('org.phone')}, {$txt('st.phone')}, {$txt('c.phone')}) AS client_phone,
            TRIM(CONCAT(COALESCE(r.fname, ''), ' ', COALESCE(r.lname, ''))) AS reviewer_name,
            (SELECT COALESCE(SUM(p2.amount), 0) FROM payments p2
              WHERE p2.loan_id = p.loan_id AND UPPER(p2.status) = 'PENDING' AND p2.id < p.id) AS pending_before
     FROM payments p
     INNER JOIN loan l ON l.id = p.loan_id
     LEFT JOIN organisations org ON org.id = l.organisation_id
-    LEFT JOIN startups st ON l.organisation_id IS NULL AND l.client_type = 'startup' AND st.id = l.client_id
+    LEFT JOIN startups st ON l.organisation_id IS NULL AND l.client_type = 'startup' AND st.`{$startupKey}` = l.client_id
     LEFT JOIN user u ON l.organisation_id IS NULL AND u.id = COALESCE(p.user_id, l.client_id)
     LEFT JOIN customers c ON c.user_id = u.id
     LEFT JOIN user r ON r.id = p.reviewed_by
@@ -101,13 +116,19 @@ $sql = "
     ORDER BY {$order}
     LIMIT {$limit}
 ";
-$stmt = $conn->prepare($sql);
-if ($params) {
-    $stmt->bind_param($types, ...$params);
+$rows = [];
+try {
+    $stmt = $conn->prepare($sql);
+    if ($params) {
+        $stmt->bind_param($types, ...$params);
+    }
+    $stmt->execute();
+    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+} catch (Throwable $e) {
+    $loadError = $e->getMessage();
+    error_log('Payment slips list: ' . $loadError);
 }
-$stmt->execute();
-$rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-$stmt->close();
 
 [$flashMsg, $flashType] = $_SESSION['payment_slips_flash'] ?? ['', ''];
 unset($_SESSION['payment_slips_flash']);
@@ -140,12 +161,18 @@ require "nav-head.php";
         <div class="alert <?= $flashType === 'error' ? 'alert-danger' : 'alert-success' ?>"><?= h($flashMsg) ?></div>
     <?php endif; ?>
 
+    <?php if ($loadError !== ''): ?>
+        <div class="alert alert-danger">Payment slips could not be loaded.
+            <?php if ((int)($_SESSION['role'] ?? 0) === 1): ?><br><small>Database said: <?= h($loadError) ?></small><?php endif; ?>
+        </div>
+    <?php endif; ?>
+
     <div class="ps-tabs">
         <a href="payment_slips.php?tab=pending" class="<?= $tab === 'pending' ? 'active' : '' ?>">Waiting for review</a>
         <a href="payment_slips.php?tab=reviewed" class="<?= $tab === 'reviewed' ? 'active' : '' ?>">Reviewed</a>
     </div>
 
-    <?php if (!$rows): ?>
+    <?php if (!$rows && $loadError === ''): ?>
         <div class="ps-card"><?= $tab === 'pending' ? 'No payments are waiting for review.' : 'Nothing reviewed yet.' ?></div>
     <?php endif; ?>
 
@@ -181,7 +208,7 @@ require "nav-head.php";
 
             <div class="ps-row"><span>Method</span><span><?= h(PAYMENT_METHODS[$p['payment_method'] ?? ''] ?? ($p['payment_method'] ?: '-')) ?></span></div>
             <div class="ps-row"><span>Transaction ID</span><span><?= h($p['transaction_reference'] ?: '-') ?></span></div>
-            <div class="ps-row"><span>Sent</span><span><?= h($p['datetime'] ? date('j M Y, g:i A', strtotime((string)$p['datetime'])) : '-') ?></span></div>
+            <div class="ps-row"><span>Sent</span><span><?= h(!empty($p['datetime']) ? date('j M Y, g:i A', (int)strtotime((string)$p['datetime'])) : '-') ?></span></div>
 
             <?php if ($status === 'PENDING'): ?>
                 <div class="ps-row"><span>Loan balance now</span><span><?= h(loan_money($balance)) ?></span></div>
@@ -214,7 +241,7 @@ require "nav-head.php";
             <?php else: ?>
                 <div>
                     <span class="ps-badge <?= $status === 'SUCCESSFUL' ? 'ps-ok' : 'ps-no' ?>"><?= $status === 'SUCCESSFUL' ? 'APPROVED' : 'REJECTED' ?></span>
-                    <span class="fs-xs text-muted">by <?= h($p['reviewer_name'] ?: 'staff') ?>, <?= h(date('j M Y, g:i A', strtotime((string)$p['reviewed_at']))) ?></span>
+                    <span class="fs-xs text-muted">by <?= h($p['reviewer_name'] ?: 'staff') ?>, <?= h(!empty($p['reviewed_at']) ? date('j M Y, g:i A', (int)strtotime((string)$p['reviewed_at'])) : '-') ?></span>
                 </div>
                 <?php if (!empty($p['review_note'])): ?>
                     <div class="fs-sm"><?= h($p['review_note']) ?></div>

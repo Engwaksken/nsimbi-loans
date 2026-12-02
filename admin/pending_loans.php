@@ -866,6 +866,11 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
 .bulk-bar { display:flex; align-items:center; flex-wrap:wrap; gap:.75rem; padding:1rem;
     border:1px solid #cbd5e1; border-left:5px solid #2563eb; background:#eff6ff; border-radius:14px; margin-bottom:1rem; }
 .bulk-bar .selection-count { font-weight:800; color:#1d4ed8; }
+/* Select all, Bulk action and the Apply button share one row (wraps on phones). */
+.bulk-row { width:100%; display:flex; align-items:center; flex-wrap:nowrap; gap:.75rem; }
+.bulk-row label, .bulk-row .btn, .bulk-row .selection-count { white-space:nowrap; margin-bottom:0; }
+.bulk-row .bulk-action-select { width:auto; min-width:190px; max-width:320px; flex:0 1 auto; }
+@media(max-width:900px) { .bulk-row, .bulk-row .ms-auto { flex-wrap:wrap; } .bulk-row .ms-auto { margin-left:0 !important; } }
 .loan-pick { width:19px; height:19px; accent-color:#2563eb; cursor:pointer; flex-shrink:0; }
 .bulk-fields { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem; }
 .bulk-fields label { font-size:.82rem; font-weight:700; }
@@ -1058,15 +1063,16 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
     <input type="hidden" name="csrf_token" value="<?= h($reviewCsrf) ?>">
     <input type="hidden" name="bulk" value="1">
     <div class="bulk-bar" aria-label="Bulk loan actions">
+      <div class="bulk-row">
         <label class="d-flex align-items-center gap-2 mb-0">
             <input class="loan-pick" type="checkbox" id="selectAllLoans" aria-label="Select all loans on this page">
             <strong>Select all on this page</strong>
         </label>
         <span class="selection-count" id="loanSelectionCount" aria-live="polite">0 selected</span>
         <button class="btn btn-sm btn-outline-secondary" id="clearLoanSelection" type="button">Clear</button>
-        <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
+        <div class="ms-auto d-flex align-items-center gap-2">
             <label class="mb-0" for="bulkLoanAction"><strong>Bulk action</strong></label>
-            <select name="action" id="bulkLoanAction" class="form-select form-select-sm" required style="min-width:190px">
+            <select name="action" id="bulkLoanAction" class="form-select form-select-sm bulk-action-select" required>
                 <option value="">Choose action...</option>
                 <option value="approve">Approve selected (offer the requested amount)</option>
                 <option value="reject">Reject selected</option>
@@ -1077,6 +1083,7 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                 <i class="fas fa-check-double"></i> Apply to selected
             </button>
         </div>
+      </div>
         <div class="bulk-fields" id="bulkLoanFields" hidden>
             <div class="wide" data-bulk-field="reason" hidden>
                 <label for="bulkRejectReason">Reason for rejection (required)</label>
