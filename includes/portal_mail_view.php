@@ -139,11 +139,14 @@ function pm_render(mysqli $conn, array $me, string $selfUrl): void
     .pm-flash{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;margin-bottom:12px;font-size:14px}
     .pm-flash.ok{background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0}
     .pm-flash.err{background:#fef2f2;color:#991b1b;border:1px solid #fecaca}
-    .pm-modal-wrap{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:flex-end;justify-content:flex-end;padding:0 24px;z-index:10050}
+    .pm-modal-wrap{position:fixed;inset:0;margin:0;background:rgba(15,23,42,.5);display:none;align-items:center;justify-content:center;padding:24px;z-index:10050;overflow-y:auto}
     .pm-modal-wrap.open{display:flex}
-    .pm-modal{width:560px;max-width:100%;max-height:90vh;background:#fff;border-radius:14px 14px 0 0;box-shadow:0 -10px 40px rgba(15,23,42,.25);display:flex;flex-direction:column;overflow:hidden}
-    .pm-modal-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#1f2937;color:#fff;font-weight:600}
-    .pm-modal-head button{border:0;background:transparent;color:#fff;cursor:pointer;font-size:16px;opacity:.8}
+    body.pm-modal-open{overflow:hidden}
+    .pm-modal{position:relative;width:620px;max-width:100%;max-height:calc(100vh - 48px);margin:auto;background:#fff;border-radius:16px;box-shadow:0 24px 60px rgba(15,23,42,.3);display:flex;flex-direction:column;overflow:hidden;font-size:14px;color:var(--pm-dark);animation:pmPop .16s ease-out}
+    @keyframes pmPop{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+    .pm-modal-head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--pm-border);color:var(--pm-dark);font-weight:700;font-size:16px}
+    .pm-modal-head button{width:34px;height:34px;border:0;border-radius:50%;background:transparent;color:var(--pm-muted);cursor:pointer;font-size:16px;display:inline-flex;align-items:center;justify-content:center}
+    .pm-modal-head button:hover{background:var(--pm-bg);color:var(--pm-dark)}
     .pm-field{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--pm-border);padding:0 16px}
     .pm-field label{font-size:13px;color:var(--pm-muted);min-width:56px}
     .pm-field input,.pm-field select{flex:1;border:0;padding:12px 0;font:inherit;font-size:14px;outline:none;background:transparent;min-width:0}
@@ -164,7 +167,7 @@ function pm_render(mysqli $conn, array $me, string $selfUrl): void
         .pm[data-thread="1"] .pm-list,.pm[data-thread="1"] .pm-rail{display:none}
         .pm[data-thread="0"] .pm-read{display:none}
         .pm-back{display:inline-flex}.pm-msgs{overflow:visible}
-        .pm-modal-wrap{padding:0;align-items:stretch}.pm-modal{width:100%;max-height:none;border-radius:0}}
+        .pm-modal-wrap{padding:12px}.pm-modal{max-height:calc(100vh - 24px)}.pm-modal textarea{min-height:160px}}
     </style>
 
     <?php if ($flash): ?>
@@ -374,14 +377,19 @@ function pm_render(mysqli $conn, array $me, string $selfUrl): void
     (function () {
         var wrap = document.getElementById('pmCompose');
         var err = document.getElementById('pmComposeErr');
+        // Move the dialog to <body> so a transformed or overflow-clipped page
+        // wrapper cannot pull it off-centre.
+        if (wrap.parentNode !== document.body) document.body.appendChild(wrap);
+        if (wrap.classList.contains('open')) document.body.classList.add('pm-modal-open');
 
         function openCompose() {
             wrap.classList.add('open');
+            document.body.classList.add('pm-modal-open');
             err.style.display = 'none';
             var to = document.getElementById('pmTo');
             (to.value ? document.getElementById('pmSubject') : to).focus();
         }
-        function closeCompose() { wrap.classList.remove('open'); }
+        function closeCompose() { wrap.classList.remove('open'); document.body.classList.remove('pm-modal-open'); }
 
         document.addEventListener('click', function (e) {
             if (e.target.closest('[data-pm-compose]')) { e.preventDefault(); openCompose(); return; }
