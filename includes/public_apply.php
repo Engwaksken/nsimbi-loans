@@ -33,9 +33,30 @@ function public_apply_render(mysqli $conn, string $title, string $lede, string $
         .apply-switch{margin-top:18px;font-size:13px;color:var(--muted)}
         .apply-switch a{color:var(--color-2);text-decoration:underline}
         @media(max-width:800px){.apply-steps{grid-template-columns:1fr}}
+        /* Tabbed steps (assets/js/apply-tabs.js) */
+        .at-tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;margin:-4px 0 4px;padding:4px 0 10px;border-bottom:1px solid var(--line);scroll-margin-top:90px}
+        .at-tab{display:flex;align-items:center;gap:8px;flex-shrink:0;border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:30px;padding:7px 14px 7px 7px;font:600 13px/1.2 inherit;cursor:pointer;white-space:nowrap}
+        .at-tab:hover{border-color:var(--color-2)}
+        .at-num{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#eef1ee;color:var(--ink);font-size:12px;font-weight:700}
+        .at-tab.active{background:var(--color-2);border-color:var(--color-2);color:#fff}
+        .at-tab.active .at-num{background:var(--color-3,#d7f36b);color:var(--ink)}
+        .at-tab.is-done:not(.active) .at-num{background:var(--color-3,#d7f36b)}
+        .at-tab.has-error:not(.active){border-color:#c0392b;color:#8a1f11}
+        .at-tab.has-error .at-num{background:#c0392b;color:#fff}
+        .at-panel{display:grid;gap:16px}
+        .at-panel[hidden]{display:none}
+        .apply-page .at-ready .at-panel > h2{border-top:0;padding-top:0;margin-top:4px}
+        .at-footer{display:grid;gap:16px;padding-top:6px;border-top:1px dashed var(--line)}
+        .at-footer button[type=submit]{justify-self:start}
+        .at-nav{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+        .at-nav:empty{display:none}
+        .at-back{background:#fff;border:1px solid var(--line);color:var(--color-2)}
+        .at-next{margin-left:auto}
+        @media(max-width:600px){.at-tab:not(.active) .at-label{display:none}.at-tab:not(.active){padding:7px}}
     </style>';
     echo '<main><div class="editorial-page apply-page"><h1>' . site_e($title) . '</h1><p class="editorial-lede">' . site_e($lede) . '</p>'
         . $body . '</div></main>';
+    echo '<script src="' . site_asset('/assets/js/apply-tabs.js') . '" defer></script>';
     echo site_public_footer();
 }
 

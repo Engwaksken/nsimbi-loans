@@ -78,7 +78,7 @@ $body = '<ol class="apply-steps">'
     . '</ol>'
     . public_apply_alert($errors)
     . ($errors ? '<p class="hint">For your security, files are not kept when the form has errors. Please attach your documents again.</p>' : '')
-    . '<form class="enquiry-form" method="post" action="/apply-startup" enctype="multipart/form-data">'
+    . '<form class="enquiry-form" method="post" action="/apply-startup" enctype="multipart/form-data" id="startupApply" data-apply-tabs>'
     . '<input type="hidden" name="csrf" value="' . site_e(startup_apps_csrf()) . '">'
     . '<div class="hp-field" aria-hidden="true"><label>Leave this empty<input type="text" name="company_url" tabindex="-1" autocomplete="off"></label></div>'
     . startup_application_fields_html($values, 'You will use these to sign in once your registration is approved.')

@@ -71,7 +71,7 @@ $body = '<p class="eso-intro" style="background:#fff;padding:18px 20px;margin:24
     . 'shares their names and contact details with Nsimbi. Each woman applies directly to us. We review applications, disburse approved loans, '
     . 'and manage repayment. With each borrower&rsquo;s consent, we let your organization know when she receives her loan.</p>'
     . public_apply_alert($errors)
-    . '<form class="enquiry-form" method="post" action="/eso-apply">'
+    . '<form class="enquiry-form" method="post" action="/eso-apply" id="esoApply" data-apply-tabs>'
     . '<input type="hidden" name="csrf" value="' . site_e(startup_apps_csrf()) . '">'
     . '<div class="hp-field" aria-hidden="true"><label>Leave this empty<input type="text" name="company_url" tabindex="-1" autocomplete="off"></label></div>'
     . '<h2>Your organization</h2>'
