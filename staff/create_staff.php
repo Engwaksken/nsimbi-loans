@@ -42,7 +42,9 @@ $employee_no = trim($_POST['employee_no'] ?? '');
 $employment_status = $_POST['employment_status'] ?? '';
 $date_employment = $_POST['date_employment'] ?? '';
 $gross_salary = floatval($_POST['gross_salary'] ?? 0);
-$net_salary = floatval($_POST['net_salary'] ?? 0);
+// Net salary is always worked out from gross (includes/salary.php).
+require_once dirname(__DIR__) . '/includes/salary.php';
+$net_salary = salary_net_from_gross($gross_salary);
 $bank_name = trim($_POST['bank_name'] ?? '');
 $bank_account = trim($_POST['bank_account'] ?? '');
 $role = 4;

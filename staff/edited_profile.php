@@ -32,8 +32,7 @@ if (empty($_SESSION['staff_profile_csrf']) || !hash_equals($_SESSION['staff_prof
 }
 
 $text = static fn(string $key, int $max): string => mb_substr(trim((string)($_POST[$key] ?? '')), 0, $max, 'UTF-8');
-$gross = $text('gross_salary', 20);
-$net = $text('net_salary', 20);
+$gross = str_replace([',', ' '], '', $text('gross_salary', 20));
 $phone = $text('phone', 40);
 $address = $text('home_address', 255);
 $bank = $text('bank_name', 190);
@@ -41,7 +40,6 @@ $account = preg_replace('/[\s-]+/', '', $text('bank_account', 40)) ?? '';
 
 $errors = [];
 if (!is_numeric($gross) || (float)$gross < 0) $errors[] = 'gross salary';
-if (!is_numeric($net) || (float)$net < 0) $errors[] = 'net salary';
 if ($phone === '') $errors[] = 'phone';
 if ($address === '') $errors[] = 'home address';
 if ($bank === '') $errors[] = 'bank';
@@ -49,9 +47,9 @@ if (!preg_match('/^\d{5,40}$/', $account)) $errors[] = 'account number (digits o
 if ($errors) {
     staff_profile_back('Please check: ' . implode(', ', $errors) . '.', 'error');
 }
-if ((float)$net > (float)$gross) {
-    staff_profile_back('Net salary cannot be more than gross salary.', 'error');
-}
+// Net salary is always worked out from gross (includes/salary.php).
+require_once dirname(__DIR__) . '/includes/salary.php';
+$net = (string)salary_net_from_gross((float)$gross);
 
 try {
     $stmt = $conn->prepare('UPDATE members SET gross_salary = ?, net_salary = ?, phone = ?, home_address = ?, bank_name = ?, bank_account = ? WHERE user_id = ?');

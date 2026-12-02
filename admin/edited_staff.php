@@ -58,7 +58,9 @@ if ($net_salary === false) {
 
 /*  FALLBACKS  */
 $gross_salary = ($gross_salary === null) ? (float)$user['gross_salary'] : $gross_salary;
-$net_salary   = ($net_salary === null)   ? (float)$user['net_salary']   : $net_salary;
+// Net salary is always worked out from gross (includes/salary.php).
+require_once dirname(__DIR__) . '/includes/salary.php';
+$net_salary   = salary_net_from_gross((float)$gross_salary);
 
 $phone        = ($phone !== '')        ? $phone        : $user['phone'];
 $home_address = ($home_address !== '') ? $home_address : $user['home_address'];

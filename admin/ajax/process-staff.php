@@ -180,7 +180,7 @@ if ($action === 'edit') {
             </div>
 
             <div class="form-group">
-                <label class="form-label">Net Salary / Loan Limit</label>
+                <label class="form-label">Net Salary / Loan Limit <span class="text-muted" style="font-weight:400">(calculated)</span></label>
                 <input type="text" name="net_salary" class="form-control" value="<?= e(number_format((float)($staff['net_salary'] ?? 0))) ?>">
             </div>
         </div>
@@ -370,7 +370,9 @@ if ($action === 'update') {
     }
 
     $grossSalary = ($grossSalary === null) ? (float)$staff['gross_salary'] : $grossSalary;
-    $netSalary   = ($netSalary === null) ? (float)$staff['net_salary'] : $netSalary;
+    // Net salary is always worked out from gross (includes/salary.php).
+    require_once dirname(__DIR__, 2) . '/includes/salary.php';
+    $netSalary   = salary_net_from_gross((float)$grossSalary);
     $phone       = ($phone !== '') ? $phone : $staff['phone'];
     $homeAddress = ($homeAddress !== '') ? $homeAddress : $staff['home_address'];
 

@@ -485,7 +485,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
                                     </div>
 
                                     <div class="col-md-6 mb-3">
-                                        <label>Net Salary</label>
+                                        <label>Net Salary <span class="text-muted">(calculated)</span></label>
                                         <input type="text" class="form-control" name="net_salary"
                                                value="<?= h($staffData['net_salary'] ?? '') ?>">
                                     </div>

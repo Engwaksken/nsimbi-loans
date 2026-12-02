@@ -183,7 +183,7 @@ $dept = trim((string)($p['department'] ?? ''));
             <div class="pp-form-row">
               <div class="pp-field"><label for="ppGross">Gross salary (UGX)</label>
                 <input id="ppGross" type="number" min="0" step="1" name="gross_salary" value="<?= $h($p['gross_salary'] ?? '') ?>" required></div>
-              <div class="pp-field"><label for="ppNet">Net salary (UGX)</label>
+              <div class="pp-field"><label for="ppNet">Net salary (UGX) <span class="pp-hint">calculated</span></label>
                 <input id="ppNet" type="number" min="0" step="1" name="net_salary" value="<?= $h($p['net_salary'] ?? '') ?>" required></div>
             </div>
             <div class="pp-form-row">
@@ -206,6 +206,7 @@ $dept = trim((string)($p['department'] ?? ''));
   </div>
 </div>
 
+<script src="../assets/js/net-salary.js?v=<?= (int)@filemtime(dirname(__DIR__) . '/assets/js/net-salary.js') ?>"></script>
 <script src="../assets/js/selfie-capture.js?v=<?= (int)@filemtime(dirname(__DIR__) . '/assets/js/selfie-capture.js') ?>"></script>
 <script>
 document.getElementById('photoForm').addEventListener('selfie:change', function () {

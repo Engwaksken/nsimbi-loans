@@ -1050,6 +1050,7 @@
   window.onConsentChange    = onConsentChange;
   </script>
 
+<script src="../assets/js/net-salary.js?v=<?= (int)@filemtime(dirname(__DIR__) . '/assets/js/net-salary.js') ?>"></script>
 <script src="../assets/js/selfie-capture.js?v=<?= (int)@filemtime(dirname(__DIR__) . '/assets/js/selfie-capture.js') ?>"></script>
 </body>
 </html>
