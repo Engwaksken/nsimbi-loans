@@ -1,0 +1,87 @@
+/*
+ * Profile page layout shared by the portals (staff portal profile).
+ * Uses the global theme variables (--primary, --primary-dark, --border, ...)
+ * set by loanpro.css / the site theme, with fallbacks for portals that still
+ * load the older stylesheet. Classes are prefixed "pp-" so they never clash
+ * with Bootstrap / Soft UI classes.
+ */
+.pp{--pp-primary:var(--primary,#0f3399);--pp-dark:var(--primary-dark,#001284);--pp-accent:var(--secondary,#20d959);
+    --pp-border:var(--border,#e5e7eb);--pp-muted:var(--text-muted,#6b7280);--pp-text:var(--text-dark,#111827);--pp-bg:var(--body-bg,#f6f8fb);
+    font-family:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;color:var(--pp-text);font-size:14px;padding:1.5rem 0 2.5rem}
+.pp *{box-sizing:border-box}
+.pp h2,.pp h3{font-family:'Outfit','Plus Jakarta Sans',sans-serif;letter-spacing:-.01em}
+
+/* Header */
+.pp-hero{position:relative;display:flex;align-items:center;gap:1.4rem;flex-wrap:wrap;padding:1.75rem;border-radius:20px;color:#fff;overflow:hidden;
+    background:linear-gradient(130deg,var(--pp-primary),var(--pp-dark));box-shadow:0 14px 34px rgba(15,23,42,.14);margin-bottom:1.25rem}
+.pp-hero::after{content:'';position:absolute;right:-60px;top:-80px;width:260px;height:260px;border-radius:50%;background:rgba(255,255,255,.07);pointer-events:none}
+.pp-avatar{width:92px;height:92px;border-radius:50%;flex-shrink:0;border:3px solid rgba(255,255,255,.45);background:rgba(255,255,255,.16);color:#fff;
+    display:flex;align-items:center;justify-content:center;font:800 1.9rem/1 'Outfit',sans-serif;overflow:hidden;object-fit:cover}
+img.pp-avatar{display:block}
+.pp-hero-main{flex:1;min-width:220px;position:relative;z-index:1}
+.pp-hero h2{margin:0;font-size:1.6rem;font-weight:800;color:#fff}
+.pp-role{margin:.2rem 0 0;font-size:.95rem;color:rgba(255,255,255,.85)}
+.pp-meta{display:flex;flex-wrap:wrap;gap:.35rem 1.2rem;margin-top:.7rem;font-size:.82rem;color:rgba(255,255,255,.85)}
+.pp-meta i{margin-right:.35rem;opacity:.75}
+.pp-tags{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.8rem}
+.pp-tag{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:.28rem .7rem;border-radius:20px;background:rgba(255,255,255,.16);color:#fff}
+.pp-tag.ok{background:rgba(34,197,94,.3)}
+.pp-tag.bad{background:rgba(239,68,68,.35)}
+.pp-hero-actions{position:relative;z-index:1;display:flex;gap:.5rem;flex-wrap:wrap}
+
+/* Buttons */
+.pp-btn{display:inline-flex;align-items:center;gap:.45rem;border:1px solid transparent;border-radius:10px;padding:.6rem 1.05rem;font:600 .85rem/1.2 inherit;
+    cursor:pointer;text-decoration:none;transition:filter .15s,background .15s}
+.pp-btn:hover{filter:brightness(1.06);text-decoration:none}
+.pp-btn-light{background:#fff;color:var(--pp-primary)}
+.pp-btn-ghost{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);color:#fff}
+.pp-btn-ghost:hover{color:#fff}
+.pp-btn-primary{background:var(--pp-primary);color:#fff}
+.pp-btn-primary:hover{color:#fff}
+.pp-btn-outline{background:#fff;border-color:var(--pp-border);color:var(--pp-text)}
+.pp-btn:disabled{opacity:.55;cursor:not-allowed;filter:none}
+
+/* KPI strip */
+.pp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1rem;margin-bottom:1.25rem}
+.pp-kpi{display:flex;align-items:center;gap:.9rem;background:#fff;border:1px solid var(--pp-border);border-radius:16px;padding:1rem 1.1rem;box-shadow:0 1px 3px rgba(15,23,42,.04)}
+.pp-kpi-ico{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:1.05rem;
+    background:rgba(15,51,153,.08);color:var(--pp-primary)}
+.pp-kpi-lbl{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--pp-muted)}
+.pp-kpi-val{font:800 1.2rem/1.25 'Outfit',sans-serif;color:var(--pp-text);margin-top:.1rem}
+
+/* Cards and detail lists */
+.pp-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:1.25rem;align-items:start}
+.pp-card{background:#fff;border:1px solid var(--pp-border);border-radius:18px;box-shadow:0 1px 3px rgba(15,23,42,.04);margin-bottom:1.25rem;overflow:hidden}
+.pp-card-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:1rem 1.25rem;border-bottom:1px solid var(--pp-border)}
+.pp-card-head h3{margin:0;font-size:1rem;font-weight:800;color:var(--pp-text);display:flex;align-items:center;gap:.55rem}
+.pp-card-head h3 i{color:var(--pp-primary);font-size:.95rem}
+.pp-card-head p{margin:.15rem 0 0;font-size:.78rem;color:var(--pp-muted)}
+.pp-card-body{padding:1.15rem 1.25rem}
+.pp-dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.7rem;margin:0}
+.pp-item{background:var(--pp-bg);border:1px solid var(--pp-border);border-radius:12px;padding:.7rem .9rem;min-width:0}
+.pp-item.full{grid-column:1/-1}
+.pp-item dt{font-size:.66rem;font-weight:700;text-transform:uppercase;letter-spacing:.065em;color:var(--pp-muted);margin:0 0 .2rem}
+.pp-item dd{margin:0;font-size:.9rem;font-weight:600;color:var(--pp-text);overflow-wrap:anywhere}
+.pp-empty{color:var(--pp-muted);font-weight:500;font-style:italic}
+
+/* Forms */
+.pp-form{display:grid;gap:.9rem}
+.pp-form-row{display:grid;grid-template-columns:1fr 1fr;gap:.9rem}
+.pp-field label{display:block;font-size:.74rem;font-weight:700;color:var(--pp-text);margin-bottom:.35rem}
+.pp-field input{width:100%;padding:.65rem .8rem;border:1px solid var(--pp-border);border-radius:10px;font:inherit;font-size:.9rem;color:var(--pp-text);background:#fff}
+.pp-field input:focus{outline:none;border-color:var(--pp-primary);box-shadow:0 0 0 3px rgba(15,51,153,.12)}
+.pp-form-foot{display:flex;justify-content:flex-end;gap:.5rem;padding-top:.25rem}
+.pp-hint{font-size:.76rem;color:var(--pp-muted)}
+
+/* Alerts */
+.pp-alert{display:flex;align-items:center;gap:.6rem;padding:.75rem 1rem;border-radius:12px;margin-bottom:1rem;font-size:.88rem}
+.pp-alert.ok{background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0}
+.pp-alert.err{background:#fef2f2;color:#991b1b;border:1px solid #fecaca}
+
+/* Photo card */
+.pp-photo{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.pp-photo .pp-avatar{width:72px;height:72px;font-size:1.4rem;border-color:var(--pp-border);background:var(--pp-primary)}
+
+@media(max-width:992px){.pp-grid{grid-template-columns:1fr}}
+@media(max-width:576px){.pp-hero{padding:1.25rem}.pp-form-row{grid-template-columns:1fr}.pp-hero-actions{width:100%}}
+.pp-avatar img{width:100%;height:100%;object-fit:cover;display:block}
