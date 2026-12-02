@@ -43,7 +43,7 @@ foreach ($counts as $c) {
 }
 
 $e = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-$partnerTypes = site_partner_types();
+$partnerTypes = array_map(static fn($p) => $p['title'], site_partner_paths()) + site_partner_types();
 $interestLabels = site_partner_interests();
 $csrf = $e(site_csrf_token());
 $statusBadge = ['new' => 'badge-warning', 'read' => 'badge-info', 'handled' => 'badge-success'];
@@ -51,17 +51,17 @@ $pageScripts = ['../assets/js/site-admin.js'];
 require __DIR__ . '/nav-head.php';
 ?>
 <div class="page-header">
-  <div><div class="title">Enquiries</div><div class="sub">Messages from the Contact form and sign-ups from Join as Donor / ESO. <?= $total['new'] ?> new.</div></div>
+  <div><div class="title">Enquiries</div><div class="sub">Messages from the Contact form and partner enquiries from Partner with Us (/join-us). <?= $total['new'] ?> new.</div></div>
   <div class="d-flex gap-2">
     <a class="btn btn-outline" href="/contact-us" target="_blank" rel="noopener"><i class="fas fa-external-link-alt"></i> Contact page</a>
-    <a class="btn btn-outline" href="/join-us" target="_blank" rel="noopener"><i class="fas fa-external-link-alt"></i> Donor / ESO page</a>
+    <a class="btn btn-outline" href="/join-us" target="_blank" rel="noopener"><i class="fas fa-external-link-alt"></i> Partner page</a>
   </div>
 </div>
 
 <div class="card">
   <div class="card-header">
     <div class="cms-tabs" role="tablist" aria-label="Enquiry type" style="margin:0;border:0">
-      <?php foreach (['' => ['All', $total['all']], 'contact' => ['Contact messages', $total['contact']], 'donor' => ['Donor / ESO', $total['donor']]] as $key => [$label, $n]): ?>
+      <?php foreach (['' => ['All', $total['all']], 'contact' => ['Contact messages', $total['contact']], 'donor' => ['Partners', $total['donor']]] as $key => [$label, $n]): ?>
         <a role="tab" href="enquiries<?= $key !== '' ? '?type=' . $key : '' ?>" aria-selected="<?= $filter === $key ? 'true' : 'false' ?>"><?= $e($label) ?> <span class="badge badge-muted"><?= (int)$n ?></span></a>
       <?php endforeach; ?>
     </div>
@@ -82,7 +82,8 @@ require __DIR__ . '/nav-head.php';
       <?php foreach ($rows as $row):
         $interests = array_map(static fn($k) => $interestLabels[$k] ?? $k, array_filter(explode(',', (string)$row['interests'])));
         $record = $row + [
-          'type_label' => $row['form_type'] === 'donor' ? 'Join as Donor / ESO' : 'Contact message',
+          'type_label' => $row['form_type'] === 'donor' ? 'Partner with us' : 'Contact message',
+          'detail_rows' => json_decode((string)($row['details'] ?? ''), true) ?: [],
           'partner_label' => $partnerTypes[$row['partner_type']] ?? '',
           'interest_labels' => implode(', ', $interests),
           'received' => date('j M Y, g:ia', strtotime((string)$row['created_at'])),
@@ -93,7 +94,7 @@ require __DIR__ . '/nav-head.php';
         <tr<?= $row['status'] === 'new' ? ' style="font-weight:600"' : '' ?>>
           <td class="text-muted" style="white-space:nowrap"><?= $e(date('j M Y', strtotime((string)$row['created_at']))) ?></td>
           <td><strong><?= $e($row['name']) ?></strong><div class="text-muted" style="font-size:.75rem"><?= $e($row['organisation'] !== '' ? $row['organisation'] . ' | ' : '') ?><?= $e($row['email']) ?></div></td>
-          <td><span class="badge <?= $row['form_type'] === 'donor' ? 'badge-purple' : 'badge-primary' ?>"><?= $row['form_type'] === 'donor' ? 'Donor / ESO' : 'Contact' ?></span></td>
+          <td><span class="badge <?= $row['form_type'] === 'donor' ? 'badge-purple' : 'badge-primary' ?>"><?= $row['form_type'] === 'donor' ? 'Partner' : 'Contact' ?></span></td>
           <td><?= $e($summary) ?></td>
           <td><span class="badge <?= $statusBadge[$row['status']] ?>"><?= $e(ucfirst($row['status'])) ?></span></td>
           <td class="text-right">
@@ -138,8 +139,9 @@ document.addEventListener('click', function (event) {
   var button = event.target.closest('[data-enquiry]');
   if (!button) return;
   var r = JSON.parse(button.dataset.enquiry);
-  var fields = [['Received', r.received], ['Form', r.type_label], ['Joining as', r.partner_label], ['Name', r.name], ['Organisation', r.organisation],
+  var fields = [['Received', r.received], ['Form', r.type_label], ['Partner type', r.partner_label], ['Name', r.name], ['Organisation', r.organisation],
     ['Email', r.email], ['Phone', r.phone], ['Country', r.country], ['Website', r.website], ['Subject', r.subject], ['Interests', r.interest_labels]];
+  Object.keys(r.detail_rows || {}).forEach(function (k) { fields.push([k, r.detail_rows[k]]); });
   var list = document.querySelector('[data-enquiry-details]');
   list.innerHTML = '';
   fields.forEach(function (f) {

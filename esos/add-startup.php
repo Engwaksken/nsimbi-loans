@@ -17,12 +17,14 @@ $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     [$values, $errors] = startup_application_read($_POST);
+    [$files, $fileErrors] = startup_docs_from_request($_FILES);
+    $errors = array_merge($errors, $fileErrors);
     if (!hash_equals($_SESSION['eso_portal_csrf'], (string)($_POST['csrf'] ?? ''))) {
         $errors = ['This page expired. Please submit the form again.'];
     }
     if (!$errors) {
         try {
-            startup_application_create($conn, $values, 'eso', (int)$esoRow['id']);
+            startup_application_create($conn, $values, 'eso', (int)$esoRow['id'], $files);
             $_SESSION['eso_portal_flash'] = $values['company_name'] . ' was registered and is waiting for approval. We will email the founder and you once it is reviewed.';
             header('Location: dashboard');
             exit;
@@ -45,7 +47,7 @@ eso_page_start('Register a Startup', 'add-startup');
 <?php endif; ?>
 
 <div class="eso-card">
-    <form class="enquiry-form" method="post">
+    <form class="enquiry-form" method="post" enctype="multipart/form-data">
         <input type="hidden" name="csrf" value="<?= eso_p_e($_SESSION['eso_portal_csrf']) ?>">
         <?= startup_application_fields_html($values, 'Create the founder\'s sign-in details and share them with the founder. They can change the password after signing in.') ?>
         <button type="submit" class="btn btn-success mt-2"><i class="fas fa-paper-plane me-1"></i> Register startup</button>

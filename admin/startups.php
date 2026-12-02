@@ -55,6 +55,7 @@ $active = count(array_filter($rows, function ($r) {
 $pendingRows = array_values(array_filter($rows, static function ($r) {
     return strtolower((string)($r['status'] ?? '')) === 'pending';
 }));
+$pendingDocs = startup_docs_for_users($conn, array_column($pendingRows, 'user_id'));
 
 $blocked = count(array_filter($rows, function ($r) {
     return (int)($r['user_status'] ?? 0) === 0
@@ -323,6 +324,12 @@ require "nav-head.php";
                             <span class="su-text-main"><?= h($p['ceo_name']) ?></span>
                             <div class="su-text-muted"><?= h($p['phone']) ?><br><?= h($p['email']) ?></div>
                             <div class="su-text-muted">Username: <?= h($p['username']) ?></div>
+                            <?php if (!empty($p['ceo_nin'])): ?><div class="su-text-muted">NIN: <?= h($p['ceo_nin']) ?></div><?php endif; ?>
+                            <?php if (!empty($p['tin'])): ?><div class="su-text-muted">URA TIN: <?= h($p['tin']) ?></div><?php endif; ?>
+                            <?php foreach ($pendingDocs[(int)$p['user_id']] ?? [] as $doc): ?>
+                                <div><a href="client_document.php?id=<?= (int)$doc['id'] ?>" target="_blank" rel="noopener"><i class="fas fa-paperclip"></i> <?= h($doc['title']) ?></a></div>
+                            <?php endforeach; ?>
+                            <?php if (empty($pendingDocs[(int)$p['user_id']]) && ($p['source'] ?? '') !== 'admin'): ?><div class="su-text-muted"><i class="fas fa-exclamation-triangle"></i> No documents attached</div><?php endif; ?>
                         </td>
                         <td style="max-width:320px">
                             <?php if (!empty($p['sector'])): ?><strong><?= h($p['sector']) ?></strong><br><?php endif; ?>

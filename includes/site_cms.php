@@ -89,6 +89,11 @@ function site_cms_ensure_schema(mysqli $db): void
         INDEX idx_enquiries_ip (ip_hash, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+    // Answers to the partner-specific questions on /join-us forms, as JSON {label: answer}.
+    if ($db->query("SHOW COLUMNS FROM site_enquiries LIKE 'details'")->num_rows === 0) {
+        $db->query("ALTER TABLE site_enquiries ADD COLUMN details TEXT NULL AFTER message");
+    }
+
     if ($db->query("SHOW COLUMNS FROM site_pages LIKE 'show_in_menu'")->num_rows === 0) {
         $db->query("ALTER TABLE site_pages ADD COLUMN show_in_menu TINYINT(1) NOT NULL DEFAULT 1 AFTER status");
     }
@@ -97,7 +102,7 @@ function site_cms_ensure_schema(mysqli $db): void
     site_cms_seed_default_pages($db);
 }
 
-/** Create Contact, Join as Donor / ESO and Privacy Policy pages once (skips slugs already in use). */
+/** Create Contact and Privacy Policy pages once (skips slugs already in use). */
 function site_cms_seed_default_pages(mysqli $db): void
 {
     if (site_settings($db)['default_pages_seeded'] === '1') return;
@@ -185,18 +190,7 @@ fa-envelope | info@nsimbiimpact.com | mailto:info@nsimbiimpact.com
 fa-clock | Monday - Friday, 8:30am - 5:00pm",
             ]],
         ],
-        [
-            'title' => 'Join as Donor / ESO', 'slug' => 'join-us', 'menu' => 0,
-            'meta' => 'Support women-led businesses as a donor, enterprise support organisation (ESO) or partner.',
-            'hero_title' => 'Join as a donor or ESO', 'hero_subtitle' => 'Partner with us to put capital, skills and networks behind women-led businesses.',
-            'sections' => [[
-                'section_type' => 'donor_form', 'label' => 'PARTNER WITH US', 'heading' => 'Invest in women.', 'heading_accent' => 'Multiply the impact.',
-                'body' => 'Tell us a little about yourself and how you would like to get involved. We will follow up to explore the best way to work together.',
-                'items' => "fa-hand-holding-dollar | Donors & funders | Provide grants or loan capital that reaches women-led businesses.
-fa-people-group | Enterprise Support Organisations | Offer training, mentorship and business development to our clients.
-fa-handshake | Corporate & programme partners | Open markets, supply chains and opportunities for growth.",
-            ]],
-        ],
+        // /join-us (Partner with Nsimbi Impact) is join.php, not a CMS page.
         [
             'title' => 'Privacy Policy', 'slug' => 'privacy-policy', 'menu' => 0,
             'meta' => 'How Nsimbi Impact collects, uses and protects personal information.',
@@ -1075,6 +1069,148 @@ function site_partner_interests(): array
         'volunteering' => 'Volunteering',
         'other' => 'Something else',
     ];
+}
+
+/**
+ * The three ways to partner, shown on /join-us. Each button leads straight to
+ * its form: ESOs to /eso-apply, the others to /join-us/<slug>.
+ */
+function site_partner_paths(): array
+{
+    return [
+        'eso' => [
+            'title' => 'Enterprise Support Organizations (ESOs)', 'icon' => 'fa-people-group',
+            'description' => 'Recommend women entrepreneurs in your network who need working capital and connect them with Nsimbi.',
+            'button' => 'Apply as an ESO partner', 'url' => '/eso-apply',
+        ],
+        'donor_funder' => [
+            'title' => 'Donors and Funders', 'icon' => 'fa-hand-holding-dollar', 'slug' => 'donor',
+            'description' => 'Provide grants or loan capital to help Nsimbi reach more women-owned businesses.',
+            'button' => 'Discuss funding', 'url' => '/join-us/donor',
+        ],
+        'corporate_program' => [
+            'title' => 'Corporate and Program Partners', 'icon' => 'fa-handshake', 'slug' => 'corporate',
+            'description' => 'Connect women-owned businesses with buyers, business services, training, or mentorship.',
+            'button' => 'Explore a partnership', 'url' => '/join-us/corporate',
+        ],
+    ];
+}
+
+/**
+ * Questions on the donor and corporate partner forms (besides name, email,
+ * phone, organisation and country, which have their own columns). Answers are
+ * stored in site_enquiries.details and listed in the notification email.
+ */
+function site_partner_form_fields(string $type): array
+{
+    if ($type === 'donor_funder') {
+        return [
+            ['key' => 'funding_type', 'label' => 'What type of funding would you like to discuss?', 'type' => 'checkboxes', 'required' => true, 'options' => [
+                'Grant', 'Loan capital (lending to Nsimbi)', 'Guarantee or first-loss capital', 'In-kind or technical support', 'Not sure yet, happy to discuss',
+            ]],
+            ['key' => 'support', 'label' => 'What would you like to support?', 'type' => 'checkboxes', 'required' => true, 'options' => [
+                'Working capital loans for women-owned businesses', 'Women in a particular district, region or sector',
+                'Business training and mentorship alongside financing', "Nsimbi's operations and growth", 'Something else',
+            ]],
+            ['key' => 'support_details', 'label' => 'Tell us more about what you would like to support', 'type' => 'textarea', 'required' => false,
+                'placeholder' => 'e.g. women traders in northern Uganda, agribusinesses, young women entrepreneurs'],
+            ['key' => 'amount', 'label' => 'Do you have an amount in mind? (optional)', 'type' => 'text', 'required' => false, 'max' => 120,
+                'placeholder' => 'e.g. USD 25,000 or UGX 50 million'],
+            ['key' => 'timeline', 'label' => 'Do you have a timeline in mind? (optional)', 'type' => 'select', 'required' => false, 'options' => [
+                'Within the next 3 months', 'In 3 to 6 months', 'In 6 to 12 months', 'More than a year from now', 'Not sure yet',
+            ]],
+        ];
+    }
+    if ($type === 'corporate_program') {
+        return [
+            ['key' => 'role', 'label' => 'Your role', 'type' => 'text', 'required' => false, 'max' => 120, 'placeholder' => 'e.g. Procurement Manager'],
+            ['key' => 'offer_type', 'label' => 'What opportunity or service can you offer?', 'type' => 'checkboxes', 'required' => true, 'options' => [
+                'Buying from women-owned businesses (market access or supply contracts)', 'Business services (e.g. accounting, legal, logistics, digital tools)',
+                'Training', 'Mentorship', 'Something else',
+            ]],
+            ['key' => 'offer_details', 'label' => 'Describe the opportunity or service', 'type' => 'textarea', 'required' => true,
+                'placeholder' => 'What you offer, and any cost or conditions'],
+            ['key' => 'beneficiaries', 'label' => 'Which businesses could benefit?', 'type' => 'textarea', 'required' => true,
+                'placeholder' => 'Sector, size or stage, and any requirements they need to meet'],
+            ['key' => 'where', 'label' => 'Where will it be available?', 'type' => 'text', 'required' => true, 'max' => 200,
+                'placeholder' => 'e.g. Kampala and Wakiso, nationwide, or online'],
+            ['key' => 'when', 'label' => 'When will it be available?', 'type' => 'select', 'required' => true, 'options' => [
+                'Available now', 'Within the next 3 months', 'Later this year', 'Ongoing or year-round', 'Not decided yet',
+            ]],
+            ['key' => 'when_details', 'label' => 'Dates or schedule (optional)', 'type' => 'text', 'required' => false, 'max' => 200,
+                'placeholder' => 'e.g. Intake in March 2027, weekly sessions'],
+        ];
+    }
+    return [];
+}
+
+/** The donor or corporate partner form on /join-us/<slug>. */
+function site_partner_form_html(string $type): string
+{
+    $isDonor = $type === 'donor_funder';
+    $field = static function (array $f): string {
+        $req = $f['required'] ? ' required' : '';
+        $star = $f['required'] ? ' *' : '';
+        $name = 'detail_' . $f['key'];
+        $ph = isset($f['placeholder']) ? ' placeholder="' . site_e($f['placeholder']) . '"' : '';
+        switch ($f['type']) {
+            case 'checkboxes':
+                $boxes = '';
+                foreach ($f['options'] as $option) {
+                    $boxes .= '<label class="check"><input type="checkbox" name="' . $name . '[]" value="' . site_e($option) . '"> ' . site_e($option) . '</label>';
+                }
+                return '<fieldset><legend>' . site_e($f['label']) . $star . ' <span style="font-weight:400">(choose all that apply)</span></legend><div class="ef-checks">' . $boxes . '</div></fieldset>';
+            case 'select':
+                $opts = '<option value="">Choose one...</option>';
+                foreach ($f['options'] as $option) $opts .= '<option>' . site_e($option) . '</option>';
+                return '<label>' . site_e($f['label']) . $star . '<select name="' . $name . '"' . $req . '>' . $opts . '</select></label>';
+            case 'textarea':
+                return '<label>' . site_e($f['label']) . $star . '<textarea name="' . $name . '" rows="4" maxlength="3000"' . $ph . $req . '></textarea></label>';
+            default:
+                return '<label>' . site_e($f['label']) . $star . '<input name="' . $name . '" maxlength="' . (int)($f['max'] ?? 200) . '"' . $ph . $req . '></label>';
+        }
+    };
+    $questions = '';
+    foreach (site_partner_form_fields($type) as $f) $questions .= $field($f);
+
+    return '<form class="enquiry-form" data-enquiry-form novalidate>' . site_form_guard_fields('donor')
+        . '<input type="hidden" name="partner_type" value="' . site_e($type) . '">'
+        . '<div class="ef-grid"><label>Full name *<input name="name" required maxlength="150" autocomplete="name" placeholder="e.g. Sarah Akello"></label>'
+        . '<label>' . ($isDonor ? 'Organization (optional)' : 'Company or organization *') . '<input name="organisation" maxlength="200" autocomplete="organization"'
+        . ($isDonor ? ' placeholder="Leave blank if you are enquiring as an individual"' : ' required') . '></label></div>'
+        . '<div class="ef-grid"><label>Email *<input type="email" name="email" required maxlength="190" autocomplete="email" placeholder="e.g. name@example.org"></label>'
+        . '<label>Phone<input type="tel" name="phone" maxlength="40" autocomplete="tel" placeholder="e.g. +256 772 000111"></label></div>'
+        . '<label>Country<input name="country" maxlength="100" autocomplete="country-name" placeholder="e.g. Uganda"></label>'
+        . $questions
+        . '<label>Anything else we should know?<textarea name="message" rows="3" maxlength="5000"></textarea></label>'
+        . site_form_consent_html()
+        . '<button type="submit" class="button button-lime">Send <i class="fa-solid fa-arrow-right"></i></button><p class="ef-status" role="status" aria-live="polite"></p></form>';
+}
+
+/**
+ * Read and check the partner-specific answers from a submission.
+ * @return array{0: array<string, string>, 1: string[]} [label => answer, missing labels]
+ */
+function site_partner_form_read(string $type, array $post): array
+{
+    $answers = []; $missing = [];
+    foreach (site_partner_form_fields($type) as $f) {
+        $raw = $post['detail_' . $f['key']] ?? '';
+        if ($f['type'] === 'checkboxes') {
+            $value = implode('; ', array_values(array_intersect($f['options'], (array)$raw)));
+        } elseif ($f['type'] === 'select') {
+            $value = in_array((string)$raw, $f['options'], true) ? (string)$raw : '';
+        } else {
+            $value = mb_substr(trim(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', '', (string)$raw) ?? ''), 0, $f['type'] === 'textarea' ? 3000 : (int)($f['max'] ?? 200));
+        }
+        $label = rtrim(preg_replace('/\s*\(optional\)$/i', '', $f['label']), '?');
+        if ($value === '') {
+            if ($f['required']) $missing[] = strtolower($label);
+            continue;
+        }
+        $answers[$label] = $value;
+    }
+    return [$answers, $missing];
 }
 
 /** Hidden anti-spam fields shared by the public forms. */

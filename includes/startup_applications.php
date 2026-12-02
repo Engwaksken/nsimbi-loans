@@ -21,6 +21,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/esos.php';
 require_once __DIR__ . '/loan_workflow.php';
 require_once __DIR__ . '/loan_notifications.php';
+require_once __DIR__ . '/client_documents.php';
 
 const ROLE_STARTUP = 5;
 const ROLE_ESO = 7;
@@ -49,6 +50,8 @@ function startup_apps_ensure_schema(mysqli $conn): void
             'review_note'         => "ADD COLUMN review_note VARCHAR(500) NULL DEFAULT NULL",
             'reviewed_by'         => "ADD COLUMN reviewed_by INT NULL DEFAULT NULL",
             'reviewed_at'         => "ADD COLUMN reviewed_at DATETIME NULL DEFAULT NULL",
+            'ceo_nin'             => "ADD COLUMN ceo_nin VARCHAR(20) NULL DEFAULT NULL",
+            'tin'                 => "ADD COLUMN tin VARCHAR(30) NULL DEFAULT NULL",
         ];
         foreach ($startupColumns as $column => $ddl) {
             if (!loan_table_has_column($conn, 'startups', $column)) {
@@ -103,6 +106,8 @@ function startup_application_read(array $post): array
     $d = [
         'company_name'        => startup_apps_text($post, 'company_name', 190),
         'ceo_name'            => startup_apps_text($post, 'ceo_name', 190),
+        'ceo_nin'             => strtoupper((string)preg_replace('/\s+/', '', startup_apps_text($post, 'ceo_nin', 40))),
+        'tin'                 => (string)preg_replace('/\s+/', '', startup_apps_text($post, 'tin', 40)),
         'phone'               => startup_apps_text($post, 'phone', 40),
         'email'               => strtolower(startup_apps_text($post, 'email', 190)),
         'company_location'    => startup_apps_text($post, 'company_location', 190),
@@ -129,6 +134,12 @@ function startup_application_read(array $post): array
     }
     if (!filter_var($d['email'], FILTER_VALIDATE_EMAIL)) {
         $errors[] = 'Enter a valid email address.';
+    }
+    if (!preg_match('/^C[MF][A-Z0-9]{12}$/', $d['ceo_nin'])) {
+        $errors[] = "Enter the founder or CEO's National Identification Number (NIN): 14 characters starting with CM or CF.";
+    }
+    if ($d['tin'] !== '' && !preg_match('/^\d{10}$/', $d['tin'])) {
+        $errors[] = 'The URA TIN should be 10 digits, or leave it empty.';
     }
     $thisYear = (int)date('Y');
     if ($d['year_started'] !== 0 && ($d['year_started'] < 1950 || $d['year_started'] > $thisYear)) {
@@ -184,10 +195,12 @@ function startup_apps_split_name(string $name): array
  * Create a startup login (role 5) and its startups row, both waiting for
  * approval. Returns startups.id. Throws DomainException for user messages.
  */
-function startup_application_create(mysqli $conn, array $d, string $source, ?int $esoId): int
+function startup_application_create(mysqli $conn, array $d, string $source, ?int $esoId, array $files = []): int
 {
     startup_apps_ensure_schema($conn);
+    client_docs_ensure_schema($conn);
 
+    $stored = [];
     $conn->begin_transaction();
     try {
         $taken = startup_apps_login_taken($conn, $d['username'], $d['email']);
@@ -212,22 +225,30 @@ function startup_application_create(mysqli $conn, array $d, string $source, ?int
             INSERT INTO startups (
                 startup_id, company_name, ceo_name, phone, email, bank_name, account_name, account_number,
                 bank_branch, company_location, status, eso_id, source, district, sector, registration_number,
-                year_started, employees, description
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                year_started, employees, description, ceo_nin, tin
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ');
+        $tin = $d['tin'] !== '' ? $d['tin'] : null;
         $s->bind_param(
-            'issssssssssissssiis',
+            'issssssssssissssiisss',
             $userId, $d['company_name'], $d['ceo_name'], $d['phone'], $d['email'], $d['bank_name'], $d['account_name'],
             $d['account_number'], $d['bank_branch'], $d['company_location'], $status, $esoId, $source, $d['district'],
-            $d['sector'], $d['registration_number'], $year, $employees, $d['description']
+            $d['sector'], $d['registration_number'], $year, $employees, $d['description'], $d['ceo_nin'], $tin
         );
         $s->execute();
         $startupId = (int)$s->insert_id;
         $s->close();
 
+        foreach ($files as $type => $file) {
+            $stored[] = startup_doc_store($conn, $userId, $type, $file);
+        }
+
         $conn->commit();
     } catch (Throwable $e) {
         $conn->rollback();
+        foreach ($stored as $path) {
+            @unlink($path);
+        }
         throw $e;
     }
 
@@ -244,6 +265,9 @@ function startup_application_create(mysqli $conn, array $d, string $source, ?int
         [
             'Company'  => $d['company_name'],
             'Founder'  => $d['ceo_name'],
+            'Founder NIN' => $d['ceo_nin'],
+            'URA TIN'  => $d['tin'] !== '' ? $d['tin'] : '-',
+            'Documents' => $files ? implode(', ', array_map(static fn($t) => startup_doc_types()[$t]['label'], array_keys($files))) : '-',
             'Phone'    => $d['phone'],
             'Email'    => $d['email'],
             'Location' => trim($d['company_location'] . ($d['district'] !== '' ? ', ' . $d['district'] : '')),
@@ -255,6 +279,126 @@ function startup_application_create(mysqli $conn, array $d, string $source, ?int
     );
 
     return $startupId;
+}
+
+/**
+ * Documents a startup uploads when it registers. They are kept with the
+ * startup login's other files in client_documents (user_id = startups.startup_id).
+ */
+function startup_doc_types(): array
+{
+    return [
+        'startup_national_id' => [
+            'label' => 'National ID of the founder / CEO', 'required' => true,
+            'hint'  => 'A clear photo or scan of the front and back (one file, image or PDF).',
+        ],
+        'startup_authority' => [
+            'label' => 'Proof you may borrow for this business', 'required' => true,
+            'hint'  => 'For example a board resolution or letter of authority signed by the directors, or the company form / business registration showing you as director, partner or owner.',
+        ],
+        'startup_tin' => [
+            'label' => 'URA TIN certificate', 'required' => false, 'hint' => 'Optional.',
+        ],
+        'startup_ursb' => [
+            'label' => 'URSB registration certificate', 'required' => false,
+            'hint'  => 'Optional: certificate of incorporation or business name registration.',
+        ],
+    ];
+}
+
+/**
+ * Check the uploaded registration documents.
+ * @return array{0: array<string, array>, 1: string[]} [files keyed by type, error messages]
+ */
+function startup_docs_from_request(array $files): array
+{
+    // A request bigger than post_max_size arrives with no fields and no files.
+    if (!$files && !$_POST && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+        return [[], ['The files were too large to send together. Please attach smaller files (5 MB each at most).']];
+    }
+    $found = [];
+    $errors = [];
+    foreach (startup_doc_types() as $type => $info) {
+        $file = $files[$type] ?? null;
+        $error = (int)($file['error'] ?? UPLOAD_ERR_NO_FILE);
+        if ($error === UPLOAD_ERR_NO_FILE) {
+            if ($info['required']) {
+                $errors[] = 'Attach this document: ' . $info['label'] . '.';
+            }
+            continue;
+        }
+        if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE || (int)$file['size'] > CLIENT_DOC_MAX_BYTES) {
+            $errors[] = 'The ' . $info['label'] . ' file is too large. The maximum is 5 MB per file.';
+            continue;
+        }
+        if ($error !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+            $errors[] = 'The ' . $info['label'] . ' did not upload completely. Please attach it again.';
+            continue;
+        }
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']) ?: '';
+        if (!isset(CLIENT_DOC_MIME[$mime])) {
+            $errors[] = 'The ' . $info['label'] . ' must be a JPG, PNG or WebP image or a PDF.';
+            continue;
+        }
+        $found[$type] = $file + ['mime' => $mime];
+    }
+    return [$found, $errors];
+}
+
+/** Save one checked document for the startup login; returns the absolute file path. */
+function startup_doc_store(mysqli $conn, int $userId, string $type, array $file): string
+{
+    $dir = client_docs_ensure_storage($userId);
+    $filename = $type . '_' . bin2hex(random_bytes(12)) . '.' . CLIENT_DOC_MIME[$file['mime']];
+    $path = $dir . '/' . $filename;
+    if (!move_uploaded_file($file['tmp_name'], $path)) {
+        throw new RuntimeException('move_uploaded_file failed for ' . $filename);
+    }
+    $relative = $userId . '/' . $filename;
+    $title = startup_doc_types()[$type]['label'];
+    $original = mb_substr(basename((string)($file['name'] ?? $filename)), 0, 255, 'UTF-8');
+    $mime = $file['mime'];
+    $size = (int)$file['size'];
+    try {
+        $stmt = $conn->prepare("INSERT INTO client_documents (user_id, doc_type, title, file_path, original_name, mime_type, file_size, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')");
+        $stmt->bind_param('isssssi', $userId, $type, $title, $relative, $original, $mime, $size);
+        $stmt->execute();
+        $stmt->close();
+    } catch (Throwable $e) {
+        @unlink($path);
+        throw $e;
+    }
+    return $path;
+}
+
+/** Registration documents per startup login id: [user_id => [doc rows]]. */
+function startup_docs_for_users(mysqli $conn, array $userIds): array
+{
+    $ids = array_values(array_filter(array_map('intval', $userIds)));
+    if (!$ids) {
+        return [];
+    }
+    client_docs_ensure_schema($conn);
+    $types = "'" . implode("','", array_keys(startup_doc_types())) . "'";
+    $out = [];
+    $res = $conn->query('SELECT id, user_id, doc_type, title, original_name FROM client_documents WHERE doc_type IN (' . $types . ') AND user_id IN (' . implode(',', $ids) . ') ORDER BY id');
+    while ($res && ($row = $res->fetch_assoc())) {
+        $out[(int)$row['user_id']][] = $row;
+    }
+    return $out;
+}
+
+/** File inputs for the registration documents (the form needs enctype="multipart/form-data"). */
+function startup_docs_fields_html(): string
+{
+    $html = '<h2>Documents</h2><p class="hint" style="margin:0 0 10px">JPG, PNG or PDF, up to 5 MB each. '
+        . 'We ask for proof of authority so that only someone entitled to act for the business can request a loan in its name.</p>';
+    foreach (startup_doc_types() as $type => $info) {
+        $html .= '<label>' . startup_apps_e($info['label']) . ($info['required'] ? ' *' : '')
+            . ' <span class="hint">' . startup_apps_e($info['hint']) . '</span>'
+            . '<input type="file" name="' . $type . '" accept="image/jpeg,image/png,image/webp,application/pdf"' . ($info['required'] ? ' required' : '') . '></label>';
+    }
+    return $html;
 }
 
 function startup_find(mysqli $conn, int $startupId): ?array
@@ -343,28 +487,74 @@ function startup_application_review(mysqli $conn, int $startupId, bool $approve,
  * Check an ESO application.
  * @return array{0: array<string, mixed>, 1: string[]}
  */
+/** Choices on the ESO partner application. */
+function eso_application_options(): array
+{
+    return [
+        'women_group' => [
+            'Members of savings groups (VSLAs) or SACCOs', 'Market vendors and traders', 'Farmers and agribusiness owners',
+            'Graduates of our training, incubation or accelerator programmes', 'Artisans and small manufacturers',
+            'Service businesses (salons, tailoring, food and similar)', 'Other',
+        ],
+        'women_count' => ['1 to 10', '11 to 25', '26 to 50', '51 to 100', 'More than 100'],
+        'financing_needs' => [
+            'Buying stock or inventory', 'Day-to-day working capital', 'Equipment or other assets',
+            'Fulfilling an order or contract (LPO)', 'Expanding to a new location or product', 'Other',
+        ],
+    ];
+}
+
 function eso_application_read(array $post): array
 {
+    $options = eso_application_options();
+    $pick = static fn(string $key): array => array_values(array_intersect($options[$key], (array)($post[$key] ?? [])));
     $d = [
         'name'                 => startup_apps_text($post, 'name', 190),
         'contact_person'       => startup_apps_text($post, 'contact_person', 190),
+        'contact_role'         => startup_apps_text($post, 'contact_role', 120),
         'phone'                => startup_apps_text($post, 'phone', 40),
         'email'                => strtolower(startup_apps_text($post, 'email', 190)),
         'location'             => startup_apps_text($post, 'location', 190),
         'website'              => startup_apps_text($post, 'website', 255),
         'registration_number'  => startup_apps_text($post, 'registration_number', 100),
-        'businesses_supported' => max(0, (int)($post['businesses_supported'] ?? 0)),
-        'services'             => startup_apps_text($post, 'services', 2000),
+        'businesses_supported' => 0,
+        'women_group'          => $pick('women_group'),
+        'women_group_details'  => startup_apps_text($post, 'women_group_details', 1000),
+        'women_count'          => in_array((string)($post['women_count'] ?? ''), $options['women_count'], true) ? (string)$post['women_count'] : '',
+        'financing_needs'      => $pick('financing_needs'),
+        'financing_details'    => startup_apps_text($post, 'financing_details', 1000),
         'username'             => startup_apps_text($post, 'username', 60),
         'password'             => (string)($post['password'] ?? ''),
     ];
     $errors = [];
-    foreach (['name' => 'the name of your organisation', 'contact_person' => 'a contact person', 'phone' => 'a phone number',
-              'location' => 'where you are based', 'services' => 'how you support businesses'] as $key => $label) {
+    foreach (['name' => 'the name of your organization', 'contact_person' => 'a contact person', 'phone' => 'a phone number',
+              'location' => 'the districts you serve'] as $key => $label) {
         if ($d[$key] === '') {
             $errors[] = 'Enter ' . $label . '.';
         }
     }
+    if (!$d['women_group']) {
+        $errors[] = 'Choose the group of women you would like to recommend.';
+    }
+    if (in_array('Other', $d['women_group'], true) && $d['women_group_details'] === '') {
+        $errors[] = 'Describe the group of women you would like to recommend.';
+    }
+    if ($d['women_count'] === '') {
+        $errors[] = 'Choose how many women may be interested in financing.';
+    }
+    if (!$d['financing_needs']) {
+        $errors[] = 'Choose what the women need financing for.';
+    }
+    if (in_array('Other', $d['financing_needs'], true) && $d['financing_details'] === '') {
+        $errors[] = 'Tell us what else the women need financing for.';
+    }
+    // Shown on People > ESOs (services column).
+    $d['services'] = implode("\n", array_filter([
+        'Women we would recommend: ' . implode('; ', $d['women_group']) . ($d['women_group_details'] !== '' ? ' - ' . $d['women_group_details'] : ''),
+        'How many may be interested: ' . $d['women_count'],
+        'Financing needed for: ' . implode('; ', $d['financing_needs']) . ($d['financing_details'] !== '' ? ' - ' . $d['financing_details'] : ''),
+        $d['contact_role'] !== '' ? 'Contact role: ' . $d['contact_role'] : '',
+    ]));
     if (!filter_var($d['email'], FILTER_VALIDATE_EMAIL)) {
         $errors[] = 'Enter a valid email address.';
     }
@@ -428,17 +618,19 @@ function eso_application_create(mysqli $conn, array $d): int
 
     startup_apps_notify_admins(
         $conn,
-        'New ESO application - ' . $d['name'],
-        'New ESO application',
-        '<p>An Enterprise Support Organisation applied to partner with us and bring its businesses to the platform.</p>'
-            . loan_notify_note('How they support businesses', $d['services']),
+        'New partner application - Enterprise Support Organizations (ESOs): ' . $d['name'],
+        'New ESO partner application',
+        '<p>An Enterprise Support Organization applied to partner with us and recommend women entrepreneurs for financing.</p>',
         [
-            'Organisation' => $d['name'],
-            'Contact'      => $d['contact_person'],
+            'Partner type' => 'Enterprise Support Organizations (ESOs)',
+            'Organization' => $d['name'],
+            'Contact'      => $d['contact_person'] . (($d['contact_role'] ?? '') !== '' ? ' (' . $d['contact_role'] . ')' : ''),
             'Phone'        => $d['phone'],
             'Email'        => $d['email'],
-            'Location'     => $d['location'],
-            'Businesses supported' => $d['businesses_supported'] ?: '-',
+            'Districts served' => $d['location'],
+            'Women they would recommend' => implode('; ', $d['women_group'] ?? []) . (($d['women_group_details'] ?? '') !== '' ? ' - ' . $d['women_group_details'] : ''),
+            'How many may be interested' => $d['women_count'] ?? '-',
+            'Financing needed for' => implode('; ', $d['financing_needs'] ?? []) . (($d['financing_details'] ?? '') !== '' ? ' - ' . $d['financing_details'] : ''),
         ],
         'Review ESOs',
         'esos.php'
@@ -616,12 +808,15 @@ function startup_application_fields_html(array $v, string $loginIntro): string
         . '<label>District<select name="district">' . $districts . '</select></label></div>'
         . '<div class="ef-grid"><label>Year started<input type="number" name="year_started" placeholder="e.g. 2021" min="1950" max="' . date('Y') . '" value="' . ($year ?: '') . '"></label>'
         . '<label>Number of employees<input type="number" name="employees" placeholder="e.g. 5" min="0" value="' . ((int)($v['employees'] ?? 0) ?: '') . '"></label></div>'
-        . '<label>Registration number <span class="hint">(URSB or other, if registered)</span><input name="registration_number" placeholder="e.g. 80020001234567" maxlength="100" value="' . $val('registration_number') . '"></label>'
+        . '<div class="ef-grid"><label>Registration number <span class="hint">(URSB or other, if registered)</span><input name="registration_number" placeholder="e.g. 80020001234567" maxlength="100" value="' . $val('registration_number') . '"></label>'
+        . '<label>URA TIN <span class="hint">(optional)</span><input name="tin" inputmode="numeric" placeholder="e.g. 1000123456" maxlength="10" pattern="[0-9]{10}" value="' . $val('tin') . '"></label></div>'
         . '<label>What does the business do, and what would financing help it achieve? *<textarea name="description" placeholder="What you make or sell, who buys from you, and what the financing will help you do" rows="4" required maxlength="3000">' . $val('description') . '</textarea></label>'
         . '<h2>Founder / CEO</h2>'
         . '<div class="ef-grid"><label>Full name *<input name="ceo_name" placeholder="e.g. Grace Namuli" required maxlength="190" value="' . $val('ceo_name') . '" autocomplete="name"></label>'
         . '<label>Phone *<input type="tel" name="phone" required maxlength="40" value="' . $val('phone') . '" placeholder="2567..." autocomplete="tel"></label></div>'
-        . '<label>Email *<input type="email" name="email" placeholder="e.g. name@company.com" required maxlength="190" value="' . $val('email') . '" autocomplete="email"></label>'
+        . '<div class="ef-grid"><label>Email *<input type="email" name="email" placeholder="e.g. name@company.com" required maxlength="190" value="' . $val('email') . '" autocomplete="email"></label>'
+        . '<label>Founder / CEO NIN *<input name="ceo_nin" placeholder="e.g. CF90012345678A" required minlength="14" maxlength="14" pattern="[CcMmFf]{2}[A-Za-z0-9]{12}" value="' . $val('ceo_nin') . '" style="text-transform:uppercase"></label></div>'
+        . startup_docs_fields_html()
         . '<h2>Bank account <span class="hint">(optional, needed before a loan is paid out)</span></h2>'
         . '<div class="ef-grid"><label>Bank<input name="bank_name" placeholder="e.g. Stanbic Bank" maxlength="190" value="' . $val('bank_name') . '"></label>'
         . '<label>Branch<input name="bank_branch" placeholder="e.g. Kampala Road" maxlength="190" value="' . $val('bank_branch') . '"></label></div>'

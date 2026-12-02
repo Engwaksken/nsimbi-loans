@@ -12,7 +12,7 @@ $findPage = static function () use ($conn, $slug): ?array {
     return $row ?: null;
 };
 $page = $findPage();
-// Contact, Join as Donor / ESO and Privacy Policy are created on first visit after deploy.
+// Contact and Privacy Policy are created on first visit after deploy.
 if (!$page && in_array($slug, array_column(site_default_pages(), 'slug'), true) && site_settings($conn)['default_pages_seeded'] !== '1') {
     try { site_cms_ensure_schema($conn); $page = $findPage(); } catch (Throwable $e) { error_log('Default page setup failed: ' . $e->getMessage()); }
 }

@@ -52,7 +52,21 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'a valid email addre
 if (empty($_POST['consent'])) $errors[] = 'your agreement to the privacy policy';
 
 $organisation = $country = $website = $subject = $partnerType = $interests = '';
-if ($type === 'donor') {
+$answers = [];
+$partnerPaths = site_partner_paths();
+$partnerForm = $type === 'donor' && site_partner_form_fields((string)($_POST['partner_type'] ?? '')) !== [];
+if ($partnerForm) {
+    // Donor / corporate forms on /join-us/<slug>.
+    $partnerType = (string)$_POST['partner_type'];
+    $organisation = $field('organisation', 200);
+    $country = $field('country', 100);
+    if ($partnerType === 'corporate_program' && $organisation === '') $errors[] = 'your company or organization';
+    [$answers, $missing] = site_partner_form_read($partnerType, $_POST);
+    if ($missing) {
+        if ($errors) enquiry_reply(false, 'Please add ' . implode(', ', $errors) . ', and answer: ' . implode('; ', $missing) . '.', 422);
+        enquiry_reply(false, 'Please answer: ' . implode('; ', $missing) . '.', 422);
+    }
+} elseif ($type === 'donor') {
     $partnerType = (string)($_POST['partner_type'] ?? '');
     if (!isset(site_partner_types()[$partnerType])) { $errors[] = 'how you are joining'; $partnerType = ''; }
     $organisation = $field('organisation', 200);
@@ -67,8 +81,9 @@ if ($type === 'donor') {
 }
 if ($errors) enquiry_reply(false, 'Please add ' . implode(', ', $errors) . '.', 422);
 
-$stmt = $conn->prepare('INSERT INTO site_enquiries (form_type, partner_type, name, organisation, email, phone, country, website, subject, interests, message, ip_hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
-$stmt->bind_param('ssssssssssss', $type, $partnerType, $name, $organisation, $email, $phone, $country, $website, $subject, $interests, $message, $ipHash);
+$details = $answers ? json_encode($answers, JSON_UNESCAPED_UNICODE) : null;
+$stmt = $conn->prepare('INSERT INTO site_enquiries (form_type, partner_type, name, organisation, email, phone, country, website, subject, interests, message, details, ip_hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
+$stmt->bind_param('sssssssssssss', $type, $partnerType, $name, $organisation, $email, $phone, $country, $website, $subject, $interests, $message, $details, $ipHash);
 $stmt->execute();
 $stmt->close();
 
@@ -77,19 +92,22 @@ $notify = site_settings($conn)['enquiry_email'];
 if (filter_var($notify, FILTER_VALIDATE_EMAIL)) {
     try {
         require_once dirname(__DIR__) . '/php/mail-function.php';
+        $partnerLabel = $partnerPaths[$partnerType]['title'] ?? (site_partner_types()[$partnerType] ?? '');
         $rows = [
-            'Form' => $type === 'donor' ? 'Join as Donor / ESO' : 'Contact us',
-            'Joining as' => $partnerType !== '' ? site_partner_types()[$partnerType] : '',
+            'Form' => $type === 'donor' ? 'Partner with us' : 'Contact us',
+            'Partner type' => $partnerLabel,
             'Name' => $name, 'Organisation' => $organisation, 'Email' => $email, 'Phone' => $phone,
             'Country' => $country, 'Website' => $website, 'Subject' => $subject,
             'Interests' => implode(', ', array_map(static fn($k) => site_partner_interests()[$k], array_filter(explode(',', $interests)))),
-        ];
+        ] + $answers;
         $body = '<h3>New website enquiry</h3><table cellpadding="4">';
         foreach ($rows as $label => $value) {
             if ($value !== '') $body .= '<tr><td><b>' . site_e($label) . '</b></td><td>' . site_e($value) . '</td></tr>';
         }
         $body .= '</table>' . ($message !== '' ? '<p>' . nl2br(site_e($message)) . '</p>' : '') . '<p>View all enquiries in the admin dashboard under Website > Enquiries.</p>';
-        $title = ($type === 'donor' ? 'New donor / ESO sign-up: ' : 'New contact message: ') . $name;
+        $title = $type === 'donor'
+            ? 'New partner enquiry - ' . ($partnerLabel !== '' ? $partnerLabel : 'Partner') . ': ' . ($organisation !== '' ? $organisation . ' (' . $name . ')' : $name)
+            : 'New contact message: ' . $name;
         if (function_exists('sendEmail')) sendEmail($notify, $title, $body);
     } catch (Throwable $e) {
         error_log('Enquiry notification email failed: ' . $e->getMessage());

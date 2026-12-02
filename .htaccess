@@ -30,6 +30,9 @@ Options -MultiViews
     # Startup registration and ESO partner applications.
     RewriteRule ^apply-startup/?$ startups/register.php [L,QSA,NC]
     RewriteRule ^eso-apply/?$ esos/apply.php [L,QSA,NC]
+    # Partner with Nsimbi Impact: chooser and the donor / corporate forms.
+    RewriteRule ^join-us/?$ join.php [L,QSA,NC]
+    RewriteRule ^join-us/([a-z]+)/?$ join.php?type=$1 [L,QSA,NC]
 
     # Redirect old CMS URLs to the clean page slug.
     RewriteCond %{QUERY_STRING} ^slug=([A-Za-z0-9-]+)$
