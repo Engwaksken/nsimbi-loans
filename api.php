@@ -620,6 +620,24 @@ function addClient(mysqli $conn, array $input): void
 
         $conn->commit();
 
+        // Tell the lead loan officer (Esther Kayondo) after the response is sent.
+        require_once __DIR__ . '/includes/loan_notifications.php';
+        loan_notify_registration(
+            $conn,
+            'New client registration - ' . trim($fname . ' ' . $lname),
+            'New client registration',
+            '<p>A new client registered through the mobile app.</p>',
+            [
+                'Name'     => trim($fname . ' ' . $lname),
+                'Phone'    => $phone,
+                'Email'    => $email !== '' ? $email : '-',
+                'Business' => trim($business_name . ($business_type !== '' ? ' (' . $business_type . ')' : '')) ?: '-',
+                'Location' => trim($location . ($district !== '' ? ', ' . $district : ''), ', ') ?: '-',
+            ],
+            'Open clients',
+            'clients.php'
+        );
+
         respond([
             "status" => "success",
             "message" => "Client registered successfully",

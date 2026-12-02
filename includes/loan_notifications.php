@@ -2,12 +2,17 @@
 declare(strict_types=1);
 
 /**
- * Staff email notifications for loan applications.
+ * Staff notifications for loan applications and registrations. Each staff
+ * recipient gets an email and an in-app notification (the bell in the
+ * admin header, table `notifications`).
  *
- *  - New request          -> every active administrator (role 1).
- *  - Approved             -> the assigned loan officer and every active accountant (role 5).
- *  - Rejected             -> the assigned loan officer.
+ *  - New request          -> every active administrator (role 1) and the lead
+ *                            loan officer, Esther Kayondo.
+ *  - Approved / rejected  -> Esther Kayondo, the assigned loan officer and
+ *                            every active accountant (role 6).
  *  - More info requested  -> the assigned loan officer, with what is needed.
+ *  - New registration     -> Esther Kayondo, plus whichever roles the caller
+ *                            names (loan_notify_registration()).
  *
  * Client emails:
  *  - Application received -> the client, with the steps ahead and a link to
@@ -27,11 +32,14 @@ const LOAN_NOTIFY_ROLE_ADMIN      = 1;
 const LOAN_NOTIFY_ROLE_OFFICER    = 2;
 const LOAN_NOTIFY_ROLE_ACCOUNTANT = 6; // role 5 is startups
 
+/** Lead loan officer: receives every new request, registration and decision. */
+const LOAN_NOTIFY_LEAD_OFFICER = 'Esther Kayondo';
+
 /* ---------------------------------------------------------------------------
  | Public entry points
  * ------------------------------------------------------------------------- */
 
-/** Email administrators about a new loan request (call once the loan exists). */
+/** Tell administrators and Esther Kayondo about a new loan request (call once the loan exists). */
 function loan_notify_new_request(mysqli $conn, int $loanId): void
 {
     static $queued = [];
@@ -40,7 +48,7 @@ function loan_notify_new_request(mysqli $conn, int $loanId): void
     }
     $queued[$loanId] = true;
 
-    // Whoever created the request (e.g. an admin keying it in) doesn't need an email about it.
+    // Whoever created the request (e.g. an admin keying it in) doesn't need an alert about it.
     $actorId = (int)($_SESSION['user_id'] ?? 0);
 
     loan_notify_defer(static function () use ($conn, $loanId, $actorId): void {
@@ -49,20 +57,22 @@ function loan_notify_new_request(mysqli $conn, int $loanId): void
             return; // rolled back, or not actually a pending request
         }
 
-        $admins = array_filter(
-            loan_notify_staff_by_role($conn, LOAN_NOTIFY_ROLE_ADMIN),
-            static fn(array $u): bool => (int)$u['id'] !== $actorId
-        );
-        if (!$admins) {
-            error_log("Loan #{$loanId}: no administrator email found for new-request alert.");
+        $recipients = loan_notify_staff_by_role($conn, LOAN_NOTIFY_ROLE_ADMIN);
+        if ($lead = loan_notify_lead_officer($conn)) {
+            $recipients[] = $lead;
+        }
+        $recipients = array_filter($recipients, static fn(array $u): bool => $u['id'] !== $actorId);
+        if (!$recipients) {
+            error_log("Loan #{$loanId}: no administrator or lead officer to alert about the new request.");
             return;
         }
 
         $officer = loan_notify_user($conn, (int)($loan['assigned_officer_id'] ?? 0));
         $rows = loan_notify_summary_rows($loan);
         $rows['Assigned officer'] = $officer ? $officer['name'] : 'Not yet assigned';
+        $amount = loan_notify_money(loan_notify_requested($loan));
 
-        $subject = "New loan request #{$loanId} - {$loan['_client_name']} (" . loan_notify_money(loan_notify_requested($loan)) . ')';
+        $subject = "New loan request #{$loanId} - {$loan['_client_name']} ({$amount})";
         $html = loan_notify_layout(
             'New loan request',
             '<p>A new loan application is waiting for review.</p>' . loan_notify_table($rows),
@@ -70,9 +80,12 @@ function loan_notify_new_request(mysqli $conn, int $loanId): void
             loan_notify_admin_url('pending_loans.php')
         );
 
-        foreach ($admins as $admin) {
-            loan_notify_send($admin['email'], $subject, $html);
-        }
+        loan_notify_staff($conn, $recipients, $subject, $html, [
+            'loan_id' => $loanId,
+            'type'    => 'loan_request',
+            'title'   => 'New Loan Request',
+            'message' => "Loan #{$loanId}: {$loan['_client_name']} requested {$amount}.",
+        ]);
     });
 }
 
@@ -211,27 +224,23 @@ function loan_notify_decision(mysqli $conn, int $loanId, string $action, array $
                 . loan_notify_table($rows)
                 . loan_notify_note('Reviewer comments', $comments);
 
-            $recipients = loan_notify_staff_by_role($conn, LOAN_NOTIFY_ROLE_ACCOUNTANT);
-            if ($officer) {
-                $recipients[] = $officer;
-            } else {
-                error_log("Loan #{$loanId} approved: no assigned officer to email.");
-            }
+            $recipients = loan_notify_decision_recipients($conn, $officer);
             $html = loan_notify_layout('Loan approved', $body, 'Open the loan', $url);
+            $bell = ['type' => 'loan_approved', 'title' => 'Loan Approved',
+                'message' => "Loan #{$loanId} for {$client} was approved" . ($offer > 0 ? ' (' . loan_notify_money($offer) . ')' : '')
+                    . ($reviewer !== '' ? " by {$reviewer}" : '') . '.'];
         } elseif ($action === 'reject') {
-            if (!$officer) {
-                error_log("Loan #{$loanId} rejected: no assigned officer to email.");
-                return;
-            }
             $reason = trim((string)($details['reason'] ?? $loan['rejection_reason'] ?? ''));
             $subject = "Loan #{$loanId} rejected - {$client}";
-            $body = '<p>Hi ' . loan_notify_e($officer['first']) . ',</p>'
-                . '<p>Loan #' . $loanId . ' for <strong>' . loan_notify_e($client) . '</strong>, which you are handling, has been rejected.</p>'
+            $body = '<p>Loan #' . $loanId . ' for <strong>' . loan_notify_e($client) . '</strong> has been rejected.</p>'
                 . loan_notify_note('Reason', $reason)
                 . loan_notify_table($rows)
                 . loan_notify_note('Reviewer comments', $comments);
-            $recipients = [$officer];
+            $recipients = loan_notify_decision_recipients($conn, $officer);
             $html = loan_notify_layout('Loan rejected', $body, 'Open the loan', $url);
+            $bell = ['type' => 'loan_rejected', 'title' => 'Loan Rejected',
+                'message' => "Loan #{$loanId} for {$client} was rejected" . ($reviewer !== '' ? " by {$reviewer}" : '')
+                    . ($reason !== '' ? ". Reason: {$reason}" : '.')];
         } else {
             if (!$officer) {
                 error_log("Loan #{$loanId} info requested: no assigned officer to email.");
@@ -251,17 +260,60 @@ function loan_notify_decision(mysqli $conn, int $loanId, string $action, array $
                 . loan_notify_note('Reviewer comments', $comments);
             $recipients = [$officer];
             $html = loan_notify_layout('More information needed', $body, 'Open the loan', $url);
+            $bell = null; // the review page already leaves the officer a loan message
         }
 
-        $sent = [];
-        foreach ($recipients as $person) {
-            $key = strtolower($person['email']);
-            if (isset($sent[$key])) {
-                continue;
-            }
-            $sent[$key] = true;
-            loan_notify_send($person['email'], $subject, $html);
+        if (!$recipients) {
+            error_log("Loan #{$loanId} {$action}: no staff to notify.");
+            return;
         }
+        loan_notify_staff($conn, $recipients, $subject, $html, $bell === null ? null : $bell + ['loan_id' => $loanId]);
+    });
+}
+
+/** Approval / rejection: Esther Kayondo, the loan's own officer and every accountant. */
+function loan_notify_decision_recipients(mysqli $conn, ?array $officer): array
+{
+    $people = loan_notify_staff_by_role($conn, LOAN_NOTIFY_ROLE_ACCOUNTANT);
+    if ($lead = loan_notify_lead_officer($conn)) {
+        $people[] = $lead;
+    }
+    if ($officer) {
+        $people[] = $officer;
+    }
+    return $people;
+}
+
+/**
+ * Tell staff about a new registration (client, staff member, startup, ESO):
+ * Esther Kayondo plus every active user in $roles, by email and in-app
+ * notification. Sent after the response; call once the record is committed.
+ *
+ * @param array<string, string> $rows  label => value lines for the email; the first value names who registered
+ * @param int[]                 $roles extra roles to notify (e.g. administrators)
+ */
+function loan_notify_registration(mysqli $conn, string $subject, string $heading, string $intro, array $rows, string $button, string $adminPath, array $roles = []): void
+{
+    loan_notify_defer(static function () use ($conn, $subject, $heading, $intro, $rows, $button, $adminPath, $roles): void {
+        $people = [];
+        foreach ($roles as $role) {
+            array_push($people, ...loan_notify_staff_by_role($conn, (int)$role));
+        }
+        if ($lead = loan_notify_lead_officer($conn)) {
+            $people[] = $lead;
+        }
+        if (!$people) {
+            error_log("Registration alert '{$subject}': nobody to notify.");
+            return;
+        }
+        $html = loan_notify_layout($heading, $intro . loan_notify_table($rows), $button, loan_notify_admin_url($adminPath));
+        $name = trim((string)(reset($rows) ?: ''));
+        $message = trim(html_entity_decode(strip_tags($intro), ENT_QUOTES, 'UTF-8'));
+        loan_notify_staff($conn, $people, $subject, $html, [
+            'type'    => 'registration',
+            'title'   => $heading,
+            'message' => ($name !== '' ? $name . ': ' : '') . $message,
+        ]);
     });
 }
 
@@ -300,6 +352,70 @@ function loan_notify_defer(callable $job): void
         });
     }
     $jobs->append($job);
+}
+
+/**
+ * Email each person once and, when $bell is given (type, title, message,
+ * optional loan_id), leave them an in-app notification too.
+ */
+function loan_notify_staff(mysqli $conn, array $people, string $subject, string $html, ?array $bell = null): void
+{
+    $seen = [];
+    foreach ($people as $person) {
+        $key = strtolower($person['email']);
+        if (isset($seen[$key]) || isset($seen['#' . $person['id']])) {
+            continue;
+        }
+        $seen[$key] = $seen['#' . $person['id']] = true;
+        if ($bell !== null) {
+            loan_notify_bell($conn, $person['id'], (int)($bell['loan_id'] ?? 0), (string)$bell['type'], (string)$bell['title'], (string)$bell['message']);
+        }
+        loan_notify_send($person['email'], $subject, $html);
+    }
+}
+
+/** In-app notification (admin header bell) for one staff user, writing only the columns this database has. */
+function loan_notify_bell(mysqli $conn, int $userId, int $loanId, string $type, string $title, string $message): void
+{
+    if ($userId <= 0) {
+        return;
+    }
+    try {
+        $now = date('Y-m-d H:i:s');
+        $data = [
+            'user_id'    => [$userId, 'i'],
+            'loan_id'    => [$loanId, 'i'],
+            'title'      => [$title, 's'],
+            'message'    => [mb_strimwidth($message, 0, 1000, '...'), 's'],
+            'type'       => [$type, 's'],
+            'status'     => ['unread', 's'],
+            'created_at' => [$now, 's'],
+            'updated_at' => [$now, 's'],
+        ];
+        $cols = [];
+        $types = '';
+        $params = [];
+        foreach ($data as $col => [$value, $t]) {
+            if (loan_table_has_column($conn, 'notifications', $col)) {
+                $cols[] = $col;
+                $types .= $t;
+                $params[] = $value;
+            }
+        }
+        if (!in_array('message', $cols, true) || !in_array('user_id', $cols, true)) {
+            return;
+        }
+        $stmt = $conn->prepare('INSERT INTO notifications (' . implode(',', $cols) . ') VALUES ('
+            . implode(',', array_fill(0, count($cols), '?')) . ')');
+        if (!$stmt) {
+            return;
+        }
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $stmt->close();
+    } catch (Throwable $e) {
+        error_log("In-app notification for user #{$userId} failed: " . $e->getMessage());
+    }
 }
 
 function loan_notify_send(string $to, string $subject, string $html): void
@@ -389,6 +505,22 @@ function loan_notify_staff_by_role(mysqli $conn, int $role): array
     }
     $stmt->close();
     return $people;
+}
+
+/** Esther Kayondo as an active loan officer, or null (logged) when she can't be found. */
+function loan_notify_lead_officer(mysqli $conn): ?array
+{
+    require_once __DIR__ . '/officer_assignment.php';
+    $id = officer_find_by_name($conn, LOAN_NOTIFY_LEAD_OFFICER);
+    if ($id <= 0) {
+        error_log('Loan notifications: ' . LOAN_NOTIFY_LEAD_OFFICER . ' not found as a single active loan officer (role 2).');
+        return null;
+    }
+    $person = loan_notify_user($conn, $id);
+    if (!$person) {
+        error_log('Loan notifications: ' . LOAN_NOTIFY_LEAD_OFFICER . ' has no valid email address.');
+    }
+    return $person;
 }
 
 function loan_notify_user(mysqli $conn, int $userId): ?array

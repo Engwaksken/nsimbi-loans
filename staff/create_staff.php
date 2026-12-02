@@ -218,12 +218,26 @@ try {
     error_log("User registration email failed: " . $emailError->getMessage());
 }
 
-// Notify admins about new registration
+// Tell administrators, loan officers and Esther Kayondo (email + in-app), after the response.
 try {
-    if (function_exists('sendAdminNotification')) {
-        sendAdminNotification($userName, $email, $conn);
-    }
-} catch (Exception $adminEmailError) {
+    require_once dirname(__DIR__) . '/includes/loan_notifications.php';
+    loan_notify_registration(
+        $conn,
+        'New staff registration - ' . $userName,
+        'New staff registration',
+        '<p>A staff member registered for staff loans.</p>',
+        [
+            'Name'       => $userName,
+            'Email'      => $email,
+            'Phone'      => $phone !== '' ? $phone : '-',
+            'Employer'   => $employer !== '' ? $employer : '-',
+            'Job title'  => $job_title !== '' ? $job_title : '-',
+        ],
+        'Open staff',
+        'staff.php',
+        [LOAN_NOTIFY_ROLE_ADMIN, LOAN_NOTIFY_ROLE_OFFICER]
+    );
+} catch (Throwable $adminEmailError) {
     error_log("Admin notification failed: " . $adminEmailError->getMessage());
 }
 

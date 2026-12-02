@@ -749,15 +749,10 @@ function startup_apps_site_url(string $path): string
     return rtrim($base, '/') . $path;
 }
 
-/** Email every active administrator once the page has been sent. */
+/** Email and notify every active administrator and Esther Kayondo once the page has been sent. */
 function startup_apps_notify_admins(mysqli $conn, string $subject, string $heading, string $intro, array $rows, string $button, string $adminPath): void
 {
-    loan_notify_defer(static function () use ($conn, $subject, $heading, $intro, $rows, $button, $adminPath): void {
-        $html = loan_notify_layout($heading, $intro . loan_notify_table($rows), $button, loan_notify_admin_url($adminPath));
-        foreach (loan_notify_staff_by_role($conn, LOAN_NOTIFY_ROLE_ADMIN) as $admin) {
-            loan_notify_send($admin['email'], $subject, $html);
-        }
-    });
+    loan_notify_registration($conn, $subject, $heading, $intro, $rows, $button, $adminPath, [LOAN_NOTIFY_ROLE_ADMIN]);
 }
 
 /** Very small per-session rate limit for the public forms. */
