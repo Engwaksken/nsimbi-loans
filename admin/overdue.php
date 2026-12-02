@@ -95,18 +95,19 @@ $offset = ($page - 1) * $limit;
 | - Applies exclusion to table, pagination count, and stats because all queries
 |   are built from this same condition.
 */
-// Nothing left to pay is never overdue (loans with an unknown / NULL balance still show).
+// Nothing left to pay (under UGX 1: a rounding remainder) is never overdue;
+// loans with an unknown / NULL balance still show.
 $overdueCondition = "
     (
         UPPER(COALESCE(l.status, '')) NOT IN ('REJECTED', 'DECLINED', 'CANCELLED', 'DENIED', 'CLEARED')
-        AND NOT (l.loan_balance IS NOT NULL AND l.loan_balance <= 0)
+        AND NOT (l.loan_balance IS NOT NULL AND l.loan_balance < 1)
         AND (
             UPPER(COALESCE(l.status, '')) IN ('OVERDUE', 'DEFAULTED')
             OR (
                 l.due_date IS NOT NULL
                 AND l.due_date != ''
                 AND DATE(l.due_date) < CURDATE()
-                AND COALESCE(l.loan_balance, 0) > 0
+                AND COALESCE(l.loan_balance, 0) >= 1
             )
         )
     )

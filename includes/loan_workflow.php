@@ -185,20 +185,34 @@ function loan_assign_officer(mysqli $conn, int $loanId): int
     return (int)($existing['assigned_officer_id'] ?? 0);
 }
 
+/** A balance under this (UGX) is a rounding remainder: the loan is paid. */
+const LOAN_PAID_BELOW = 1;
+
 /**
- * Overdue / defaulted loans that are fully paid (balance 0 or less) are
- * cleared. Older repayment paths lowered the balance without changing the
- * status, so these stayed on the Overdue page. Safe on every page load:
- * once fixed the update matches nothing. Loans whose balance is unknown
- * (NULL) are left alone. Returns how many loans were cleared.
+ * Fully paid loans (balance under UGX 1) that are still marked overdue,
+ * defaulted or outstanding are cleared. Older repayment paths lowered the
+ * balance without changing the status, and interest rounding can leave a
+ * few cents, so these stayed on the Overdue page. Outstanding loans are only
+ * cleared once past due and with at least one successful payment, so a new
+ * loan whose balance is not set yet is never touched. Loans whose balance
+ * is unknown (NULL) are left alone. Safe on every page load: once fixed the
+ * update matches nothing. Returns how many loans were cleared.
  */
 function loan_clear_paid_overdue(mysqli $conn): int
 {
     try {
+        $paid = 'loan_balance IS NOT NULL AND loan_balance < ' . LOAN_PAID_BELOW;
         $conn->query("
-            UPDATE loan SET status = 'CLEARED'
-            WHERE UPPER(TRIM(COALESCE(status, ''))) IN ('OVERDUE', 'DEFAULTED')
-              AND loan_balance IS NOT NULL AND loan_balance <= 0
+            UPDATE loan SET status = 'CLEARED', loan_balance = 0
+            WHERE {$paid}
+              AND (
+                UPPER(TRIM(COALESCE(status, ''))) IN ('OVERDUE', 'DEFAULTED')
+                OR (
+                    UPPER(TRIM(COALESCE(status, ''))) = 'OUTSTANDING'
+                    AND due_date IS NOT NULL AND DATE(due_date) < CURDATE()
+                    AND EXISTS (SELECT 1 FROM payments p WHERE p.loan_id = loan.id AND UPPER(p.status) = 'SUCCESSFUL')
+                )
+              )
         ");
         $cleared = max(0, (int)$conn->affected_rows);
         if ($cleared > 0) {
