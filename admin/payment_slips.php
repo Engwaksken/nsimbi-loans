@@ -96,6 +96,11 @@ $limit = $tab === 'pending' ? 200 : 100;
 $txt = static fn(string $expr): string => "CONVERT({$expr} USING utf8mb4) COLLATE utf8mb4_unicode_ci";
 // loan.client_id holds startups.startup_id (the startup's user id) where that column exists.
 $startupKey = loan_table_has_column($conn, 'startups', 'startup_id') ? 'startup_id' : 'id';
+// Older databases have no loan.client_type: a startup loan is then one whose
+// borrower account is a startup login (role 5).
+$isStartupLoan = loan_table_has_column($conn, 'loan', 'client_type')
+    ? "l.client_type = 'startup'"
+    : 'EXISTS (SELECT 1 FROM user su WHERE su.id = l.client_id AND su.role = 5)';
 $sql = "
     SELECT p.*, l.loan_balance, l.status AS loan_status, l.amount AS loan_amount, l.due_date,
            l.assigned_officer_id,
@@ -108,7 +113,7 @@ $sql = "
     FROM payments p
     INNER JOIN loan l ON l.id = p.loan_id
     LEFT JOIN organisations org ON org.id = l.organisation_id
-    LEFT JOIN startups st ON l.organisation_id IS NULL AND l.client_type = 'startup' AND st.`{$startupKey}` = l.client_id
+    LEFT JOIN startups st ON l.organisation_id IS NULL AND {$isStartupLoan} AND st.`{$startupKey}` = l.client_id
     LEFT JOIN user u ON l.organisation_id IS NULL AND u.id = COALESCE(p.user_id, l.client_id)
     LEFT JOIN customers c ON c.user_id = u.id
     LEFT JOIN user r ON r.id = p.reviewed_by
