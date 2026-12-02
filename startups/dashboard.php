@@ -38,6 +38,7 @@ stp_page_start('Dashboard');
     Apply for working capital, LPO financing or asset financing and follow your loans here.
 </p>
 <?= stp_flash_html() ?>
+<?php require_once dirname(__DIR__) . '/includes/client_notices.php'; echo client_notices_panel($conn, $stpUserId); ?>
 
 <div class="row g-3 mb-1">
     <div class="col-md-4"><div class="stp-card stp-stat"><i class="fas fa-hand-holding-usd"></i><div><b><?= stp_money($borrowed) ?></b><span>Total financing received</span></div></div></div>

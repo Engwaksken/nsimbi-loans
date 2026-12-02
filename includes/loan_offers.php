@@ -255,20 +255,33 @@ function loan_notify_client(mysqli $conn, int $userId, int $loanId, string $even
     if ($userId <= 0) {
         return;
     }
-    loan_offers_ensure_schema($conn);
+    $notificationId = loan_client_notice_record($conn, $userId, $loanId, $event, $title, $body);
+    loan_notify_client_channels($conn, $notificationId, $userId, $title, $body);
+}
 
-    $notificationId = 0;
+/**
+ * Only the dashboard notice (client_notifications row), for callers that
+ * email the client themselves. Returns the row id, 0 on failure.
+ */
+function loan_client_notice_record(mysqli $conn, int $userId, int $loanId, string $event, string $title, string $body): int
+{
+    if ($userId <= 0) {
+        return 0;
+    }
     try {
+        loan_offers_ensure_schema($conn);
+        $title = mb_substr($title, 0, 150, 'UTF-8');
+        $event = substr($event, 0, 40);
         $stmt = $conn->prepare('INSERT INTO client_notifications (user_id, loan_id, event, title, body) VALUES (?, ?, ?, ?, ?)');
         $stmt->bind_param('iisss', $userId, $loanId, $event, $title, $body);
         $stmt->execute();
-        $notificationId = (int)$stmt->insert_id;
+        $id = (int)$stmt->insert_id;
         $stmt->close();
+        return $id;
     } catch (Throwable $e) {
         error_log('client_notifications insert failed: ' . $e->getMessage());
+        return 0;
     }
-
-    loan_notify_client_channels($conn, $notificationId, $userId, $title, $body);
 }
 
 /** Delivery channels. Email now; SMS and push plug in here. */

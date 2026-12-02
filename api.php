@@ -635,7 +635,10 @@ function addClient(mysqli $conn, array $input): void
                 'Location' => trim($location . ($district !== '' ? ', ' . $district : ''), ', ') ?: '-',
             ],
             'Open clients',
-            'clients.php'
+            'clients.php',
+            [],
+            $district,
+            $location
         );
 
         respond([

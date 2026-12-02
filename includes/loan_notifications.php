@@ -13,8 +13,9 @@ declare(strict_types=1);
  *  - Approved / rejected  -> Esther Kayondo, the assigned loan officer and
  *                            every active accountant (role 6).
  *  - More info requested  -> the assigned loan officer, with what is needed.
- *  - New registration     -> Esther Kayondo, plus whichever roles the caller
- *                            names (loan_notify_registration()).
+ *  - New registration     -> Esther Kayondo, the officer for the registrant's
+ *                            district (e.g. Ruth Musiimenta for Mbarara), plus
+ *                            whichever roles the caller names.
  *
  * Client emails:
  *  - Application received -> the client, with the steps ahead and a link to
@@ -293,21 +294,28 @@ function loan_notify_decision_recipients(mysqli $conn, ?array $officer): array
 
 /**
  * Tell staff about a new registration (client, staff member, startup, ESO):
- * Esther Kayondo plus every active user in $roles, by email and in-app
- * notification. Sent after the response; call once the record is committed.
+ * Esther Kayondo, the loan officer for the registrant's district under the
+ * Loan Settings rules (e.g. Ruth Musiimenta for Mbarara), and every active
+ * user in $roles, by email and in-app notification. Sent after the
+ * response; call once the record is committed.
  *
- * @param array<string, string> $rows  label => value lines for the email; the first value names who registered
- * @param int[]                 $roles extra roles to notify (e.g. administrators)
+ * @param array<string, string> $rows     label => value lines for the email; the first value names who registered
+ * @param int[]                 $roles    extra roles to notify (e.g. administrators)
+ * @param string                $district registrant's district, if known
+ * @param string                $location registrant's address / location (a district is found in it when $district is empty)
  */
-function loan_notify_registration(mysqli $conn, string $subject, string $heading, string $intro, array $rows, string $button, string $adminPath, array $roles = []): void
+function loan_notify_registration(mysqli $conn, string $subject, string $heading, string $intro, array $rows, string $button, string $adminPath, array $roles = [], string $district = '', string $location = ''): void
 {
-    loan_notify_defer(static function () use ($conn, $subject, $heading, $intro, $rows, $button, $adminPath, $roles): void {
+    loan_notify_defer(static function () use ($conn, $subject, $heading, $intro, $rows, $button, $adminPath, $roles, $district, $location): void {
         $people = [];
         foreach ($roles as $role) {
             array_push($people, ...loan_notify_staff_by_role($conn, (int)$role));
         }
         if ($lead = loan_notify_lead_officer($conn)) {
             $people[] = $lead;
+        }
+        if ($local = loan_notify_district_officer($conn, $district, $location)) {
+            $people[] = $local;
         }
         if (!$people) {
             error_log("Registration alert '{$subject}': nobody to notify.");
@@ -528,6 +536,26 @@ function loan_notify_lead_officer(mysqli $conn): ?array
         error_log('Loan notifications: ' . LOAN_NOTIFY_LEAD_OFFICER . ' has no valid email address.');
     }
     return $person;
+}
+
+/** The loan officer the Loan Settings district rules give this place, or null. */
+function loan_notify_district_officer(mysqli $conn, string $district, string $location = ''): ?array
+{
+    if (trim($district) === '' && trim($location) === '') {
+        return null;
+    }
+    try {
+        require_once __DIR__ . '/officer_assignment.php';
+        $rules = officer_rules($conn);
+        if (!officer_rules_configured($rules)) {
+            return null;
+        }
+        $id = officer_for_place($rules, $district, $location);
+        return $id > 0 && isset(officer_list($conn)[$id]) ? loan_notify_user($conn, $id) : null;
+    } catch (Throwable $e) {
+        error_log('District officer lookup failed: ' . $e->getMessage());
+        return null;
+    }
 }
 
 function loan_notify_user(mysqli $conn, int $userId): ?array

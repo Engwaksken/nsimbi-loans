@@ -177,6 +177,7 @@ foreach ($ids as $id) {
         $infoRequestEmail = null;
         $officerNotification = null;
         $offerEvent = null;
+        $clientNotice = null; // dashboard notice; the email goes out separately
         $staffAmount = (float)($loan['amount'] ?? 0);
         if ($action === 'approve' && $clientType === 'customer') {
             // Mobile/web customers: send an offer the client accepts or rejects.
@@ -282,6 +283,11 @@ foreach ($ids as $id) {
             $s = $conn->prepare("UPDATE loan SET status = ?, interest_rate = ?, due_date = ? WHERE id = ? AND UPPER(TRIM(status)) IN ('PENDING','INFO_PROVIDED')");
             $s->bind_param('sdsi', $newStatus, $rate, $dueDate, $id);
             $auditAction = 'approved'; $auditReason = null;
+            $clientNotice = ['loan_approved', 'Your loan has been approved',
+                "Dear {$clientName}, your loan #{$id} of UGX {$amount} has been approved. Interest rate: {$rate}{$rateNote}. Due date: {$dueDate}."
+                . ($comments !== '' ? "
+
+" . $comments : '')];
             $notification = ['Your Loan Has Been Approved - Nsimbi Impact',
                 '<h3>Dear '.htmlValue($clientName).',</h3><p>Your loan of UGX '.htmlValue($amount).' has been approved.</p><p>Interest rate: '.htmlValue((string)$rate).$rateNote.'</p><p>Due date: '.htmlValue($dueDate).'</p><p>'.nl2br(htmlValue($comments)).'</p>'.loan_notify_track_html($clientType)];
         } elseif ($action === 'reject') {
@@ -295,6 +301,10 @@ foreach ($ids as $id) {
                 $s->bind_param('si', $newStatus, $id);
             }
             $auditAction = 'rejected'; $auditReason = $reason;
+            $clientNotice = ['loan_rejected', 'Your loan request was rejected',
+                "Dear {$clientName}, your loan request #{$id} of UGX {$amount} was rejected.
+
+Reason: {$reason}"];
             $notification = ['Your Loan Request Was Rejected - Nsimbi Impact',
                 '<h3>Dear '.htmlValue($clientName).',</h3><p>Your request of UGX '.htmlValue($amount).' was rejected.</p><p>Reason: '.nl2br(htmlValue($reason)).'</p>'.loan_notify_track_html($clientType)];
             $assigned = (int)($loan['assigned_officer_id'] ?? 0);
@@ -314,6 +324,13 @@ foreach ($ids as $id) {
             $auditAction = 'info_requested'; $auditReason = $infoDetails;
             $officerNotification = [$officerId, 'loan_info_requested', "More information was requested from the client for loan #{$id} ({$clientName}): {$infoDetails}"];
             $infoRequestEmail = [$id, $infoDetails, $officer];
+            $clientNotice = ['loan_info_requested', 'More information needed for your loan',
+                "Dear {$clientName}, before we can decide on your loan request #{$id} of UGX {$amount}, please send us:
+
+{$infoDetails}
+
+"
+                . 'Open the loan in your account to add the information or documents.'];
         } else {
             // Soft delete, preserving the loan and audit trail for accountability.
             // The loan.status column must accept the value DELETED (VARCHAR or suitable ENUM).
@@ -348,6 +365,11 @@ foreach ($ids as $id) {
     }
     if ($officerNotification) {
         afterDecision('officer message', $id, static fn() => notifyUser($conn, $officerNotification[0], $id, $officerNotification[1], $officerNotification[2]));
+    }
+    // Dashboard notice for the borrower (customers, staff borrowers and
+    // startups sign in with loan.client_id; organisations have no portal).
+    if ($clientNotice && $clientId > 0 && in_array($clientType, ['customer', 'member', 'startup'], true)) {
+        afterDecision('client notice', $id, static fn() => loan_client_notice_record($conn, $clientId, $id, ...$clientNotice));
     }
     if ($offerEvent) {
         afterDecision('offer notification', $id, static fn() => loan_notify_client($conn, $clientId, $id, 'loan_offer', $offerEvent['title'], $offerEvent['body']));

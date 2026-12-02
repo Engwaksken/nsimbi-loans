@@ -275,7 +275,9 @@ function startup_application_create(mysqli $conn, array $d, string $source, ?int
             'Brought by' => $esoName !== '' ? $esoName . ' (ESO)' : 'Applied on the website',
         ],
         'Review startups',
-        'startups.php?status=pending'
+        'startups.php?status=pending',
+        $d['district'],
+        $d['company_location']
     );
 
     return $startupId;
@@ -633,7 +635,9 @@ function eso_application_create(mysqli $conn, array $d): int
             'Financing needed for' => implode('; ', $d['financing_needs'] ?? []) . (($d['financing_details'] ?? '') !== '' ? ' - ' . $d['financing_details'] : ''),
         ],
         'Review ESOs',
-        'esos.php'
+        'esos.php',
+        '',
+        (string)$d['location']
     );
 
     return $esoId;
@@ -750,9 +754,9 @@ function startup_apps_site_url(string $path): string
 }
 
 /** Email and notify every active administrator and Esther Kayondo once the page has been sent. */
-function startup_apps_notify_admins(mysqli $conn, string $subject, string $heading, string $intro, array $rows, string $button, string $adminPath): void
+function startup_apps_notify_admins(mysqli $conn, string $subject, string $heading, string $intro, array $rows, string $button, string $adminPath, string $district = '', string $location = ''): void
 {
-    loan_notify_registration($conn, $subject, $heading, $intro, $rows, $button, $adminPath, [LOAN_NOTIFY_ROLE_ADMIN]);
+    loan_notify_registration($conn, $subject, $heading, $intro, $rows, $button, $adminPath, [LOAN_NOTIFY_ROLE_ADMIN], $district, $location);
 }
 
 /** Very small per-session rate limit for the public forms. */

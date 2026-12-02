@@ -404,7 +404,10 @@ try {
             'Location' => trim($location . ($district !== '' ? ', ' . $district : ''), ', ') ?: '-',
         ],
         'Open clients',
-        'clients.php'
+        'clients.php',
+        [],
+        $district,
+        $location
     );
 
     jsonResponse("success", "Registration completed successfully.", 200, [

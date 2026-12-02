@@ -241,6 +241,8 @@ $recentLoans = $stmt->get_result();
         </div>
     </div>
 
+    <?php require_once dirname(__DIR__) . '/includes/client_notices.php'; echo client_notices_panel($conn, $client_id); ?>
+
     <div class="row g-3 mb-4">
 
         <div class="col-xl-4 col-md-6">

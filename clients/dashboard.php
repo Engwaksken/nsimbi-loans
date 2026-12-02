@@ -583,6 +583,8 @@ if (file_exists(__DIR__ . '/services_check.php')) require_once __DIR__ . '/servi
         </div>
     </div>
 
+    <?php require_once dirname(__DIR__) . '/includes/client_notices.php'; echo client_notices_panel($conn, $client_id); ?>
+
     <!-- -- Stats row -------------------------------------- -->
     <div class="db-section-label">Account Overview</div>
 

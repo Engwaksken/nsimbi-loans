@@ -235,7 +235,9 @@ try {
         ],
         'Open staff',
         'staff.php',
-        [LOAN_NOTIFY_ROLE_ADMIN, LOAN_NOTIFY_ROLE_OFFICER]
+        [LOAN_NOTIFY_ROLE_ADMIN, LOAN_NOTIFY_ROLE_OFFICER],
+        '',
+        $home_address
     );
 } catch (Throwable $adminEmailError) {
     error_log("Admin notification failed: " . $adminEmailError->getMessage());
