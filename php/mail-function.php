@@ -156,24 +156,16 @@ function sendEmail($to, $subject, $body, $altBody = '', $bccList = []) {
 
 /**
  * Send a test message and explain any failure (Admin > System > Email).
- * @return array{ok: bool, message: string, hint: string, log: string[], settings: string}
+ * @return array{ok: bool, message: string, hint: string, settings: string}
  */
 function mail_send_test(string $to): array
 {
-    $log = [];
     $summary = '';
     $mail = null;
     try {
         $s = mail_settings();
         $summary = mail_settings_summary($s);
         $mail = mail_mailer($s);
-        // Connection-level debug output. Lines we send (which include the
-        // login) are left out so the password never appears on screen.
-        $mail->SMTPDebug = 3;
-        $mail->Debugoutput = static function ($line) use (&$log): void {
-            $line = trim((string)$line);
-            if ($line !== '' && stripos($line, 'CLIENT -> SERVER') === false) $log[] = $line;
-        };
         $mail->addAddress($to);
         $mail->isHTML(true);
         $mail->Subject = 'Test email from ' . ($s['from_name'] ?: 'Nsimbi Impact');
@@ -181,7 +173,7 @@ function mail_send_test(string $to): array
             . '<p>Sent ' . date('j M Y, g:i a') . ' via ' . htmlspecialchars($s['host'] . ':' . $s['port'], ENT_QUOTES) . '.</p>';
         $mail->AltBody = 'This is a test email from the loan platform. Outgoing email is working.';
         $mail->send();
-        return ['ok' => true, 'message' => 'Test email sent to ' . $to . '. Check the inbox (and spam folder).', 'hint' => '', 'log' => $log, 'settings' => $summary];
+        return ['ok' => true, 'message' => 'Test email sent to ' . $to . '. Check the inbox (and spam folder).', 'hint' => '', 'settings' => $summary];
     } catch (Throwable $e) {
         $error = $mail instanceof PHPMailer && $mail->ErrorInfo !== '' ? $mail->ErrorInfo : $e->getMessage();
         $hint = '';
@@ -203,7 +195,7 @@ function mail_send_test(string $to): array
             $hint = 'The sender address was refused. The from address must be the SMTP account itself or an alias it is allowed to send as.';
         }
         error_log('Test email failed: ' . $error . ($summary !== '' ? ' | via ' . $summary : ''));
-        return ['ok' => false, 'message' => $error, 'hint' => $hint, 'log' => $log, 'settings' => $summary];
+        return ['ok' => false, 'message' => $error, 'hint' => $hint, 'settings' => $summary];
     }
 }
 

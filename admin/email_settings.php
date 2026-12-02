@@ -3,8 +3,7 @@ declare(strict_types=1);
 
 /*
  * System > Email: which SMTP settings the platform uses (.env or the
- * email_settings table), how to set them up for Google Workspace, and a
- * "Send test email" that shows exactly why sending fails. See
+ * email_settings table) and a "Send test email" that shows exactly why sending fails. See
  * php/mail-function.php. Administrators only.
  */
 
@@ -28,9 +27,9 @@ $result = null;
 $to = trim((string)($_POST['to'] ?? ($_SESSION['email'] ?? '')));
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($csrf, (string)($_POST['csrf'] ?? ''))) {
-        $result = ['ok' => false, 'message' => 'Your session expired. Please try again.', 'hint' => '', 'log' => [], 'settings' => ''];
+        $result = ['ok' => false, 'message' => 'Your session expired. Please try again.', 'hint' => '', 'settings' => ''];
     } elseif (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
-        $result = ['ok' => false, 'message' => 'Enter a valid email address to send the test to.', 'hint' => '', 'log' => [], 'settings' => ''];
+        $result = ['ok' => false, 'message' => 'Enter a valid email address to send the test to.', 'hint' => '', 'settings' => ''];
     } else {
         @set_time_limit(60);
         $result = mail_send_test($to);
@@ -56,10 +55,6 @@ require 'nav-head.php';
 .em-item{background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:.6rem .8rem}
 .em-item .l{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#64748b}
 .em-item .v{font-weight:600;overflow-wrap:anywhere}
-.em-code{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:.75rem .9rem;font-size:.8rem;white-space:pre;overflow-x:auto;margin:.5rem 0}
-.em-log{background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:.6rem .8rem;font:12px/1.5 ui-monospace,Consolas,monospace;max-height:260px;overflow:auto;white-space:pre-wrap}
-.em-steps{margin:.3rem 0 0;padding-left:1.2rem;font-size:.88rem}
-.em-steps li{margin-bottom:.3rem}
 </style>
 
 <div class="em-page">
@@ -104,29 +99,6 @@ require 'nav-head.php';
             </div>
             <button type="submit" class="btn btn-primary"><i class="fas fa-paper-plane me-1"></i> Send test</button>
         </form>
-        <?php if ($result && $result['log']): ?>
-            <div class="em-muted mt-3 mb-1">Conversation with the mail server (what this server sent, including the login, is hidden):</div>
-            <div class="em-log"><?= $em(implode("\n", $result['log'])) ?></div>
-        <?php endif; ?>
-    </div>
-
-    <div class="em-card">
-        <h6 class="fw-bold mb-2"><i class="fab fa-google me-1"></i> Google Workspace setup</h6>
-        <ol class="em-steps">
-            <li>Sign in to the Google account that sends the email and turn on <strong>2-Step Verification</strong> (Google account &gt; Security).</li>
-            <li>Open <strong>Security &gt; App passwords</strong>, create one (name it "Loan platform") and copy the 16 letters. Your Workspace admin may need to allow app passwords first.</li>
-            <li>In cPanel &gt; File Manager, edit <code>.env</code> in the site folder and add:</li>
-        </ol>
-        <div class="em-code">MAIL_HOST=smtp.gmail.com
-MAIL_PORT=587
-MAIL_ENCRYPTION=tls
-MAIL_USERNAME=notifications@yourdomain.com
-MAIL_PASSWORD="abcd efgh ijkl mnop"
-MAIL_FROM_ADDRESS=notifications@yourdomain.com
-MAIL_FROM_NAME="Nsimbi Impact"</div>
-        <div class="em-muted">Use the App Password, not the normal password. The from address must be that account or an alias it is allowed to send as.
-            Then send a test above. If it says the server cannot open a connection, the hosting provider is blocking outgoing SMTP: ask them to allow
-            connections to smtp.gmail.com on port 587 (or 465).</div>
     </div>
 </div>
 <?php require 'footer.php'; ?>
