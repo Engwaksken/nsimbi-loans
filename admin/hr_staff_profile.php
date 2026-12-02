@@ -183,6 +183,20 @@ echo hr_styles();
             </div>
             <div class="hr-actions">
                 <a class="btn btn-sm btn-secondary" href="hr_staff.php"><i class="fas fa-arrow-left"></i> All staff</a>
+                <form method="post" action="hr_staff.php">
+                    <?= hr_csrf_field() ?>
+                    <input type="hidden" name="action" value="toggle_status">
+                    <input type="hidden" name="id" value="<?= $profileId ?>">
+                    <button type="submit" class="btn btn-sm <?= $p['status'] === 'active' ? 'btn-warning' : 'btn-success' ?>">
+                        <i class="fas <?= $p['status'] === 'active' ? 'fa-user-slash' : 'fa-user-check' ?>"></i> <?= $p['status'] === 'active' ? 'Deactivate' : 'Activate' ?>
+                    </button>
+                </form>
+                <form method="post" action="hr_staff.php" data-ns-confirm="<?= hr_h('Delete the staff profile of ' . $name . '? Their documents, KPIs, appraisals, reports and invoices are deleted too. Their login account is kept.') ?>">
+                    <?= hr_csrf_field() ?>
+                    <input type="hidden" name="action" value="delete">
+                    <input type="hidden" name="id" value="<?= $profileId ?>">
+                    <button type="submit" class="btn btn-sm btn-danger"><i class="fas fa-trash"></i> Delete profile</button>
+                </form>
             </div>
         </div>
         <?php if (!$hasContract || !$hasId || $p['nok_name'] === ''): ?>

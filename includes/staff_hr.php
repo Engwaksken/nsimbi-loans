@@ -483,6 +483,66 @@ function hr_profile_update(mysqli $conn, int $profileId, array $data): void
     $s->close();
 }
 
+/** Active <-> inactive (inactive: left, no reports due). Returns the new status. */
+function hr_profile_toggle_status(mysqli $conn, int $profileId): string
+{
+    $s = $conn->prepare("UPDATE staff_profiles SET status = IF(status = 'active', 'inactive', 'active') WHERE id = ?");
+    $s->bind_param('i', $profileId);
+    $s->execute();
+    $s->close();
+    return (string)(hr_profile_find($conn, $profileId)['status'] ?? 'inactive');
+}
+
+/**
+ * Delete a staff profile with its documents, KPIs, appraisals, reports and
+ * invoices (the login account stays; remove that under People > Users).
+ * Refused once a payment is recorded, so pay history is never lost.
+ */
+function hr_profile_delete(mysqli $conn, int $profileId): void
+{
+    hr_ensure_schema($conn);
+    $s = $conn->prepare('SELECT COUNT(*) FROM staff_payments WHERE profile_id = ?');
+    $s->bind_param('i', $profileId);
+    $s->execute();
+    $paid = (int)$s->get_result()->fetch_row()[0];
+    $s->close();
+    if ($paid > 0) {
+        throw new DomainException("has {$paid} payment(s) recorded; set it to Inactive instead to keep the pay history");
+    }
+
+    $s = $conn->prepare('SELECT * FROM staff_files WHERE profile_id = ?');
+    $s->bind_param('i', $profileId);
+    $s->execute();
+    $files = $s->get_result()->fetch_all(MYSQLI_ASSOC);
+    $s->close();
+
+    $conn->begin_transaction();
+    try {
+        foreach (['staff_kpis', 'staff_appraisals', 'staff_monthly_reports', 'staff_invoices', 'staff_files'] as $table) {
+            $s = $conn->prepare("DELETE FROM {$table} WHERE profile_id = ?");
+            $s->bind_param('i', $profileId);
+            $s->execute();
+            $s->close();
+        }
+        $s = $conn->prepare('DELETE FROM staff_profiles WHERE id = ?');
+        $s->bind_param('i', $profileId);
+        $s->execute();
+        $s->close();
+        $conn->commit();
+    } catch (Throwable $e) {
+        $conn->rollback();
+        throw $e;
+    }
+
+    // Files go only after the records are gone.
+    foreach ($files as $file) {
+        $path = hr_file_path($file);
+        if ($path !== null) {
+            @unlink($path);
+        }
+    }
+}
+
 function hr_bind_types(array $cols): string
 {
     return implode('', array_map(static fn($c) => $c === 'monthly_pay' ? 'd' : 's', $cols));
