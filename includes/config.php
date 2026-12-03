@@ -10,7 +10,7 @@ define('DB_NAME', getenv('DB_NAME') ?: '');
 define('DB_PORT', (int)(getenv('DB_PORT') ?: 3306));
 
 define('SITE_NAME', 'Nsimbi Impact');
-define('SITE_URL', getenv('SITE_URL') ?: 'https://fin.nsimbiimpact.com');
+define('SITE_URL', getenv('SITE_URL') ?: 'https://nsimbiimpact.com');
 
 define('ROOT_PATH', dirname(__DIR__));
 define('UPLOAD_DIR', ROOT_PATH . '/uploads/');

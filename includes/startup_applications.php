@@ -749,7 +749,7 @@ function startup_pending_count(mysqli $conn): int
 
 function startup_apps_site_url(string $path): string
 {
-    $base = getenv('SITE_URL') ?: (defined('SITE_URL') ? (string)constant('SITE_URL') : 'https://fin.nsimbiimpact.com');
+    $base = getenv('SITE_URL') ?: (defined('SITE_URL') ? (string)constant('SITE_URL') : 'https://nsimbiimpact.com');
     return rtrim($base, '/') . $path;
 }
 

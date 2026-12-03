@@ -170,7 +170,7 @@ function loan_notify_track_url(string $clientType): string
     if ($path === '') {
         return '';
     }
-    $base = getenv('SITE_URL') ?: (defined('SITE_URL') ? (string)constant('SITE_URL') : 'https://fin.nsimbiimpact.com');
+    $base = getenv('SITE_URL') ?: (defined('SITE_URL') ? (string)constant('SITE_URL') : 'https://nsimbiimpact.com');
     return rtrim($base, '/') . '/' . $path;
 }
 
@@ -625,7 +625,7 @@ function loan_notify_e(string $value): string
 
 function loan_notify_admin_url(string $path): string
 {
-    $base = getenv('SITE_URL') ?: (defined('SITE_URL') ? (string)constant('SITE_URL') : 'https://fin.nsimbiimpact.com');
+    $base = getenv('SITE_URL') ?: (defined('SITE_URL') ? (string)constant('SITE_URL') : 'https://nsimbiimpact.com');
     return rtrim($base, '/') . '/admin/' . ltrim($path, '/');
 }
 
