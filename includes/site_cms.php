@@ -279,6 +279,7 @@ function site_setting_defaults(): array
         'color_accent' => '#20d959',
         'color_accent_text' => '#25a073',
         'enquiry_email' => 'info@nsimbiimpact.com',
+        'play_store_url' => 'https://play.google.com/store/apps/details?id=nsimbiimpact.com',
         'home_sections_seeded' => '0',
         'default_pages_seeded' => '0',
     ];
@@ -353,6 +354,26 @@ function site_google_fonts_url(array $fonts): string
         $families[] = 'family=' . str_replace(' ', '+', $font) . ':wght@' . $catalog[$font][1];
     }
     return 'https://fonts.googleapis.com/css2?' . implode('&', $families) . '&display=swap';
+}
+
+/** Google Play package id from a Play Store link, or '' when the link is not a Play Store app page. */
+function site_play_app_id(string $url): string
+{
+    $parts = parse_url(trim($url));
+    if (!$parts || ($parts['scheme'] ?? '') !== 'https' || strtolower($parts['host'] ?? '') !== 'play.google.com'
+        || ($parts['path'] ?? '') !== '/store/apps/details') {
+        return '';
+    }
+    parse_str((string)($parts['query'] ?? ''), $query);
+    $id = (string)($query['id'] ?? '');
+    return preg_match('/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/', $id) ? $id : '';
+}
+
+/** Clean Play Store link for the mobile app, or '' when none is set. */
+function site_play_store_url(): string
+{
+    $id = site_play_app_id(site_settings()['play_store_url']);
+    return $id !== '' ? 'https://play.google.com/store/apps/details?id=' . $id : '';
 }
 
 /** Favicon tags for any page on the platform. */

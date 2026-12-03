@@ -50,6 +50,10 @@ function site_seo_tags(string $title, string $description): string
         . '<meta property="og:url" content="' . site_e($url) . '">'
         . '<meta property="og:image" content="' . site_e($logo) . '">'
         . '<meta name="twitter:card" content="summary">';
+    $play = site_play_store_url();
+    if ($play !== '') {
+        $html .= '<meta name="google-play-app" content="app-id=' . site_e(site_play_app_id($play)) . '">';
+    }
     if ($path === '/') {
         $data = [
             [
@@ -60,10 +64,24 @@ function site_seo_tags(string $title, string $description): string
                 'logo' => $logo,
                 'email' => $s['enquiry_email'],
                 'address' => ['@type' => 'PostalAddress', 'streetAddress' => 'Plot 12, Corporation Rise, Bukoto', 'addressLocality' => 'Kampala', 'addressCountry' => 'UG'],
-                'sameAs' => ['https://www.facebook.com/witug/', 'https://x.com/wituganda', 'https://www.linkedin.com/company/witu/'],
+                'sameAs' => array_values(array_filter(['https://www.facebook.com/witug/', 'https://x.com/wituganda', 'https://www.linkedin.com/company/witu/', $play])),
             ],
             ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => $s['site_name'], 'url' => $base . '/'],
         ];
+        if ($play !== '') {
+            $data[] = [
+                '@context' => 'https://schema.org',
+                '@type' => 'MobileApplication',
+                'name' => $s['site_name'],
+                'operatingSystem' => 'ANDROID',
+                'applicationCategory' => 'FinanceApplication',
+                'downloadUrl' => $play,
+                'installUrl' => $play,
+                'url' => $play,
+                'offers' => ['@type' => 'Offer', 'price' => '0', 'priceCurrency' => 'UGX'],
+                'publisher' => ['@type' => 'Organization', 'name' => $s['site_name'], 'url' => $base . '/'],
+            ];
+        }
         $html .= '<script type="application/ld+json">' . json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . '</script>';
     }
     return $html;
@@ -84,7 +102,9 @@ function site_public_header(array $menu, array $navPages): string
 {
     $s = site_settings();
     $donor = '/join-us';
+    $play = site_play_store_url();
     $html = '<div class="top-strip"><span><i class="fa-solid fa-location-dot"></i> Plot 12, Corporation Rise, Bukoto | Kampala | Uganda</span><div>'
+        . ($play !== '' ? '<a class="strip-app" href="' . site_e($play) . '" target="_blank" rel="noopener"><i class="fa-brands fa-google-play"></i> Download the App</a>' : '')
         . '<a href="/apply-startup">Register a Startup</a>'
         . '<a href="/eso-apply">ESO Partners</a>'
         . '<a href="' . $donor . '">Partner with Us</a>'
@@ -97,6 +117,9 @@ function site_public_header(array $menu, array $navPages): string
     }
     $html .= '<a class="mobile-apply" href="/apply">Apply for a Loan</a>';
     $html .= '<a class="mobile-apply" href="/apply-startup">Register a Startup</a>';
+    if ($play !== '') {
+        $html .= '<a class="mobile-apply" href="' . site_e($play) . '" target="_blank" rel="noopener"><i class="fa-brands fa-google-play"></i> Download the App</a>';
+    }
     foreach ($navPages as $navPage) {
         $html .= '<a href="/' . site_e($navPage['slug']) . '">' . site_e($navPage['title']) . '</a>';
     }
@@ -108,13 +131,19 @@ function site_public_header(array $menu, array $navPages): string
 function site_public_footer(): string
 {
     $s = site_settings();
-    return '<footer class="public-footer"><div class="footer-top">' . site_brand_link('footer')
+    $play = site_play_store_url();
+    $app = $play === '' ? '' : '<section class="app-band" aria-label="Mobile app"><div><span class="app-band-label">MOBILE APP</span>'
+        . '<h2>Download the ' . site_e($s['site_name']) . ' app</h2>'
+        . '<p>Apply for a loan, track your repayments and stay in touch with your loan officer from your phone.</p></div>'
+        . '<a class="play-badge" href="' . site_e($play) . '" target="_blank" rel="noopener"><i class="fa-brands fa-google-play"></i><span><small>GET IT ON</small>Google Play</span></a></section>';
+    return $app . '<footer class="public-footer"><div class="footer-top">' . site_brand_link('footer')
         . '<p>Dignity for women, wrapped in capital.<br>Building opportunity, one business at a time.</p><div class="socials">'
         . '<a href="https://www.facebook.com/witug/" aria-label="Facebook"><i class="fa-brands fa-facebook-f"></i></a>'
         . '<a href="https://x.com/wituganda" aria-label="X"><i class="fa-brands fa-x-twitter"></i></a>'
         . '<a href="https://www.linkedin.com/company/witu/" aria-label="LinkedIn"><i class="fa-brands fa-linkedin-in"></i></a></div></div>'
         . '<div class="footer-bottom"><span>© ' . date('Y') . ' ' . site_e($s['site_name']) . ' | Plot 12, Corporation Rise, Bukoto | Kampala, Uganda</span>'
         . '<nav class="footer-links" aria-label="Footer"><a href="/contact-us">Contact us</a><a href="/join-us">Partner with Us</a><a href="/apply-startup">Register a startup</a><a href="/eso-apply">Apply as an ESO</a><a href="/privacy-policy">Privacy policy</a>'
+        . ($play !== '' ? '<a href="' . site_e($play) . '" target="_blank" rel="noopener">Download the app</a>' : '')
         . '<a href="/login">Client &amp; staff login <i class="fa-solid fa-arrow-right"></i></a></nav></div></footer>'
         . '<script src="' . site_asset('/assets/js/site-builder.js') . '" defer></script><script src="' . site_asset('/assets/js/form-placeholders.js') . '" defer></script></body></html>';
 }

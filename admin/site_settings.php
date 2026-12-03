@@ -29,6 +29,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $values['enquiry_email'] = $notifyEmail;
 
+    $playUrl = trim((string)($_POST['play_store_url'] ?? ''));
+    if ($playUrl !== '' && site_play_app_id($playUrl) === '') {
+        $errors[] = 'Google Play link must look like https://play.google.com/store/apps/details?id=your.app.id';
+        $playUrl = $current['play_store_url'];
+    }
+    $values['play_store_url'] = $playUrl;
+
     foreach (['heading_font', 'body_font', 'panel_font'] as $key) {
         $font = (string)($_POST[$key] ?? '');
         $values[$key] = isset($fonts[$font]) ? $font : $defaults[$key];
@@ -122,6 +129,7 @@ require __DIR__ . '/nav-head.php';
       <div class="cms-tab-panel" role="tabpanel" data-tab-panel="brand">
         <div class="form-group"><label class="form-label" for="st-name">Platform name</label><input class="form-control" id="st-name" name="site_name" maxlength="80" value="<?= $e($s['site_name']) ?>"><div class="form-help">Used in the header wordmark, page titles and footer. The last word is highlighted.</div></div>
         <div class="form-group"><label class="form-label" for="st-enquiry">Enquiry notification email</label><input class="form-control" type="email" id="st-enquiry" name="enquiry_email" maxlength="190" required value="<?= $e($s['enquiry_email']) ?>" placeholder="info@nsimbiimpact.com"><div class="form-help">Contact and Donor / ESO submissions are emailed here (uses the SMTP settings under System &gt; Email) and always saved under Website > Enquiries.</div></div>
+        <div class="form-group"><label class="form-label" for="st-play">Mobile app on Google Play</label><input class="form-control" type="url" id="st-play" name="play_store_url" maxlength="300" value="<?= $e($s['play_store_url']) ?>" placeholder="https://play.google.com/store/apps/details?id=nsimbiimpact.com"><div class="form-help">Shown as a &ldquo;Get it on Google Play&rdquo; button in the website header and footer. Leave empty to use the default Nsimbi Impact app link.</div></div>
         <div class="grid-2">
           <div class="form-group">
             <label class="form-label">Logo</label>
