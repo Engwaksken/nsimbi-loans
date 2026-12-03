@@ -24,6 +24,9 @@ Options -MultiViews
     RewriteCond %{REQUEST_FILENAME}.php -f
     RewriteRule ^(admin|clients|staff|startups|esos)/([A-Za-z0-9_-]+)$ $1/$2.php [L,QSA,NC]
 
+    # XML sitemap for search engines.
+    RewriteRule ^sitemap\.xml$ sitemap.php [L,NC]
+
     # Friendly routes for the client portal and sign-in page.
     RewriteRule ^login/?$ login.php [L,QSA,NC]
     RewriteRule ^apply/?$ clients/index.php [L,QSA,NC]

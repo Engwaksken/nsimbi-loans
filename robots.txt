@@ -1,0 +1,14 @@
+User-agent: *
+Disallow: /admin/
+Disallow: /staff/
+Disallow: /clients/
+Disallow: /startups/
+Disallow: /esos/
+Disallow: /ajax/
+Disallow: /includes/
+Disallow: /php/
+Disallow: /cron/
+Disallow: /storage/
+Allow: /
+
+Sitemap: https://nsimbiimpact.com/sitemap.xml

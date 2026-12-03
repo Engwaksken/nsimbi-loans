@@ -9,6 +9,7 @@ function site_public_head(string $title, string $description): string
 {
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         . '<title>' . site_e($title) . '</title><meta name="description" content="' . site_e($description) . '">'
+        . site_seo_tags($title, $description)
         . site_favicon_tags()
         . '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         . '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">'
@@ -17,6 +18,55 @@ function site_public_head(string $title, string $description): string
         . '<link rel="stylesheet" href="' . site_asset('/assets/css/site-builder.css') . '">'
         . site_public_style_tags()
         . '</head><body>';
+}
+
+/** Public base URL of the site as visitors reach it, e.g. https://nsimbiimpact.com. */
+function site_base_url(): string
+{
+    $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+    if (!preg_match('/^[a-z0-9.-]+(:[0-9]+)?$/', $host)) {
+        return rtrim(SITE_URL, '/');
+    }
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https'
+        || !in_array($host, ['localhost', '127.0.0.1'], true) && !str_starts_with($host, 'localhost:');
+    return ($https ? 'https://' : 'http://') . $host;
+}
+
+/** Search-engine and social tags: canonical URL, Open Graph, and organisation data on the homepage. */
+function site_seo_tags(string $title, string $description): string
+{
+    $s = site_settings();
+    $base = site_base_url();
+    $path = (string)(parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+    $url = $base . $path;
+    $logo = preg_match('#^https?://#i', $s['logo']) ? $s['logo'] : $base . '/' . ltrim($s['logo'], '/');
+    $html = '<meta name="robots" content="index,follow">'
+        . '<link rel="canonical" href="' . site_e($url) . '">'
+        . '<meta property="og:type" content="website">'
+        . '<meta property="og:site_name" content="' . site_e($s['site_name']) . '">'
+        . '<meta property="og:title" content="' . site_e($title) . '">'
+        . '<meta property="og:description" content="' . site_e($description) . '">'
+        . '<meta property="og:url" content="' . site_e($url) . '">'
+        . '<meta property="og:image" content="' . site_e($logo) . '">'
+        . '<meta name="twitter:card" content="summary">';
+    if ($path === '/') {
+        $data = [
+            [
+                '@context' => 'https://schema.org',
+                '@type' => 'Organization',
+                'name' => $s['site_name'],
+                'url' => $base . '/',
+                'logo' => $logo,
+                'email' => $s['enquiry_email'],
+                'address' => ['@type' => 'PostalAddress', 'streetAddress' => 'Plot 12, Corporation Rise, Bukoto', 'addressLocality' => 'Kampala', 'addressCountry' => 'UG'],
+                'sameAs' => ['https://www.facebook.com/witug/', 'https://x.com/wituganda', 'https://www.linkedin.com/company/witu/'],
+            ],
+            ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => $s['site_name'], 'url' => $base . '/'],
+        ];
+        $html .= '<script type="application/ld+json">' . json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . '</script>';
+    }
+    return $html;
 }
 
 /** Cache-busted asset URL. */
