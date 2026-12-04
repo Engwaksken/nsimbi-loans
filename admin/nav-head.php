@@ -213,6 +213,7 @@ $navSections = [
     ['site_settings.php', 'fa-palette', 'Branding & Fonts'],
   ]],
   'system' => ['System', [
+    ...((int)$role === 1 ? [['role_permissions.php', 'fa-user-lock', 'Roles & Permissions']] : []),
     ['mailbox.php', 'fa-envelope-open-text', 'Mailbox', (int)$mail_unread, 'red'],
     ['loan_messages.php', 'fa-envelope', 'Notifications', (int)$new_messages, ''],
     ['recalculate_limits.php', 'fa-calculator', 'Recalculate Loan Limits'],

@@ -400,23 +400,30 @@ function officer_apply_referrals(mysqli $conn): array
  | What a loan officer may see
  * ------------------------------------------------------------------------- */
 
-/**
- * The signed-in loan officer's id, or 0 for users who see everything.
- * Esther Kayondo is the overall loan officer and can access clients across
- * every district and client category, regardless of their assigned officer.
- */
+/** Whether this user has the configurable all-client permission. */
+function officer_has_global_client_access(mysqli $conn, int $userId): bool
+{
+    if ($userId <= 0) {
+        return false;
+    }
+    $ids = json_decode(app_setting_get($conn, 'officer_global_client_access', '[]'), true);
+    return is_array($ids) && in_array($userId, array_map('intval', $ids), true);
+}
+
+/** The signed-in officer's scope, or 0 for users who see everything. */
 function officer_scope_id(): int
 {
     if ((int)($_SESSION['role'] ?? 0) !== OFFICER_ROLE) {
         return 0;
     }
 
-    $name = strtolower(trim((string)($_SESSION['fname'] ?? '') . ' ' . (string)($_SESSION['lname'] ?? '')));
-    if ($name === 'esther kayondo') {
+    $userId = (int)($_SESSION['user_id'] ?? $_SESSION['logged_in'] ?? 0);
+    global $conn;
+    if ($conn instanceof mysqli && officer_has_global_client_access($conn, $userId)) {
         return 0;
     }
 
-    return (int)($_SESSION['user_id'] ?? $_SESSION['logged_in'] ?? 0);
+    return $userId;
 }
 
 /** SQL to add to a WHERE on loans: '' or " AND {alias}.assigned_officer_id = N". */
