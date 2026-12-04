@@ -49,32 +49,80 @@ while ($result && ($row = $result->fetch_assoc())) {
 
 require 'nav-head.php';
 ?>
-<div class="container-fluid p-3">
-    <div class="card shadow-sm">
-        <div class="card-header"><h5 class="mb-0">Roles &amp; Permissions</h5></div>
-        <div class="card-body">
-            <p class="text-muted">Manage the all-district client permission for individual Loan Officers. Selected officers can view and manage every district’s clients, including staff/members, startups, and ESO clients. Unselected officers remain limited to their assigned clients.</p>
-            <?php if ($notice !== ''): ?><div class="alert alert-<?= htmlspecialchars($noticeType, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($notice, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
-            <form method="post">
-                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
-                <?php if (!$officers): ?><div class="alert alert-info">No Loan Officer accounts were found.</div><?php endif; ?>
+<main class="container-fluid px-3 px-lg-4 py-4">
+    <header class="page-header">
+        <div>
+            <h1 class="title"><i class="fas fa-user-lock text-primary me-2" aria-hidden="true"></i>Roles &amp; Permissions</h1>
+            <p class="sub">Control which loan officers can access clients beyond their assigned districts.</p>
+        </div>
+        <span class="badge bg-light text-dark border"><i class="fas fa-shield-alt text-primary me-1" aria-hidden="true"></i>Administrator access</span>
+    </header>
+
+    <?php if ($notice !== ''): ?>
+        <div class="alert alert-<?= htmlspecialchars($noticeType, ENT_QUOTES, 'UTF-8') ?> alert-dismissible fade show" role="alert">
+            <i class="fas <?= $noticeType === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle' ?> me-2" aria-hidden="true"></i><?= htmlspecialchars($notice, ENT_QUOTES, 'UTF-8') ?>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    <?php endif; ?>
+
+    <section class="card border-0 shadow-sm mb-4" aria-labelledby="permission-overview-title">
+        <div class="card-body p-4">
+            <div class="d-flex align-items-start gap-3">
+                <div class="text-primary fs-4" aria-hidden="true"><i class="fas fa-globe-africa"></i></div>
+                <div>
+                    <h2 class="h5 mb-2" id="permission-overview-title">All-district client access</h2>
+                    <p class="text-muted mb-3">Grant this permission to a Loan Officer to view and manage clients across all districts, including customers, staff/members, startups and ESO clients. Officers without this permission continue to see only clients assigned to them.</p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <span class="badge bg-light text-dark border"><i class="fas fa-eye text-primary me-1" aria-hidden="true"></i>View all clients</span>
+                        <span class="badge bg-light text-dark border"><i class="fas fa-edit text-primary me-1" aria-hidden="true"></i>Manage all clients</span>
+                        <span class="badge bg-light text-dark border"><i class="fas fa-map-marked-alt text-primary me-1" aria-hidden="true"></i>All districts</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="card border-0 shadow-sm" aria-labelledby="officer-permissions-title">
+        <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h2 class="h5 mb-1" id="officer-permissions-title">Loan Officer permissions</h2>
+                <p class="text-muted small mb-0">Select each officer who should have organization-wide client access.</p>
+            </div>
+            <span class="badge bg-light text-dark border"><?= count($officers) ?> officer<?= count($officers) === 1 ? '' : 's' ?></span>
+        </div>
+        <form method="post">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+            <?php if (!$officers): ?>
+                <div class="card-body"><div class="alert alert-info mb-0">No Loan Officer accounts were found.</div></div>
+            <?php else: ?>
                 <div class="table-responsive">
-                    <table class="table table-striped align-middle">
-                        <thead><tr><th>Loan Officer</th><th>Email</th><th>View &amp; manage all clients</th></tr></thead>
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light"><tr><th class="ps-4">Loan Officer</th><th>Email</th><th class="text-center">All-district access</th></tr></thead>
                         <tbody>
-                        <?php foreach ($officers as $officer): $id = (int)$officer['id']; ?>
+                        <?php foreach ($officers as $officer): $id = (int)$officer['id']; $hasAccess = in_array($id, $allowed, true); ?>
                             <tr>
-                                <td><?= htmlspecialchars(trim((string)$officer['fname'] . ' ' . (string)$officer['lname']), ENT_QUOTES, 'UTF-8') ?></td>
-                                <td><?= htmlspecialchars((string)($officer['email'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
-                                <td><input class="form-check-input" type="checkbox" name="global_access[]" value="<?= $id ?>" aria-label="Grant all-client access" <?= in_array($id, $allowed, true) ? 'checked' : '' ?>></td>
+                                <td class="ps-4">
+                                    <div class="fw-semibold"><?= htmlspecialchars(trim((string)$officer['fname'] . ' ' . (string)$officer['lname']), ENT_QUOTES, 'UTF-8') ?></div>
+                                    <div class="text-muted small">Loan Officer</div>
+                                </td>
+                                <td class="text-muted"><?= htmlspecialchars((string)($officer['email'] ?? ''), ENT_QUOTES, 'UTF-8') ?: '—' ?></td>
+                                <td class="text-center">
+                                    <div class="form-check form-switch d-inline-flex align-items-center gap-2 mb-0">
+                                        <input class="form-check-input" type="checkbox" role="switch" name="global_access[]" value="<?= $id ?>" id="officer-access-<?= $id ?>" aria-label="Grant all-district access to <?= htmlspecialchars(trim((string)$officer['fname'] . ' ' . (string)$officer['lname']), ENT_QUOTES, 'UTF-8') ?>" <?= $hasAccess ? 'checked' : '' ?>>
+                                        <label class="form-check-label small <?= $hasAccess ? 'text-success fw-semibold' : 'text-muted' ?>" for="officer-access-<?= $id ?>"><?= $hasAccess ? 'Enabled' : 'Assigned clients' ?></label>
+                                    </div>
+                                </td>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>
                     </table>
                 </div>
-                <button class="btn btn-primary" type="submit">Save permissions</button>
-            </form>
-        </div>
-    </div>
-</div>
+            <?php endif; ?>
+            <div class="card-footer bg-white border-top d-flex flex-wrap justify-content-between align-items-center gap-2 px-4 py-3">
+                <span class="text-muted small"><i class="fas fa-info-circle me-1" aria-hidden="true"></i>Changes take effect on the officer’s next request.</span>
+                <button class="btn btn-primary" type="submit"><i class="fas fa-save me-2" aria-hidden="true"></i>Save permissions</button>
+            </div>
+        </form>
+    </section>
+</main>
 <?php require 'footer.php'; ?>
