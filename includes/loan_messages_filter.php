@@ -31,11 +31,12 @@ function lm_officer_sql(): string
     if ($officerId <= 0) {
         return '';
     }
+    // Loans and clients in the officer's scope, including category/district grants.
     return "(
-        loan_id IN (SELECT id FROM loan WHERE assigned_officer_id = {$officerId})
+        loan_id IN (SELECT ol.id FROM loan ol WHERE 1 = 1" . officer_loan_sql('ol') . ")
         OR (COALESCE(loan_id, 0) = 0 AND (
-            user_id IN (SELECT user_id FROM customers WHERE assigned_officer_id = {$officerId})
-            OR user_id IN (SELECT user_id FROM members WHERE assigned_officer_id = {$officerId})
+            user_id IN (SELECT oc.user_id FROM customers oc WHERE 1 = 1" . officer_client_sql('oc', 'customer') . ")
+            OR user_id IN (SELECT om.user_id FROM members om WHERE 1 = 1" . officer_client_sql('om', 'member') . ")
         ))
     )";
 }

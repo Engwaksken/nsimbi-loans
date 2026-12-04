@@ -170,7 +170,7 @@ $orgLoanCols = "
         AND UPPER(COALESCE(l.status, '')) NOT IN ('PENDING', 'CLEARED', 'REJECTED', 'DELETED')) AS outstanding,
     TRIM(CONCAT(COALESCE(ou.fname, ''), ' ', COALESCE(ou.lname, ''))) AS officer_name";
 $orgFrom = "FROM organisations o LEFT JOIN user ou ON ou.id = o.assigned_officer_id
-    WHERE 1 = 1" . officer_client_sql('o') . "
+    WHERE 1 = 1" . officer_client_sql('o', 'organisation') . "
     ORDER BY o.status = 'active' DESC, o.company_name";
 officer_assignment_ensure_schema($conn);
 
@@ -405,6 +405,7 @@ require 'nav-head.php';
                         <td>
                             <div class="org-actions">
                                 <button type="button" class="btn btn-sm btn-outline-secondary" data-org-view="<?= org_json($data) ?>" title="View" aria-label="View <?= org_e($org['company_name']) ?>"><i class="fas fa-eye"></i></button>
+                                <a class="btn btn-sm btn-outline-info" href="discussion.php?kind=organisation&amp;client=<?= (int)$org['id'] ?>" title="Staff discussion" aria-label="Staff discussion about <?= org_e($org['company_name']) ?>"><i class="fas fa-comments"></i></a>
                                 <button type="button" class="btn btn-sm btn-outline-primary" data-org-edit="<?= org_json($data) ?>" title="Edit" aria-label="Edit <?= org_e($org['company_name']) ?>"><i class="fas fa-edit"></i></button>
                                 <button type="button" class="btn btn-sm btn-outline-danger" data-org-delete="<?= org_json($data) ?>" title="Delete" aria-label="Delete <?= org_e($org['company_name']) ?>"><i class="fas fa-trash"></i></button>
                             </div>

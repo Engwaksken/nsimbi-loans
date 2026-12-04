@@ -197,7 +197,7 @@ if (!function_exists('dsc_dt')) {
                     <?php foreach ($t['messages'] as $m):
                         $authorId = (int)$m['author_id'];
                         $role = $dscStaff[$authorId]['role'] ?? 0;
-                        $isNew = $t['last_read_at'] !== null && $m['created_at'] > $t['last_read_at'] && $authorId !== $dscMe;
+                        $isNew = $t['last_read_at'] !== null && $m['created_at'] >= $t['last_read_at'] && $authorId !== $dscMe;
                     ?>
                         <div class="dsc-msg<?= $authorId === $dscMe ? ' dsc-mine' : '' ?><?= $authorId === (int)($t['assigned_to'] ?? 0) ? ' dsc-assignee' : '' ?>" id="message-<?= (int)$m['id'] ?>">
                             <div class="dsc-msg-head">

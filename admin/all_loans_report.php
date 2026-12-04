@@ -178,8 +178,10 @@ function buildWhere(string $source, string $status, string $from, string $to, st
     $params = [];
     $types = '';
 
-    if (officer_scope_id() > 0) {
-        $where[] = 'l.assigned_officer_id = ' . officer_scope_id();
+    // Loan officers: their own loans plus any granted by category and district.
+    $officerScope = officer_loan_sql('l');
+    if ($officerScope !== '') {
+        $where[] = '1 = 1' . $officerScope;
     }
 
     if ($status !== 'all') {

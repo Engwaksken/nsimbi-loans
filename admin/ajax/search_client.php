@@ -27,9 +27,9 @@ $like = '%' . $q . '%';
 
 // Loan officers only find their own clients (business clients, staff borrowers, startups).
 $officerWhere = officer_scope_id() > 0
-    ? " AND (EXISTS (SELECT 1 FROM customers oc WHERE oc.user_id = u.id" . officer_client_sql('oc') . ")"
-      . " OR EXISTS (SELECT 1 FROM members om WHERE om.user_id = u.id" . officer_client_sql('om') . ")"
-      . " OR EXISTS (SELECT 1 FROM startups os WHERE os.startup_id = u.id" . officer_client_sql('os') . "))"
+    ? " AND (EXISTS (SELECT 1 FROM customers oc WHERE oc.user_id = u.id" . officer_client_sql('oc', 'customer') . ")"
+      . " OR EXISTS (SELECT 1 FROM members om WHERE om.user_id = u.id" . officer_client_sql('om', 'member') . ")"
+      . " OR EXISTS (SELECT 1 FROM startups os WHERE os.startup_id = u.id" . officer_client_sql('os', 'startup') . "))"
     : '';
 
 $sql = "

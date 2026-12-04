@@ -25,24 +25,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $notice = 'Your session expired. Please try again.';
         $noticeType = 'danger';
     } else {
-        $ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['global_access'] ?? [])), static fn($id) => $id > 0)));
-        $valid = [];
-        $result = $conn->query('SELECT id FROM user WHERE role = 2');
+        $actorId = (int)($_SESSION['user_id'] ?? $_SESSION['logged_in'] ?? 0);
+        $configs = json_decode(app_setting_get($conn, 'officer_client_permissions', '{}'), true);
+        $configs = is_array($configs) ? $configs : [];
+        // Officers that were on the submitted form (hidden officer_ids[]).
+        $postedIds = array_map('intval', (array)($_POST['officer_ids'] ?? []));
+        $result = $conn->query('SELECT id FROM user WHERE role = ' . OFFICER_ROLE);
+        $role2 = [];
         while ($result && ($row = $result->fetch_assoc())) {
-            $id = (int)$row['id'];
-            if (in_array($id, $ids, true)) {
-                $valid[] = $id;
+            $role2[(int)$row['id']] = true;
+        }
+        // Only loan officers (role 2) are saved; any other posted id is ignored.
+        foreach (array_keys($role2) as $id) {
+            if (in_array($id, $postedIds, true)) {
+                $categories = array_values(array_intersect(array_keys(OFFICER_CLIENT_TABLES), array_map('strval', (array)($_POST['categories'][$id] ?? []))));
+                $districts = array_values(array_intersect(UGANDA_DISTRICTS, array_map('strval', (array)($_POST['districts'][$id] ?? []))));
+                $configs[(string)$id] = ['categories' => $categories, 'all_districts' => isset($_POST['all_districts'][$id]), 'districts' => $districts];
+            } else {
+                // Not on the form: keep what applies today (including legacy grants) rather than revoking it.
+                $configs[(string)$id] = officer_permissions($conn, $id);
             }
         }
-        app_setting_set($conn, 'officer_global_client_access', (string)json_encode($valid), (int)($_SESSION['user_id'] ?? $_SESSION['logged_in'] ?? 0));
+        // Prune saved grants for accounts that are no longer loan officers.
+        $configs = array_intersect_key($configs, array_fill_keys(array_map('strval', array_keys($role2)), true));
+        app_setting_set($conn, 'officer_client_permissions', (string)json_encode($configs), $actorId);
+        // Legacy all-client grants stay in force for officers who still hold the role; drop the rest.
+        $legacy = json_decode(app_setting_get($conn, 'officer_global_client_access', '[]'), true);
+        $legacyKept = [];
+        foreach ((is_array($legacy) ? $legacy : []) as $legacyId) {
+            $legacyId = (int)$legacyId;
+            if (isset($role2[$legacyId]) && !in_array($legacyId, $legacyKept, true)) {
+                $legacyKept[] = $legacyId;
+            }
+        }
+        app_setting_set($conn, 'officer_global_client_access', (string)json_encode($legacyKept), $actorId);
+        // Drop the per-request cache so the page below shows what was just saved.
+        officer_permissions_cache_clear();
         $notice = 'Loan officer permissions saved.';
     }
 }
 
-$allowed = json_decode(app_setting_get($conn, 'officer_global_client_access', '[]'), true);
-$allowed = is_array($allowed) ? array_map('intval', $allowed) : [];
+$permissionMap = json_decode(app_setting_get($conn, 'officer_client_permissions', '{}'), true);
+$permissionMap = is_array($permissionMap) ? $permissionMap : [];
 $officers = [];
-$result = $conn->query('SELECT id, fname, lname, email FROM user WHERE role = 2 ORDER BY fname, lname');
+// Same active-status filter as officer_list(): inactive officers are not listed.
+$statusSql = loan_table_has_column($conn, 'user', 'status') ? ' AND COALESCE(status, 1) = 1' : '';
+$result = $conn->query('SELECT id, fname, lname, email FROM user WHERE role = ' . OFFICER_ROLE . $statusSql . ' ORDER BY fname, lname');
 while ($result && ($row = $result->fetch_assoc())) {
     $officers[] = $row;
 }
@@ -70,12 +98,10 @@ require 'nav-head.php';
             <div class="d-flex align-items-start gap-3">
                 <div class="text-primary fs-4" aria-hidden="true"><i class="fas fa-globe-africa"></i></div>
                 <div>
-                    <h2 class="h5 mb-2" id="permission-overview-title">All-district client access</h2>
-                    <p class="text-muted mb-3">Grant this permission to a Loan Officer to view and manage clients across all districts, including customers, staff/members, startups and ESO clients. Officers without this permission continue to see only clients assigned to them.</p>
+                    <h2 class="h5 mb-2" id="permission-overview-title">Configurable client access</h2>
+                    <p class="text-muted mb-3">Grant access by client category and district. Categories or districts not selected remain limited to clients assigned to the officer.</p>
                     <div class="d-flex flex-wrap gap-2">
-                        <span class="badge bg-light text-dark border"><i class="fas fa-eye text-primary me-1" aria-hidden="true"></i>View all clients</span>
-                        <span class="badge bg-light text-dark border"><i class="fas fa-edit text-primary me-1" aria-hidden="true"></i>Manage all clients</span>
-                        <span class="badge bg-light text-dark border"><i class="fas fa-map-marked-alt text-primary me-1" aria-hidden="true"></i>All districts</span>
+                        <span class="badge bg-light text-dark border">Customers</span><span class="badge bg-light text-dark border">Staff / Members</span><span class="badge bg-light text-dark border">Startups</span><span class="badge bg-light text-dark border">ESO / Organisations</span>
                     </div>
                 </div>
             </div>
@@ -86,7 +112,7 @@ require 'nav-head.php';
         <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
                 <h2 class="h5 mb-1" id="officer-permissions-title">Loan Officer permissions</h2>
-                <p class="text-muted small mb-0">Select each officer who should have organization-wide client access.</p>
+                <p class="text-muted small mb-0">Set permitted categories and districts for each officer.</p>
             </div>
             <span class="badge bg-light text-dark border"><?= count($officers) ?> officer<?= count($officers) === 1 ? '' : 's' ?></span>
         </div>
@@ -97,20 +123,22 @@ require 'nav-head.php';
             <?php else: ?>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light"><tr><th class="ps-4">Loan Officer</th><th>Email</th><th class="text-center">All-district access</th></tr></thead>
+                        <thead class="table-light"><tr><th class="ps-4">Loan Officer</th><th>Email</th><th>Categories</th><th>Districts</th></tr></thead>
                         <tbody>
-                        <?php foreach ($officers as $officer): $id = (int)$officer['id']; $hasAccess = in_array($id, $allowed, true); ?>
+                        <?php foreach ($officers as $officer): $id = (int)$officer['id']; $config = officer_permissions($conn, $id); ?>
                             <tr>
                                 <td class="ps-4">
+                                    <input type="hidden" name="officer_ids[]" value="<?= $id ?>">
                                     <div class="fw-semibold"><?= htmlspecialchars(trim((string)$officer['fname'] . ' ' . (string)$officer['lname']), ENT_QUOTES, 'UTF-8') ?></div>
                                     <div class="text-muted small">Loan Officer</div>
                                 </td>
                                 <td class="text-muted"><?= htmlspecialchars((string)($officer['email'] ?? ''), ENT_QUOTES, 'UTF-8') ?: '—' ?></td>
-                                <td class="text-center">
-                                    <div class="form-check form-switch d-inline-flex align-items-center gap-2 mb-0">
-                                        <input class="form-check-input" type="checkbox" role="switch" name="global_access[]" value="<?= $id ?>" id="officer-access-<?= $id ?>" aria-label="Grant all-district access to <?= htmlspecialchars(trim((string)$officer['fname'] . ' ' . (string)$officer['lname']), ENT_QUOTES, 'UTF-8') ?>" <?= $hasAccess ? 'checked' : '' ?>>
-                                        <label class="form-check-label small <?= $hasAccess ? 'text-success fw-semibold' : 'text-muted' ?>" for="officer-access-<?= $id ?>"><?= $hasAccess ? 'Enabled' : 'Assigned clients' ?></label>
-                                    </div>
+                                <td><div class="d-flex flex-column">
+                                    <?php foreach (OFFICER_CLIENT_TABLES as $kind => $_table): ?><label class="small"><input type="checkbox" name="categories[<?= $id ?>][]" value="<?= $kind ?>" <?= in_array($kind, $config['categories'], true) ? 'checked' : '' ?>> <?= htmlspecialchars(ucfirst($kind === 'member' ? 'Staff / Members' : ($kind === 'organisation' ? 'ESO / Organisations' : $kind)), ENT_QUOTES, 'UTF-8') ?></label><?php endforeach; ?>
+                                </div></td>
+                                <td><label class="small d-block"><input type="checkbox" name="all_districts[<?= $id ?>]" value="1" <?= $config['all_districts'] ? 'checked' : '' ?>> All districts</label><select class="form-select form-select-sm" name="districts[<?= $id ?>][]" multiple size="4">
+                                    <?php foreach (UGANDA_DISTRICTS as $district): ?><option value="<?= htmlspecialchars($district, ENT_QUOTES, 'UTF-8') ?>" <?= in_array($district, $config['districts'], true) ? 'selected' : '' ?>><?= htmlspecialchars($district, ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?>
+                                </select>
                                 </td>
                             </tr>
                         <?php endforeach; ?>

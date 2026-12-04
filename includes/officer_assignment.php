@@ -16,8 +16,9 @@ declare(strict_types=1);
  *
  * Each client (customers, members, startups, organisations) has
  * assigned_officer_id, and each loan has loan.assigned_officer_id = the
- * client's officer. Loan officers (role 2) only see their own clients and
- * loans; administrators see everything.
+ * client's officer. Loan officers (role 2) see their own clients and loans,
+ * plus any client categories and districts an administrator has granted
+ * (Roles & Permissions). Administrators see everything.
  */
 
 require_once __DIR__ . '/loan_offers.php';   // app_setting_get/set
@@ -400,14 +401,60 @@ function officer_apply_referrals(mysqli $conn): array
  | What a loan officer may see
  * ------------------------------------------------------------------------- */
 
-/** Whether this user has the configurable all-client permission. */
-function officer_has_global_client_access(mysqli $conn, int $userId): bool
+/**
+ * Per-request cache of officer_permissions(), keyed by user id. Reset with
+ * officer_permissions_cache_clear() after the permissions are saved.
+ *
+ * @return array<int, array{categories: string[], all_districts: bool, districts: string[]}>
+ */
+function &officer_permissions_cache(): array
+{
+    static $cache = [];
+    return $cache;
+}
+
+function officer_permissions_cache_clear(): void
+{
+    $cache =& officer_permissions_cache();
+    $cache = [];
+}
+
+/** Per-officer scope configuration, stored without schema changes (cached per request). */
+function officer_permissions(mysqli $conn, int $userId): array
 {
     if ($userId <= 0) {
-        return false;
+        return ['categories' => [], 'all_districts' => false, 'districts' => []];
     }
-    $ids = json_decode(app_setting_get($conn, 'officer_global_client_access', '[]'), true);
-    return is_array($ids) && in_array($userId, array_map('intval', $ids), true);
+    $cache =& officer_permissions_cache();
+    if (!isset($cache[$userId])) {
+        $cache[$userId] = officer_permissions_load($conn, $userId);
+    }
+    return $cache[$userId];
+}
+
+/** Stored scope for one officer, before caching (see officer_permissions()). */
+function officer_permissions_load(mysqli $conn, int $userId): array
+{
+    $empty = ['categories' => [], 'all_districts' => false, 'districts' => []];
+    $all = json_decode(app_setting_get($conn, 'officer_client_permissions', '{}'), true);
+    $p = is_array($all) && isset($all[$userId]) && is_array($all[$userId]) ? $all[$userId] : null;
+    // Preserve previously granted all-client settings when the new setting has not been configured.
+    if ($p === null) {
+        $legacy = json_decode(app_setting_get($conn, 'officer_global_client_access', '[]'), true);
+        if (is_array($legacy) && in_array($userId, array_map('intval', $legacy), true)) {
+            return ['categories' => array_keys(OFFICER_CLIENT_TABLES), 'all_districts' => true, 'districts' => []];
+        }
+        return $empty;
+    }
+    $categories = array_values(array_intersect(array_keys(OFFICER_CLIENT_TABLES), array_map('strval', (array)($p['categories'] ?? []))));
+    $districts = [];
+    foreach ((array)($p['districts'] ?? []) as $district) {
+        $name = location_district((string)$district);
+        if ($name !== '') {
+            $districts[] = $name;
+        }
+    }
+    return ['categories' => $categories, 'all_districts' => !empty($p['all_districts']), 'districts' => array_values(array_unique($districts))];
 }
 
 /** The signed-in officer's scope, or 0 for users who see everything. */
@@ -416,45 +463,215 @@ function officer_scope_id(): int
     if ((int)($_SESSION['role'] ?? 0) !== OFFICER_ROLE) {
         return 0;
     }
-
-    $userId = (int)($_SESSION['user_id'] ?? $_SESSION['logged_in'] ?? 0);
-    global $conn;
-    if ($conn instanceof mysqli && officer_has_global_client_access($conn, $userId)) {
-        return 0;
-    }
-
-    return $userId;
+    return (int)($_SESSION['user_id'] ?? $_SESSION['logged_in'] ?? 0);
 }
 
-/** SQL to add to a WHERE on loans: '' or " AND {alias}.assigned_officer_id = N". */
+/**
+ * SQL to add to a WHERE on loans: '' or " AND (...)". A loan is in scope when
+ * it is assigned to the officer, or it is of a permitted category (loan.client_type)
+ * whose client is in a permitted district. A full grant (every category and
+ * every district, including legacy grants) applies no restriction.
+ */
 function officer_loan_sql(string $alias = 'l'): string
 {
     $id = officer_scope_id();
-    return $id > 0 ? " AND {$alias}.assigned_officer_id = {$id}" : '';
+    if ($id <= 0) {
+        return '';
+    }
+    global $conn;
+    if (!$conn instanceof mysqli) {
+        return " AND {$alias}.assigned_officer_id = {$id}";
+    }
+    $p = officer_permissions($conn, $id);
+    if ($p['all_districts'] && count($p['categories']) === count(OFFICER_CLIENT_TABLES)) {
+        return '';
+    }
+    $terms = [];
+    foreach ($p['categories'] as $kind) {
+        if (!$p['all_districts'] && !$p['districts']) {
+            continue;
+        }
+        $terms[] = officer_loan_client_sql($conn, $kind, $alias, $p['all_districts'] ? null : $p['districts']);
+    }
+    return ' AND (' . $alias . ".assigned_officer_id = {$id}" . ($terms ? ' OR ' . implode(' OR ', $terms) : '') . ')';
 }
 
-/** SQL to add to a WHERE on a client table (customers/members/startups/organisations). */
-function officer_client_sql(string $alias): string
+/**
+ * One permitted category as a loan predicate. The loan must be of this category
+ * (loan.client_type, normalised as in officer_loan_client()), its client must
+ * exist in the category's client table (matched by client_id), and, when
+ * $districts is given, that client must be in one of them. client_id values
+ * overlap across categories, so the type check is what stops a customer grant
+ * exposing a startup loan, and the reverse.
+ *
+ * @param string[]|null $districts null for all districts
+ */
+function officer_loan_client_sql(mysqli $conn, string $kind, string $alias, ?array $districts): string
 {
-    $id = officer_scope_id();
-    return $id > 0 ? " AND {$alias}.assigned_officer_id = {$id}" : '';
+    $table = OFFICER_CLIENT_TABLES[$kind];
+    $typeSql = "LOWER(TRIM(COALESCE({$alias}.client_type, ''))) = '{$kind}'";
+    if ($kind === 'organisation') {
+        // Organisation loans: client_type 'organisation', with client_id = organisations.id (or organisation_id).
+        $guard = $typeSql;
+        $link = "x.id = COALESCE({$alias}.organisation_id, {$alias}.client_id)";
+    } else {
+        // Organisation loans are never a person's loan (see officer_loan_client()).
+        $guard = "{$alias}.organisation_id IS NULL AND {$typeSql}";
+        if ($kind === 'startup') {
+            // Loans store startups.id, or startups.startup_id on older records.
+            $link = "x.id = {$alias}.client_id";
+            if (loan_table_has_column($conn, 'startups', 'startup_id')) {
+                $link = "(x.id = {$alias}.client_id OR x.startup_id = {$alias}.client_id)";
+            }
+        } else {
+            $link = "x.user_id = {$alias}.client_id";
+        }
+    }
+    $districtSql = $districts === null ? '' : ' AND ' . officer_district_predicate($conn, $kind, 'x', $districts);
+    return "({$guard} AND EXISTS (SELECT 1 FROM `{$table}` x WHERE {$link}{$districtSql}))";
 }
 
-/** Stop the page when a loan officer opens a loan that isn't theirs. */
-function officer_require_loan(mysqli $conn, int $loanId): void
+/**
+ * SQL to add to a WHERE on a client table (customers/members/startups/organisations).
+ * Returns '' when the officer has the category for every district, otherwise a
+ * restriction to their own clients plus, for granted districts, the clients in them.
+ *
+ * $kind is the category (customer|member|startup|organisation). Pass it
+ * explicitly wherever the alias is short or ambiguous (c, m, s, o, oc, ...).
+ * When omitted it is inferred from the table name or a known alias.
+ */
+function officer_client_sql(string $alias, ?string $kind = null): string
 {
     $id = officer_scope_id();
     if ($id <= 0) {
+        return '';
+    }
+    global $conn;
+    if (!$conn instanceof mysqli) {
+        return " AND {$alias}.assigned_officer_id = {$id}";
+    }
+    if ($kind === null) {
+        foreach (OFFICER_CLIENT_TABLES as $k => $table) {
+            if ($alias === $table || preg_match('/(?:^|\.)' . preg_quote($table, '/') . '$/i', $alias)) {
+                $kind = $k;
+                break;
+            }
+        }
+        // Known query aliases, by the table they select from.
+        $map = ['c' => 'customer', 'customers' => 'customer', 'm' => 'member', 'members' => 'member', 's' => 'startup', 'startups' => 'startup', 'o' => 'organisation', 'organisations' => 'organisation', 'oc' => 'customer', 'om' => 'member', 'os' => 'startup'];
+        $kind ??= $map[$alias] ?? null;
+    }
+    if ($kind === null || !isset(OFFICER_CLIENT_TABLES[$kind])) {
+        return " AND {$alias}.assigned_officer_id = {$id}";
+    }
+    $p = officer_permissions($conn, $id);
+    if (!in_array($kind, $p['categories'], true)) {
+        return " AND {$alias}.assigned_officer_id = {$id}";
+    }
+    if ($p['all_districts']) {
+        return ''; // this category is granted for every district: no restriction
+    }
+    $scope = "{$alias}.assigned_officer_id = {$id}";
+    if (!$p['districts']) {
+        return " AND {$scope}";
+    }
+    $predicate = officer_district_predicate($conn, $kind, $alias, $p['districts']);
+    return ' AND (' . $scope . ' OR ((' . $alias . '.assigned_officer_id IS NULL OR ' . $alias . '.assigned_officer_id <> ' . $id . ') AND ' . $predicate . '))';
+}
+
+/**
+ * Regex (no delimiters) matching a district name as a whole word in lowercased
+ * text. Used both in PHP (preg_match with '/' delimiters) and in MySQL REGEXP.
+ */
+function officer_district_regex(string $district): string
+{
+    return '(^|[^a-z])' . preg_quote(strtolower(trim($district)), '/') . '([^a-z]|$)';
+}
+
+/**
+ * SQL predicate for a client alias in a client table: the structured district
+ * (customers only) equals a permitted district exactly, or the address/location
+ * names one as a whole word. Matches officer_district_matches() in PHP.
+ */
+function officer_district_predicate(mysqli $conn, string $kind, string $alias, array $districts): string
+{
+    $dc = $kind === 'customer' ? "LOWER(TRIM(COALESCE({$alias}.district,'')))" : "''";
+    $lc = match ($kind) { 'member' => "COALESCE({$alias}.home_address,'')", 'startup','organisation' => "COALESCE({$alias}.company_location,'')", default => "COALESCE({$alias}.location,'')" };
+    $checks = [];
+    foreach ($districts as $district) {
+        $name = strtolower(trim((string)$district));
+        if ($name === '') {
+            continue;
+        }
+        // Regex metacharacters are escaped first (officer_district_regex), then the whole pattern is SQL-escaped.
+        $exact = $conn->real_escape_string($name);
+        $pattern = $conn->real_escape_string(officer_district_regex($name));
+        $checks[] = "({$dc} = '{$exact}' OR LOWER({$lc}) REGEXP '{$pattern}')";
+    }
+    return $checks ? '(' . implode(' OR ', $checks) . ')' : '0 = 1';
+}
+
+/**
+ * PHP twin of officer_district_predicate(): does this client fall in one of
+ * the permitted districts? $district is the structured district (customers
+ * only; '' for other kinds) and $location the address for the kind.
+ *
+ * @param string[] $districts
+ */
+function officer_district_matches(string $kind, string $district, string $location, array $districts): bool
+{
+    $structured = $kind === 'customer' ? strtolower(trim($district)) : '';
+    $place = strtolower($location);
+    foreach ($districts as $name) {
+        $name = strtolower(trim((string)$name));
+        if ($name === '') {
+            continue;
+        }
+        if ($structured === $name) {
+            return true;
+        }
+        if (preg_match('/' . officer_district_regex($name) . '/', $place) === 1) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Stop the page when a loan officer opens a loan that isn't theirs. A loan that
+ * doesn't exist is not refused here: the page's own not-found handling applies.
+ */
+function officer_require_loan(mysqli $conn, int $loanId): void
+{
+    if (officer_scope_id() <= 0) {
         return;
     }
-    $stmt = $conn->prepare('SELECT assigned_officer_id FROM loan WHERE id = ? LIMIT 1');
+    $stmt = $conn->prepare('SELECT id FROM loan WHERE id = ? LIMIT 1');
+    $stmt->bind_param('i', $loanId);
+    $stmt->execute();
+    $exists = $stmt->get_result()->fetch_assoc() !== null;
+    $stmt->close();
+    if ($exists && !officer_may_access_loan($conn, $loanId)) {
+        officer_forbidden();
+    }
+}
+
+/**
+ * True for non-officers, or when the loan is in the signed-in officer's scope:
+ * assigned to them, or granted by category and district (officer_loan_sql()).
+ * Use this rather than comparing loan.assigned_officer_id with officer_scope_id().
+ */
+function officer_may_access_loan(mysqli $conn, int $loanId): bool
+{
+    if (officer_scope_id() <= 0) {
+        return true;
+    }
+    $stmt = $conn->prepare('SELECT id FROM loan WHERE id = ?' . officer_loan_sql('loan') . ' LIMIT 1');
     $stmt->bind_param('i', $loanId);
     $stmt->execute();
     $row = $stmt->get_result()->fetch_assoc();
     $stmt->close();
-    if ($row && (int)$row['assigned_officer_id'] !== $id) {
-        officer_forbidden();
-    }
+    return $row !== null;
 }
 
 /**
@@ -480,8 +697,26 @@ function officer_may_access_client(mysqli $conn, string $kind, int $clientId): b
         return false;
     }
     $key = in_array($kind, ['customer', 'member'], true) ? 'user_id' : 'id';
+    $p = officer_permissions($conn, $id);
     $rows = officer_client_rows($conn, $kind, "{$key} = " . $clientId, 1);
-    return $rows && (int)$rows[0]['assigned_officer_id'] === $id;
+    if (!$rows) {
+        return false;
+    }
+    $row = $rows[0];
+    if ((int)($row['assigned_officer_id'] ?? 0) === $id) {
+        return true;
+    }
+    if (!in_array($kind, $p['categories'], true)) {
+        return false;
+    }
+    if ($p['all_districts']) {
+        return true;
+    }
+    if (!$p['districts']) {
+        return false;
+    }
+    // Same rules as the list SQL (officer_district_predicate); officer_client_rows() gives `location` for each kind.
+    return officer_district_matches($kind, (string)($row['district'] ?? ''), (string)($row['location'] ?? ''), $p['districts']);
 }
 
 /** For actions on any user id: an officer may only act on their own customer or staff borrower. */
@@ -493,7 +728,7 @@ function officer_require_user(mysqli $conn, int $userId): void
     }
     foreach (['customer', 'member'] as $kind) {
         $rows = officer_client_rows($conn, $kind, 'user_id = ' . $userId, 1);
-        if ($rows && (int)$rows[0]['assigned_officer_id'] === $id) {
+        if ($rows && officer_may_access_client($conn, $kind, $userId)) {
             return;
         }
     }

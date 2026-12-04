@@ -9,6 +9,7 @@ require_once __DIR__ . "/loan_audit.php";
 require_once __DIR__ . '/../includes/loan_products.php';
 require_once __DIR__ . '/../includes/loan_financing.php';
 require_once __DIR__ . '/../php/mail-function.php';
+require_once __DIR__ . '/../includes/notification_preferences.php';
 
 date_default_timezone_set('Africa/Nairobi');
 
@@ -244,7 +245,7 @@ try {
     $clientName  = $client ? trim($client['fname'] . ' ' . $client['lname']) : 'Client';
     $clientEmail = $client['email'] ?? '';
 
-    if (!empty($clientEmail)) {
+    if (!empty($clientEmail) && notification_email_allowed($conn, (int)$clientId)) {
         $methodLabel = match ($method) {
             'cash'          => 'Cash',
             'bank_transfer' => 'Bank Transfer',

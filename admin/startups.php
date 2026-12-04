@@ -34,7 +34,7 @@ $sql = "
     FROM startups s
     INNER JOIN user u ON s.startup_id = u.id
     LEFT JOIN esos e ON e.id = s.eso_id
-    WHERE u.role = 5" . officer_client_sql('s') . "
+    WHERE u.role = 5" . officer_client_sql('s', 'startup') . "
     ORDER BY s.id DESC
 ";
 

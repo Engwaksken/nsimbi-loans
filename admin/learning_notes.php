@@ -27,7 +27,7 @@ require_once dirname(__DIR__) . '/includes/bulk_delete.php';
 learning_ensure_schema($conn);
 
 // Loan officers: only their own clients.
-$scopeSql = officer_client_sql('c');
+$scopeSql = officer_client_sql('c', 'customer');
 
 if (empty($_SESSION['learning_csrf'])) {
     $_SESSION['learning_csrf'] = bin2hex(random_bytes(32));

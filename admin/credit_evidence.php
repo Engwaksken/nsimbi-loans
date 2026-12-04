@@ -119,8 +119,8 @@ credit_ensure_schema($conn);
 $where = '1=1';
 if (officer_scope_id() > 0) {
     // Loan officers only see documents from their own clients (business clients or staff borrowers).
-    $where .= ' AND (EXISTS (SELECT 1 FROM customers oc WHERE oc.user_id = e.user_id' . officer_client_sql('oc') . ')'
-        . ' OR EXISTS (SELECT 1 FROM members om WHERE om.user_id = e.user_id' . officer_client_sql('om') . '))';
+    $where .= ' AND (EXISTS (SELECT 1 FROM customers oc WHERE oc.user_id = e.user_id' . officer_client_sql('oc', 'customer') . ')'
+        . ' OR EXISTS (SELECT 1 FROM members om WHERE om.user_id = e.user_id' . officer_client_sql('om', 'member') . '))';
 }
 $types = '';
 $params = [];

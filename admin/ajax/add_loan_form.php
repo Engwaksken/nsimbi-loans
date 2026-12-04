@@ -198,7 +198,7 @@ $customerSql = "
         ON u.id = c.user_id
     WHERE u.status = 1
       AND c.active = 1
-      {$customerDuplicateCondition}" . officer_client_sql('c') . "
+      {$customerDuplicateCondition}" . officer_client_sql('c', 'customer') . "
     ORDER BY
         u.fname ASC,
         u.lname ASC
@@ -303,7 +303,7 @@ $memberSql = "
     INNER JOIN user u
         ON u.id = m.user_id
     WHERE u.status = 1
-      {$memberDuplicateCondition}" . officer_client_sql('m') . "
+      {$memberDuplicateCondition}" . officer_client_sql('m', 'member') . "
     ORDER BY
         u.fname ASC,
         u.lname ASC
@@ -416,7 +416,7 @@ $startupSql = "
     FROM startups s
     WHERE 1 = 1
       {$startupStatusCondition}
-      {$startupDuplicateCondition}" . officer_client_sql('s') . "
+      {$startupDuplicateCondition}" . officer_client_sql('s', 'startup') . "
     ORDER BY
         s.company_name ASC,
         s.ceo_name ASC
@@ -476,7 +476,7 @@ $totalEligible = count($customers)
 
 // Keep organisation clients distinct from startup applicants.
 if (addLoanTableHasColumn($conn, 'organisations', 'id')) {
-    $organisationResult = $conn->query("SELECT o.id, o.company_name, o.ceo_name, o.phone FROM organisations o WHERE o.status = 'active'" . officer_client_sql('o') . " ORDER BY o.company_name");
+    $organisationResult = $conn->query("SELECT o.id, o.company_name, o.ceo_name, o.phone FROM organisations o WHERE o.status = 'active'" . officer_client_sql('o', 'organisation') . " ORDER BY o.company_name");
     if ($organisationResult) {
         while ($row = $organisationResult->fetch_assoc()) {
             $organisations[] = [

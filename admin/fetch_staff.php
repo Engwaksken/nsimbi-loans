@@ -9,7 +9,7 @@ $sql = "
     FROM members m
     INNER JOIN user u ON m.user_id = u.id
     LEFT JOIN loan l ON l.client_id = u.id AND l.status IN ('PENDING','OUTSTANDING','OVERDUE')
-    WHERE u.status = 1 AND l.id IS NULL" . officer_client_sql('m') . "
+    WHERE u.status = 1 AND l.id IS NULL" . officer_client_sql('m', 'member') . "
     ORDER BY u.fname ASC
 ";
 

@@ -9,6 +9,7 @@ require_once __DIR__ . "/loan_audit.php";
 require_once __DIR__ . '/../php/mail-function.php';
 require_once __DIR__ . '/../includes/loan_offers.php';
 require_once __DIR__ . '/../includes/loan_notifications.php';
+require_once __DIR__ . '/../includes/notification_preferences.php';
 loan_offers_ensure_schema($conn);
 
 if (!$conn) {
@@ -143,7 +144,7 @@ logLoanAudit(
     $newStatus
 );
 
-if (!empty($clientEmail)) {
+if (!empty($clientEmail) && notification_email_allowed($conn, (int)$client_id)) {
     $methodLabel = match ($method) {
         'cash'          => 'Cash',
         'bank_transfer' => 'Bank Transfer',

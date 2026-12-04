@@ -178,7 +178,7 @@ $eligible_customer_count = scalarValue($conn, "
         WHERE l.client_id = c.user_id
         AND l.organisation_id IS NULL
         AND l.status IN ('PENDING', 'OUTSTANDING', 'OVERDUE', 'ACTIVE', 'APPROVED')
-    )" . officer_client_sql('c') . "
+    )" . officer_client_sql('c', 'customer') . "
 ");
 
 $eligible_member_count = scalarValue($conn, "
@@ -190,7 +190,7 @@ $eligible_member_count = scalarValue($conn, "
         WHERE l.client_id = m.user_id
         AND l.organisation_id IS NULL
         AND l.status IN ('PENDING', 'OUTSTANDING', 'OVERDUE', 'ACTIVE', 'APPROVED')
-    )" . officer_client_sql('m') . "
+    )" . officer_client_sql('m', 'member') . "
 ");
 
 $eligible_startup_count = scalarValue($conn, "
@@ -202,7 +202,7 @@ $eligible_startup_count = scalarValue($conn, "
         WHERE l.client_id = s.id
         AND l.organisation_id IS NULL
         AND l.status IN ('PENDING', 'OUTSTANDING', 'OVERDUE', 'ACTIVE', 'APPROVED')
-    )" . officer_client_sql('s') . "
+    )" . officer_client_sql('s', 'startup') . "
 ");
 
 $total_eligible_new_loan = $eligible_customer_count + $eligible_member_count + $eligible_startup_count;
@@ -399,7 +399,7 @@ $ec = $conn->query("
         WHERE l.client_id = c.user_id
         AND l.organisation_id IS NULL
         AND l.status IN ('PENDING', 'OUTSTANDING', 'OVERDUE', 'ACTIVE', 'APPROVED')
-    )" . officer_client_sql('c') . "
+    )" . officer_client_sql('c', 'customer') . "
     ORDER BY u.fname ASC, u.lname ASC
     LIMIT 100
 ");
@@ -425,7 +425,7 @@ $em = $conn->query("
         WHERE l.client_id = m.user_id
         AND l.organisation_id IS NULL
         AND l.status IN ('PENDING', 'OUTSTANDING', 'OVERDUE', 'ACTIVE', 'APPROVED')
-    )" . officer_client_sql('m') . "
+    )" . officer_client_sql('m', 'member') . "
     ORDER BY u.fname ASC, u.lname ASC
     LIMIT 100
 ");
@@ -450,7 +450,7 @@ $es = $conn->query("
         WHERE l.client_id = s.id
         AND l.organisation_id IS NULL
         AND l.status IN ('PENDING', 'OUTSTANDING', 'OVERDUE', 'ACTIVE', 'APPROVED')
-    )" . officer_client_sql('s') . "
+    )" . officer_client_sql('s', 'startup') . "
     ORDER BY s.company_name ASC
     LIMIT 100
 ");

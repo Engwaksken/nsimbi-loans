@@ -268,15 +268,55 @@ function discussion_client_name(mysqli $conn, string $kind, int $clientId): stri
     return $cache[$key] = ($name !== '' ? $name : 'Client #' . $clientId);
 }
 
-/** Borrower profile page for a client kind ('' when there is none in the admin area). */
+/**
+ * Where a borrower's discussions live: their profile page, or (organisations,
+ * which have no profile page) the borrower view of discussion.php.
+ */
 function discussion_client_url(string $kind, int $clientId): string
 {
     return match ($kind) {
-        'customer'     => 'view_client.php?user_id=' . $clientId,
-        'member'       => 'staff_profile.php?user_id=' . $clientId,
-        'startup'      => 'startup_profile.php?id=' . $clientId,
+        'customer'     => 'view_client.php?user_id=' . $clientId . '&tab=discussion',
+        'member'       => 'view_staff.php?user_id=' . $clientId . '&tab=discussion',
+        'startup'      => 'startup_profile.php?id=' . $clientId . '#discussions',
+        'organisation' => 'discussion.php?kind=organisation&client=' . $clientId,
         default        => '',
     };
+}
+
+/**
+ * The borrower's loans and applications, newest first: [loan id => label].
+ * Candidates are matched on client_id / organisation_id, then each is checked
+ * with officer_loan_client() because client ids overlap across kinds.
+ */
+function discussion_client_loans(mysqli $conn, string $kind, int $clientId): array
+{
+    if ($clientId <= 0 || !isset(OFFICER_CLIENT_TABLES[$kind])) {
+        return [];
+    }
+    try {
+        $ids = [$clientId];
+        if ($kind === 'startup' && loan_table_has_column($conn, 'startups', 'startup_id')) {
+            $legacy = (int)(discussion_rows($conn, 'SELECT startup_id FROM startups WHERE id = ? LIMIT 1', 'i', [$clientId])[0]['startup_id'] ?? 0);
+            if ($legacy > 0) {
+                $ids[] = $legacy;
+            }
+        }
+        $in = implode(',', array_map('intval', array_unique($ids)));
+        $orgSql = $kind === 'organisation' && loan_table_has_column($conn, 'loan', 'organisation_id')
+            ? " OR organisation_id = {$clientId}" : '';
+        $rows = discussion_rows($conn, "SELECT * FROM loan WHERE (client_id IN ({$in}){$orgSql}) ORDER BY id DESC LIMIT 100");
+        $out = [];
+        foreach ($rows as $loan) {
+            [$k, $c] = officer_loan_client($conn, $loan);
+            if ($k === $kind && $c === $clientId) {
+                $out[(int)$loan['id']] = discussion_loan_label($loan);
+            }
+        }
+        return $out;
+    } catch (Throwable $e) {
+        error_log('discussion_client_loans failed: ' . $e->getMessage());
+        return [];
+    }
 }
 
 /** Page that opens one discussion (relative to admin/). */
@@ -372,10 +412,20 @@ function discussion_can_access(mysqli $conn, array $d): bool
     return $inScope || discussion_is_participant($conn, $d, discussion_me());
 }
 
+/** Is there a borrower of this kind with this id? */
+function discussion_client_exists(mysqli $conn, string $kind, int $clientId): bool
+{
+    if ($clientId <= 0 || !isset(OFFICER_CLIENT_TABLES[$kind])) {
+        return false;
+    }
+    $key = in_array($kind, ['customer', 'member'], true) ? 'user_id' : 'id';
+    return (bool)officer_client_rows($conn, $kind, "{$key} = " . $clientId, 1);
+}
+
 /** May the signed-in user start a discussion about this borrower / loan? */
 function discussion_can_start(mysqli $conn, string $kind, int $clientId, int $loanId): bool
 {
-    if (!discussion_allowed_role() || !isset(OFFICER_CLIENT_TABLES[$kind]) || $clientId <= 0) {
+    if (!discussion_allowed_role() || !discussion_client_exists($conn, $kind, $clientId)) {
         return false;
     }
     if ($loanId > 0) {
@@ -692,7 +742,7 @@ function discussion_list_for(mysqli $conn, string $kind, int $clientId, int $loa
         $d['followups'] = discussion_rows($conn, 'SELECT * FROM staff_discussion_followups WHERE discussion_id = ? ORDER BY id', 'i', [$id]);
         $read = discussion_rows($conn, 'SELECT last_read_at FROM staff_discussion_reads WHERE discussion_id = ? AND user_id = ?', 'ii', [$id, $me])[0]['last_read_at'] ?? null;
         $d['last_read_at'] = $read;
-        $d['unread'] = (int)$d['last_message_by'] !== $me && ($read === null || $read < $d['last_message_at']);
+        $d['unread'] = (int)$d['last_message_by'] !== $me && ($read === null || $read <= $d['last_message_at']);
         $out[] = $d;
     }
     return $out;
@@ -760,7 +810,7 @@ function discussion_inbox(mysqli $conn, string $view, bool $mineOnly = false, bo
     $where = match ($view) {
         'awaiting' => "d.status = 'open' AND d.assigned_to IS NOT NULL AND d.last_message_by <> d.assigned_to",
         'replied'  => "d.status = 'open' AND d.assigned_to IS NOT NULL AND d.last_message_by = d.assigned_to AND d.created_by <> d.assigned_to",
-        'unread'   => "d.last_message_by <> {$me} AND (r.last_read_at IS NULL OR r.last_read_at < d.last_message_at)",
+        'unread'   => "d.last_message_by <> {$me} AND (r.last_read_at IS NULL OR r.last_read_at <= d.last_message_at)",
         default    => '1 = 1',
     };
     if ($mineOnly) {
@@ -779,7 +829,7 @@ function discussion_inbox(mysqli $conn, string $view, bool $mineOnly = false, bo
         if (!discussion_can_access($conn, $d)) {
             continue;
         }
-        $d['unread'] = (int)$d['last_message_by'] !== $me && ($d['last_read_at'] === null || $d['last_read_at'] < $d['last_message_at']);
+        $d['unread'] = (int)$d['last_message_by'] !== $me && ($d['last_read_at'] === null || $d['last_read_at'] <= $d['last_message_at']);
         $out[] = $d;
     }
     return $out;
@@ -798,7 +848,7 @@ function discussion_badge_count(mysqli $conn, int $userId): int
         $row = discussion_rows($conn, "SELECT
             (SELECT COUNT(*) FROM staff_discussions d
                 LEFT JOIN staff_discussion_reads r ON r.discussion_id = d.id AND r.user_id = ?
-                WHERE d.last_message_by <> ? AND (r.last_read_at IS NULL OR r.last_read_at < d.last_message_at)
+                WHERE d.last_message_by <> ? AND (r.last_read_at IS NULL OR r.last_read_at <= d.last_message_at)
                   AND (d.created_by = ? OR d.assigned_to = ?
                        OR EXISTS (SELECT 1 FROM staff_discussion_messages m WHERE m.discussion_id = d.id AND m.author_id = ?))) AS unread,
             (SELECT COUNT(*) FROM staff_discussion_followups f

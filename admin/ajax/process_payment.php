@@ -13,7 +13,7 @@ $loan=$conn->query("SELECT * FROM loan WHERE id=$lid LIMIT 1")->fetch_assoc();
 if (!$loan) { echo json_encode(['success'=>false,'message'=>'Loan not found.']); exit; }
 // Loan officers may only record payments on their own loans.
 require_once __DIR__ . '/../../includes/officer_assignment.php';
-if (officer_scope_id() > 0 && (int)($loan['assigned_officer_id'] ?? 0) !== officer_scope_id()) {
+if (!officer_may_access_loan($conn, (int)$lid)) {
     http_response_code(403);
     echo json_encode(['success'=>false,'message'=>'This loan is assigned to another loan officer.']); exit;
 }

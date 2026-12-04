@@ -59,7 +59,7 @@ if ($from !== null && $to !== null && $from > $to) {
 }
 
 // ---- Dropdown options (only the officer's own clients for loan officers) ----
-$scope = officer_client_sql('c');
+$scope = officer_client_sql('c', 'customer');
 
 $typeOptions = [];
 $res = $conn->query("
