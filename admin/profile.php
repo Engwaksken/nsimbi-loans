@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require "nav-head.php";
+require_once dirname(__DIR__) . '/includes/notification_preferences.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -338,6 +339,18 @@ unset($_SESSION['message'], $_SESSION['message_type']);
                             </button>
                         </div>
                     </form>
+                </div>
+            </div>
+
+            <div class="profile-form-card">
+                <div class="profile-form-header">
+                    <h5 class="profile-form-title">
+                        <i class="fas fa-bell me-2"></i>Notifications
+                    </h5>
+                </div>
+
+                <div class="profile-form-body">
+                    <?= notification_prefs_form($conn) ?>
                 </div>
             </div>
         </div>

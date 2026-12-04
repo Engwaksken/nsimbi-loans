@@ -561,6 +561,11 @@ if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
    HTML PAGE
 ============================================================ */
 require 'nav-head.php';
+
+// Staff discussion tab (includes/staff_discussions.php).
+require_once dirname(__DIR__) . '/includes/staff_discussions.php';
+[$discussionKind, $discussionClient] = officer_loan_client($conn, $loan);
+$openDiscussions = $discussionKind !== '' ? discussion_open_count($conn, $discussionKind, $discussionClient, $loan_id) : 0;
 ?>
 
 <style>
@@ -951,6 +956,22 @@ require 'nav-head.php';
                             aria-controls="add-payment"
                             aria-selected="false">
                         <i class="fas fa-plus-circle me-2"></i>Add Payment
+                    </button>
+                </li>
+            <?php endif; ?>
+
+            <?php if ($discussionKind !== ''): ?>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link"
+                            id="discussion-tab"
+                            data-bs-toggle="pill"
+                            data-bs-target="#discussion"
+                            type="button"
+                            role="tab"
+                            aria-controls="discussion"
+                            aria-selected="false">
+                        <i class="fas fa-comments me-2"></i>Discussion
+                        <?php if ($openDiscussions > 0): ?><span class="badge badge-soft-secondary ms-1"><?= (int)$openDiscussions ?></span><?php endif; ?>
                     </button>
                 </li>
             <?php endif; ?>
@@ -1422,6 +1443,25 @@ require 'nav-head.php';
                 <?php endif; ?>
             </div>
         </div>
+
+        <?php if ($discussionKind !== ''): ?>
+            <div class="tab-pane fade"
+                 id="discussion"
+                 role="tabpanel"
+                 aria-labelledby="discussion-tab">
+                <div class="loan-tab-card">
+                    <?php
+                    $dsc = [
+                        'kind'      => $discussionKind,
+                        'client_id' => $discussionClient,
+                        'loan_id'   => $loan_id,
+                        'return'    => 'view_loan.php?id=' . $loan_id . '&tab=discussion',
+                    ];
+                    require __DIR__ . '/partials/discussion-panel.php';
+                    ?>
+                </div>
+            </div>
+        <?php endif; ?>
 
         <?php if ($status !== 'CLEARED'): ?>
             <div class="tab-pane fade"

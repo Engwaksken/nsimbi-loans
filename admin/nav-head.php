@@ -41,7 +41,9 @@ if ($admin_id) {
     $q = $conn->prepare("SELECT COUNT(*) AS t FROM notifications WHERE (user_id=? OR user_id IS NULL) AND status='unread'");
     $q->bind_param("i",$admin_id); $q->execute();
     $unread_count = $q->get_result()->fetch_assoc()['t'] ?? 0; $q->close();
-    $q2 = $conn->prepare("SELECT id,title,message,type,status,DATE_FORMAT(created_at,'%b %d, %h:%i %p') AS t FROM notifications WHERE (user_id=? OR user_id IS NULL) ORDER BY created_at DESC LIMIT 8");
+    // Notifications with a link (e.g. a staff discussion) open that page via notification_open.php.
+    $notifLinkCol = loan_table_has_column($conn, 'notifications', 'link') ? 'link' : "'' AS link";
+    $q2 = $conn->prepare("SELECT id,title,message,type,status,{$notifLinkCol},DATE_FORMAT(created_at,'%b %d, %h:%i %p') AS t FROM notifications WHERE (user_id=? OR user_id IS NULL) ORDER BY created_at DESC LIMIT 8");
     $q2->bind_param("i",$admin_id); $q2->execute(); $nr = $q2->get_result();
     while ($r = $nr->fetch_assoc()) $notifications[] = $r; $q2->close();
 }
@@ -172,11 +174,15 @@ $hrLinks = (int)$role === 1
   : [
       ['my_staff_portal.php', 'fa-clipboard-list', 'My Staff Portal', $hr_my_due, 'red'],
     ];
+// Staff discussions: new messages for me plus my follow-ups that are due.
+require_once dirname(__DIR__) . '/includes/staff_discussions.php';
+$discussion_badge = $admin_id ? discussion_badge_count($conn, (int)$admin_id) : 0;
 // [label, [[href, icon, text, badge, badge class, other pages that mark it active]]]
 $navSections = [
   'loans' => ['Loans', [
     ['loans.php', 'fa-file-invoice-dollar', 'All Loans'],
     ['pending_loans.php', 'fa-hourglass-half', 'Pending', (int)$count_pending, 'red'],
+    ['discussions.php', 'fa-comments', 'Discussions', $discussion_badge, 'red', ['discussion.php']],
     ...((int)$role === 1 ? [['pending_topups.php', 'fa-plus-circle', 'Pending Top-Ups', $count_topups_admin, 'red']] : []),
     ...((int)$role === 2 ? [['officer_topup_requests.php', 'fa-plus-circle', 'Top-Up Reviews', $count_topups_officer, 'red']] : []),
     ['payment_slips.php', 'fa-receipt', 'Payment Slips', $payment_slips_pending, 'red', ['payment_slip_file.php']],
@@ -287,11 +293,12 @@ foreach ($navSections as $key => [$groupLabel, $links]):
         <?php if (empty($notifications)): ?>
           <div style="padding:1.8rem;text-align:center;color:var(--text-muted);font-size:.82rem"><i class="fas fa-bell-slash" style="display:block;font-size:1.5rem;margin-bottom:.5rem;opacity:.3"></i>No notifications</div>
         <?php else: foreach ($notifications as $n): ?>
-          <div class="notif-item <?= $n['status']==='unread'?'unread':'' ?>">
+          <?php $nTag = ($n['link'] ?? '') !== '' ? 'a' : 'div'; ?>
+          <<?= $nTag ?> class="notif-item <?= $n['status']==='unread'?'unread':'' ?>"<?= $nTag === 'a' ? ' href="notification_open.php?id=' . (int)$n['id'] . '" style="display:block;color:inherit;text-decoration:none"' : '' ?>>
             <div class="notif-item-title"><?= htmlspecialchars($n['title']) ?></div>
             <div class="notif-item-msg"><?= htmlspecialchars($n['message']) ?></div>
             <div class="notif-item-time"><?= $n['t'] ?></div>
-          </div>
+          </<?= $nTag ?>>
         <?php endforeach; endif; ?>
         <div class="notif-foot"><a href="mark_all_read">Mark all as read</a></div>
       </div>

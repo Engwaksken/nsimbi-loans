@@ -5,6 +5,7 @@ require "nav-head.php";
 require_once __DIR__ . '/../includes/loan_workflow.php';
 require_once __DIR__ . '/../includes/client_documents.php';
 require_once __DIR__ . '/../includes/credit_scoring.php';
+require_once __DIR__ . '/../includes/notification_preferences.php';
 
 /*
  * Client profile. Edits go through modals:
@@ -662,6 +663,15 @@ $locked   = '<span class="pf-lock"><i class="fas fa-lock"></i> Managed by staff<
                     <p>Use at least 8 characters and don't reuse a password from another site.</p>
                 </div>
                 <button type="button" class="btn btn-primary btn-sm" data-open="passwordModal"><i class="fas fa-key"></i> Change Password</button>
+            </div>
+
+            <div class="pf-row" id="notifications">
+                <div class="pf-row-ico"><i class="fas fa-bell"></i></div>
+                <div class="pf-row-main">
+                    <h4>Notifications</h4>
+                    <p>Choose which loan emails we send you.</p>
+                    <?= notification_prefs_form($conn, true); ?>
+                </div>
             </div>
         </section>
     </div>

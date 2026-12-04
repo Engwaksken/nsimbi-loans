@@ -449,4 +449,25 @@ $pdfUrl = 'client_loan_details.php?loan_id=' . (int)$loan_id . '&export=pdf';
     </div>
 </div>
 
+<?php
+// Staff discussion about this loan (includes/staff_discussions.php).
+require_once dirname(__DIR__) . '/includes/staff_discussions.php';
+[$discussionKind, $discussionClient] = officer_loan_client($conn, $loan);
+if ($discussionKind !== ''):
+?>
+<div class="card mt-3" id="loan-discussion">
+    <div class="card-body">
+        <?php
+        $dsc = [
+            'kind'      => $discussionKind,
+            'client_id' => $discussionClient,
+            'loan_id'   => (int)$loan_id,
+            'return'    => 'client_loan_details.php?loan_id=' . (int)$loan_id,
+        ];
+        require __DIR__ . '/partials/discussion-panel.php';
+        ?>
+    </div>
+</div>
+<?php endif; ?>
+
 <?php require "footer.php"; ?>

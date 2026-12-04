@@ -22,6 +22,8 @@ declare(strict_types=1);
  *    track it in their account (loan_notify_client_received()). Later steps
  *    (more info, offer, approval, rejection, disbursement) are emailed where
  *    they happen, each with the same tracking link (loan_notify_track_html()).
+ *    Only the application-received email checks the client's email preference
+ *    here; see notification_preferences.php for the paths that do and don't.
  *
  * Emails are queued and sent after the response has gone back to the browser
  * or app, so SMTP never slows a request down. Each job re-reads the loan
@@ -30,6 +32,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/loan_workflow.php';
+require_once __DIR__ . '/notification_preferences.php'; // each user's email / in-app choices
 
 const LOAN_NOTIFY_ROLE_ADMIN      = 1;
 const LOAN_NOTIFY_ROLE_OFFICER    = 2;
@@ -114,6 +117,9 @@ function loan_notify_client_received(mysqli $conn, int $loanId): void
         $email = $loan['_client_email'];
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return;
+        }
+        if (!notification_email_allowed($conn, (int)$loan['_client_user_id'])) {
+            return; // the client has turned off email notifications
         }
 
         $rows = ['Application' => '#' . $loanId, 'Amount requested' => loan_notify_money(loan_notify_requested($loan))];
@@ -382,15 +388,22 @@ function loan_notify_staff(mysqli $conn, array $people, string $subject, string 
             continue;
         }
         $seen[$key] = $seen['#' . $person['id']] = true;
-        if ($bell !== null) {
-            loan_notify_bell($conn, $person['id'], (int)($bell['loan_id'] ?? 0), (string)$bell['type'], (string)$bell['title'], (string)$bell['message']);
+        // Each person's own choices (Profile > Notifications); default is both on.
+        if ($bell !== null && notification_inapp_allowed($conn, (int)$person['id'])) {
+            loan_notify_bell($conn, $person['id'], (int)($bell['loan_id'] ?? 0), (string)$bell['type'], (string)$bell['title'], (string)$bell['message'], (string)($bell['link'] ?? ''));
         }
-        loan_notify_send($person['email'], $subject, $html);
+        if (notification_email_allowed($conn, (int)$person['id'])) {
+            loan_notify_send($person['email'], $subject, $html);
+        }
     }
 }
 
-/** In-app notification (admin header bell) for one staff user, writing only the columns this database has. */
-function loan_notify_bell(mysqli $conn, int $userId, int $loanId, string $type, string $title, string $message): void
+/**
+ * In-app notification (admin header bell) for one staff user, writing only the
+ * columns this database has. $link (an admin page, e.g. discussion.php?id=3)
+ * makes the notification open that page.
+ */
+function loan_notify_bell(mysqli $conn, int $userId, int $loanId, string $type, string $title, string $message, string $link = ''): void
 {
     if ($userId <= 0) {
         return;
@@ -407,6 +420,9 @@ function loan_notify_bell(mysqli $conn, int $userId, int $loanId, string $type, 
             'created_at' => [$now, 's'],
             'updated_at' => [$now, 's'],
         ];
+        if ($link !== '') {
+            $data['link'] = [mb_substr($link, 0, 255), 's'];
+        }
         $cols = [];
         $types = '';
         $params = [];
@@ -476,6 +492,8 @@ function loan_notify_load(mysqli $conn, int $loanId): ?array
         $clientId = (int)($loan['organisation_id'] ?? 0) ?: $clientId;
     }
     $loan['client_type'] = $type;
+    // Customers and staff borrowers have a login (user row), so their notification preferences apply.
+    $loan['_client_user_id'] = in_array($type, ['customer', 'member', ''], true) ? $clientId : 0;
     $client = null;
     if ($clientId > 0 && $type === 'organisation') {
         require_once __DIR__ . '/organisations.php';
