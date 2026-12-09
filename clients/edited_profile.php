@@ -100,7 +100,10 @@ try {
     $types .= 'i';
     $values[] = $user_id;
 
-    $stmt = $conn->prepare("UPDATE customers SET " . implode(', ', $sets) . " WHERE user_id = ? LIMIT 1");
+    // No LIMIT: some clients have more than one customers row, and profile.php
+    // shows the newest one. "LIMIT 1" wrote to an older row, so saves reported
+    // success but the profile never changed.
+    $stmt = $conn->prepare("UPDATE customers SET " . implode(', ', $sets) . " WHERE user_id = ?");
     $bindValues = [&$types];
     foreach ($values as &$value) {
         $bindValues[] = &$value;

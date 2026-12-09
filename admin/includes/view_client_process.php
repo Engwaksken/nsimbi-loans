@@ -210,7 +210,10 @@ if ($action === 'update_client') {
         $types   .= 'i';
         $values[] = $id;
 
-        $stmt = $conn->prepare("UPDATE `$table` SET " . implode(', ', $parts) . " WHERE `$keyCol` = ? LIMIT 1");
+        // customers can hold more than one row per user: update them all so the
+        // row a page happens to show always carries the edit.
+        $limit = $table === 'user' ? ' LIMIT 1' : '';
+        $stmt = $conn->prepare("UPDATE `$table` SET " . implode(', ', $parts) . " WHERE `$keyCol` = ?" . $limit);
         if (!$stmt) {
             throw new RuntimeException("Failed to prepare $table update: " . $conn->error);
         }
