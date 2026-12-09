@@ -377,25 +377,6 @@ require "nav-head.php";
         </p>
     </div><!-- /sp-body -->
 
-    <?php
-    // Staff discussion about this startup (includes/staff_discussions.php).
-    require_once dirname(__DIR__) . '/includes/staff_discussions.php';
-    ?>
-    <div class="card no-print" style="margin-top:1.5rem">
-        <div class="card-body">
-            <?php
-            $dsc = [
-                'kind'      => 'startup',
-                'client_id' => (int)$startup['id'],
-                'loan_id'   => 0,
-                'loans'     => discussion_client_loans($conn, 'startup', (int)$startup['id']),
-                'return'    => 'startup_profile.php?id=' . (int)$startup['id'],
-            ];
-            require __DIR__ . '/partials/discussion-panel.php';
-            ?>
-        </div>
-    </div>
-
 </div>
 
 <?php require "footer.php"; ?>

@@ -298,17 +298,6 @@ if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
                                 <i class="fas fa-money-bill-wave me-1"></i> Loan History
                             </button>
                         </li>
-                        <?php
-                        // Staff discussion tab (includes/staff_discussions.php).
-                        require_once dirname(__DIR__) . '/includes/staff_discussions.php';
-                        $openDiscussions = discussion_open_count($conn, 'member', $user_id);
-                        ?>
-                        <li class="nav-item">
-                            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#discussion" type="button">
-                                <i class="fas fa-comments me-1"></i> Discussion
-                                <?php if ($openDiscussions > 0): ?><span class="badge bg-primary ms-1"><?= (int)$openDiscussions ?></span><?php endif; ?>
-                            </button>
-                        </li>
                         <li class="nav-item">
                             <button class="nav-link" data-bs-toggle="tab" data-bs-target="#editProfile" type="button">
                                 <i class="fas fa-edit me-1"></i> Edit Profile
@@ -483,19 +472,6 @@ if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
                             </div>
                         </div>
 
-                        <div class="tab-pane fade" id="discussion">
-                            <?php
-                            $dsc = [
-                                'kind'      => 'member',
-                                'client_id' => $user_id,
-                                'loan_id'   => 0,
-                                'loans'     => discussion_client_loans($conn, 'member', $user_id),
-                                'return'    => 'view_staff.php?user_id=' . $user_id . '&tab=discussion',
-                            ];
-                            require __DIR__ . '/partials/discussion-panel.php';
-                            ?>
-                        </div>
-
                         <div class="tab-pane fade" id="editProfile">
                             <form method="post" action="edited_staff.php">
                                 <input type="hidden" name="admin" value="<?= h($user_id) ?>">
@@ -541,7 +517,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
 </div>
 
 <script>
-// ?tab=discussion (e.g. after posting) opens that tab.
+// ?tab=<pane id> opens that tab.
 document.addEventListener('DOMContentLoaded', function () {
     var tab = new URLSearchParams(window.location.search).get('tab');
     var btn = tab && document.querySelector('#staffTabs [data-bs-target="#' + tab + '"]');

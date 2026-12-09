@@ -73,7 +73,7 @@ $kindLabel = ['customer' => 'Client', 'member' => 'Staff borrower', 'startup' =>
     <div class="d-flex gap-2 flex-wrap">
         <a href="discussions.php" class="btn btn-ghost"><i class="fas fa-arrow-left"></i> All discussions</a>
         <?php if ($d && $profileUrl !== '' && $canSeeClient): ?>
-            <a href="<?= discussion_e($profileUrl) ?>" class="btn btn-ghost"><i class="fas fa-user"></i> <?= $kind === 'organisation' ? 'All about this borrower' : 'Borrower profile' ?></a>
+            <a href="<?= discussion_e($profileUrl) ?>" class="btn btn-ghost"><i class="fas fa-user"></i> <?= $kind === 'organisation' ? 'Organisations' : 'Borrower profile' ?></a>
         <?php endif; ?>
         <?php if (!$d && $kind === 'organisation'): ?>
             <a href="organisations.php" class="btn btn-ghost"><i class="fas fa-city"></i> Organisations</a>

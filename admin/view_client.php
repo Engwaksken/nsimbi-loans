@@ -248,7 +248,7 @@ $statusText = $isActive ? 'Active' : 'Blocked';
 $statusBadge = $isActive ? 'badge-success' : 'badge-danger';
 
 $activeTab = $_GET['tab'] ?? 'overview';
-$allowedTabs = ['overview', 'documents', 'loans', 'discussion', 'books', 'edit', 'password'];
+$allowedTabs = ['overview', 'documents', 'loans', 'books', 'edit', 'password'];
 
 if (!in_array($activeTab, $allowedTabs, true)) {
     $activeTab = 'overview';
@@ -284,13 +284,6 @@ $flashType = $_SESSION['message_type'] ?? 'success';
 unset($_SESSION['message'], $_SESSION['message_type']);
 $docTypes = client_doc_types();
 
-// Staff discussion tab (includes/staff_discussions.php): open discussions count.
-require_once dirname(__DIR__) . '/includes/staff_discussions.php';
-$openDiscussions = discussion_open_count($conn, 'customer', (int)$user_id);
-$discussionLoans = [];
-foreach ($loans as $loanRow) {
-    $discussionLoans[(int)$loanRow['id']] = discussion_loan_label($loanRow);
-}
 ?>
 
 <div class="page-header">
@@ -393,13 +386,6 @@ foreach ($loans as $loanRow) {
 
                 <button type="button" class="profile-tab-btn <?= $activeTab === 'loans' ? 'active' : '' ?>" data-tab="loans">
                     <i class="fas fa-file-invoice-dollar"></i> Loans
-                </button>
-
-                <button type="button" class="profile-tab-btn <?= $activeTab === 'discussion' ? 'active' : '' ?>" data-tab="discussion">
-                    <i class="fas fa-comments"></i> Discussion
-                    <?php if ($openDiscussions > 0): ?>
-                        <span class="badge badge-primary" style="margin-left:.3rem"><?= $openDiscussions ?></span>
-                    <?php endif; ?>
                 </button>
 
                 <a
@@ -702,19 +688,6 @@ foreach ($loans as $loanRow) {
                             </tbody>
                         </table>
                     </div>
-                </section>
-
-                <section class="profile-tab-pane <?= $activeTab === 'discussion' ? 'active' : '' ?>" id="tab-discussion">
-                    <?php
-                    $dsc = [
-                        'kind'      => 'customer',
-                        'client_id' => (int)$user_id,
-                        'loan_id'   => 0,
-                        'loans'     => $discussionLoans,
-                        'return'    => 'view_client.php?user_id=' . (int)$user_id . '&tab=discussion',
-                    ];
-                    require __DIR__ . '/partials/discussion-panel.php';
-                    ?>
                 </section>
 
                 <?php if ($books !== null): ?>

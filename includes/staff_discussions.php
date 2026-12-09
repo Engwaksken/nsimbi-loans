@@ -269,16 +269,16 @@ function discussion_client_name(mysqli $conn, string $kind, int $clientId): stri
 }
 
 /**
- * Where a borrower's discussions live: their profile page, or (organisations,
- * which have no profile page) the borrower view of discussion.php.
+ * The borrower's profile page. Discussions are not shown on profile pages,
+ * only on loan pages, the Discussions inbox and discussion.php.
  */
 function discussion_client_url(string $kind, int $clientId): string
 {
     return match ($kind) {
-        'customer'     => 'view_client.php?user_id=' . $clientId . '&tab=discussion',
-        'member'       => 'view_staff.php?user_id=' . $clientId . '&tab=discussion',
-        'startup'      => 'startup_profile.php?id=' . $clientId . '#discussions',
-        'organisation' => 'discussion.php?kind=organisation&client=' . $clientId,
+        'customer'     => 'view_client.php?user_id=' . $clientId,
+        'member'       => 'view_staff.php?user_id=' . $clientId,
+        'startup'      => 'startup_profile.php?id=' . $clientId,
+        'organisation' => 'organisations.php',
         default        => '',
     };
 }
