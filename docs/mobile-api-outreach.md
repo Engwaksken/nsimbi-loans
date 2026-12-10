@@ -269,11 +269,27 @@ map keyed by field:
 
 Duplicate username, email, phone or NIN is still 409.
 
+The National ID photos (`id_front`, `id_back`) and the selfie (`image_url`)
+are saved in `storage/signup/`, which the web server never serves
+(`storage/.htaccess`). The database keeps `storage/signup/<file>`, and web
+pages link to it through `/file.php`, which shows the photo only to a
+signed-in administrator, a loan officer who may open that client, or the
+member it belongs to (`includes/private_uploads.php`). Business photos and
+the licence stay in `uploads/`; photos saved before this change stay where
+they are. The existing app shows the default avatar for new members'
+selfies, as it loads them from a public URL.
+
+At most 3 attempts a day per phone number and 30 an hour per IP address
+reach the duplicate checks and saving; more get 429 (the phone limit with
+an `errors.phone` message). Attempts are kept two days in
+`signup_attempts`, created on first use. Change the limits with
+`SIGNUP_LIMIT_PER_PHONE_DAY` and `SIGNUP_LIMIT_PER_IP_HOUR` in `.env`.
+
 ## Database
 
 New tables `outreach_plans`, `outreach_plan_items` and `travel_logs` are
 created on first use (`includes/outreach.php`), and `password_change_fails`
-by `includes/password_change.php`. The same DDL with a rollback
+by `includes/password_change.php`, and `signup_attempts` by `add_client`. The same DDL with a rollback
 is in `admin/outreach-travel.sql`. No existing table is altered.
 
 ## Verification
@@ -283,9 +299,10 @@ API and a disposable database: each audience's access boundaries, ownership,
 validation, duplicate plans and idempotent trips. See the header of the file
 for how to run it.
 
-`tests/register_test.php` runs 22 checks on `add_client`: each refusal, that
-refusals leave no account or files, and that the new account signs in with
-its password as typed.
+`tests/register_test.php` runs 41 checks on `add_client`: each refusal, that
+refusals leave no account or files, that the new account signs in with
+its password as typed, that ID photos and the selfie are only shown through
+the viewer to those allowed, and both sign-up limits.
 
 `tests/client_contact_test.php` runs 16 checks on `update_client_contact`
 in the same way, after the outreach test has created its fixtures.

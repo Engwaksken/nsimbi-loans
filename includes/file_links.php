@@ -11,11 +11,15 @@ declare(strict_types=1);
  *   website sign-up, loan collateral <root>/clients/uploads/
  *   admin "Add client"               <root>/admin/uploads/
  *   staff sign-up                    <root>/staff/uploads/
+ *   app sign-up ID photos and selfie <root>/storage/signup/ (private, see
+ *                                    private_uploads.php; linked via file.php)
  * These helpers find the file where it really is and return a link relative
  * to the admin folder, so it works whether the site is at / or /loans/.
  */
 
 const STORED_FILE_DIRS = ['clients', '', 'admin', 'staff'];
+
+require_once __DIR__ . '/private_uploads.php';
 
 function stored_file_root(): string
 {
@@ -76,6 +80,10 @@ function stored_file_url(?string $path, array $prefer = []): ?string
     }
     if (preg_match('#^https?://#i', $path)) {
         return $path;
+    }
+    // Protected sign-up photos are only shown through the signed-in viewer.
+    if (private_upload_is_path($path)) {
+        return private_upload_abs($path) === null ? null : private_upload_url($path);
     }
     $found = stored_file_locate($path, $prefer);
     if ($found === null) {

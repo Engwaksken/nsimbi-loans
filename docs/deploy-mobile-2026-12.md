@@ -92,7 +92,7 @@ outreach_api.php               tests/.htaccess             tests/client_contact_
 startup_eso_api.php            includes/upload_files.php   tests/startup_eso_api_test.php
 includes/password_change.php   tests/change_password_test.php
 tests/outreach_api_test.php    tests/smoke_live.php        docs/deploy-mobile-2026-12.md
-tests/register_test.php
+tests/register_test.php        file.php                    includes/private_uploads.php
 ```
 
 Changed:
@@ -113,7 +113,7 @@ clients/footer.php  clients/partials/books-dashboard-view.php
 includes/form-submit.php  includes/newsletter.php  includes/officer_assignment.php
 includes/payment_slips.php  includes/loan_financing.php  includes/startup_applications.php
 esos/dashboard.php  startups/change-password.php
-admin/view_client.php  admin/includes/view_client_process.php
+admin/view_client.php  admin/includes/view_client_process.php  includes/file_links.php
 staff/footer.php  staff/requested_loan.php
 ```
 
@@ -122,7 +122,8 @@ staff/footer.php  staff/requested_loan.php
 You don't need to do anything here. The three outreach tables are created
 the first time an officer opens the plan or trips screen, and
 `password_change_fails` (wrong current passwords when changing a password
-in the app) the first time someone changes a password in the app. No existing table is
+in the app) the first time someone changes a password in the app, and
+`signup_attempts` (the sign-up limit) at the first sign-up. No existing table is
 changed. To create them in advance, run `admin/outreach-travel.sql` in
 phpMyAdmin; it only creates tables that don't already exist.
 
@@ -177,6 +178,15 @@ Then check by hand:
   sees "The password must be at least 8 characters." and can change it.
   Passwords are no longer trimmed at sign-up, so a password with a space at
   either end now works for sign-in.
+- New members' National ID photos and selfie are saved in `storage/signup/`
+  (created by PHP; `storage/` must stay writable, as it already is for client
+  documents) and are never served directly. Staff see them on the client
+  pages as before, through `file.php`. Check `storage/.htaccess` is on the
+  server: the smoke test checks it. The current Android app shows the
+  default avatar instead of a new member's selfie.
+- Sign-up allows 3 attempts a day per phone number and 30 an hour per IP
+  address; more get "Too many sign-up attempts...". Change with
+  `SIGNUP_LIMIT_PER_PHONE_DAY` / `SIGNUP_LIMIT_PER_IP_HOUR` in `.env`.
 
 - Before this change, any signed-in account could use the client features of
   the mobile API. Now only clients (roles 3 and 4) can. If a staff, startup

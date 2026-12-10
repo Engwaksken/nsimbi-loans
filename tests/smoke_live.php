@@ -113,6 +113,10 @@ foreach ([
     [$s] = http('GET', "$base/$path");
     check("$path is gone", $s === 404 || $s === 403, "HTTP $s: delete it from the server");
 }
+[$s] = http('GET', "$base/storage/index.html");
+check('storage/ (sign-up ID photos and selfies) cannot be opened from the web', $s === 403, "HTTP $s: storage/.htaccess missing?");
+[$s] = http('GET', "$base/file.php?p=" . rawurlencode('storage/signup/x_id_front.jpg'));
+check('the sign-up photo viewer refuses someone not signed in', $s === 403, "HTTP $s");
 foreach (['tests/outreach_api_test.php', 'tests/startup_eso_api_test.php', 'tests/change_password_test.php', 'tests/smoke_live.php', '.env', 'error_log', 'startups/error_log', 'admin/error_log', 'includes/error_log'] as $path) {
     [$s] = http('GET', "$base/$path");
     check("$path cannot be opened from the web", $s === 403 || $s === 404, "HTTP $s");
