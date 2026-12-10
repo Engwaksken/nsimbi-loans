@@ -1,0 +1,166 @@
+# Mobile API: audiences, outreach plans and travel logs
+
+Applies to `api.php`. Every call is `POST {base}api.php` with a JSON body that
+includes `action` (form-encoded bodies also work). Authenticated calls send
+`Authorization: Bearer <token>` from `login`.
+
+## Audiences and access
+
+| `user.role` | `audience` | Uses in the app | Mobile actions allowed |
+|---|---|---|---|
+| 2 loan officer | `staff` | weekly outreach plans, travel logs | `officer_*`, `whoami` |
+| 3 client, 4 staff borrower | `client` | existing client features | existing client actions, `whoami` |
+| 5 startup | `startup` | information screen only (v1) | `whoami` |
+| 7 ESO | `eso` | information screen only (v1) | `whoami` |
+| 1 admin, 6 accountant | `back_office` | told to use the website | `whoami` |
+
+Rules enforced on the server for every authenticated action:
+
+- The token must be valid and unexpired, and the account must still exist and
+  be active (`user.status = 1`). Otherwise **401** (bad token) or **403**
+  (inactive).
+- The account's **current role from the database** (not the role in the
+  token) must be allowed for the action. Otherwise **403** "This account
+  cannot use this feature."
+- Identity is the token's `sub` only. An `officer_id`, `user_id` or similar
+  field in a request body is ignored.
+- An officer can only read and change their own plans and trips, and can only
+  link a plan item or trip to a client or startup in their scope. That scope
+  is the same as on the website: records assigned to the officer, plus any
+  category or district grants an admin has given them in Roles & Permissions.
+- Admins and accountants see all officers' plans and trips on the website
+  (Finance → Travel Logs, `admin/travel_logs.php`). There is no management
+  data in the mobile API.
+- Clients, startups and ESOs cannot call any `officer_*` action. Stipend
+  amounts, travel logs and plans are never returned to them.
+
+## Response shape
+
+As in the rest of `api.php`: `status` (`"success"`/`"error"`), `success`
+(bool), `message`, and `data`. New in these actions:
+
+- `code`: `validation` (422), `conflict` (409), `not_found` (404) or `server` (500).
+- `errors`: on 422, an object of field → message, ready to show under the
+  field. Plan item fields are keyed `items.<index>.<field>`, e.g.
+  `items.2.location`.
+
+`api.php` encodes with `JSON_NUMERIC_CHECK`, so numeric-looking strings (a
+note that is just "100", a target like "5") arrive as numbers. Parse text
+fields with `toString()`.
+
+Dates are `YYYY-MM-DD`; times are `YYYY-MM-DD HH:MM[:SS]`, Uganda time (EAT,
+UTC+3, no daylight saving). Amounts are whole Uganda shillings (integers).
+
+## Actions
+
+### `login` (changed)
+The `user` object now also has `audience` (see the table). Nothing else changed.
+
+### `whoami` (new, any role)
+`data`: `{id, role, audience, username, email, fname, lname}`. Use it on
+app start to check a stored token and pick the experience.
+
+### `officer_outreach_options`
+`data`:
+```json
+{
+  "activities": [{"code": "client_visit", "label": "Client visit"}, ...],
+  "transport":  [{"code": "boda", "label": "Boda boda"}, ...],
+  "outcomes":   [{"code": "met", "label": "Met the client or startup"}, ...],
+  "max_amount": 1000000, "max_age_days": 31,
+  "this_week_start": "2026-12-07", "earliest_week_start": "2026-11-30",
+  "latest_week_start": "2027-02-01", "server_time": "2026-12-10 13:06:31"
+}
+```
+Codes: activities `client_visit, startup_visit, recruitment, loan_follow_up,
+repayment_follow_up, training, eso_meeting, other`; transport `boda, taxi,
+bus, special_hire, own_vehicle, walk, other`; outcomes `met, not_available,
+application_started, repayment_collected, recruited, training_held, other`.
+
+### `officer_get_plan`
+Request: `{week_start?}`: any date in the week; defaults to this week.
+`data`: `{week_start, editable, plan}` where `plan` is `null` or:
+```json
+{"id": 12, "week_start": "2026-12-07", "notes": "", "created_at": "...", "updated_at": "...",
+ "items": [{"id": 40, "planned_date": "2026-12-08", "location": "Nakawa market",
+            "activity": "client_visit", "subject_type": "client", "subject_id": 77,
+            "subject_name": "Jane Doe", "target": "Collect repayment", "notes": "",
+            "trip_count": 1}]}
+```
+
+### `officer_list_plans`
+Request: `{offset?}`. `data`: `{plans: [{id, week_start, item_count}], offset, has_more}`;
+20 per page, newest week first.
+
+### `officer_save_plan`
+Creates or updates the officer's plan for one week; all or nothing.
+```json
+{"week_start": "2026-12-07", "plan_id": 12, "notes": "...",
+ "items": [{"id": 40, "planned_date": "2026-12-08", "location": "Nakawa market",
+            "activity": "client_visit", "subject_type": "client", "subject_id": 77,
+            "target": "...", "notes": "..."}]}
+```
+- Omit `plan_id` to create. If the officer already has a plan for that week:
+  **409** with `data.plan_id`; open that plan instead. The database has a
+  unique key on (officer, week), so duplicates cannot be stored.
+- With `plan_id`: items with an `id` are updated, items without are added,
+  missing ones are removed. An item that has trips cannot be removed (**422**,
+  `errors.items`). Another officer's `plan_id` gives **404**.
+- `week_start` must be a Monday, from last week up to 8 weeks ahead.
+  `planned_date` must be in that week. 1–60 items. `location` (≤150) and
+  `activity` are required. `subject_type`/`subject_id` are optional
+  (`client` = `customers.user_id`, `startup` = `startups.id`) and must be in
+  the officer's scope.
+- **201** on create, **200** on update; `data.plan` as in `officer_get_plan`.
+
+### `officer_search_subjects`
+Request: `{q}` (may be empty). `data.results`: up to 30 of
+`{type: "client"|"startup", id, name, detail, district}` in the officer's
+scope. Names and places only, no contact or loan details.
+
+### `officer_add_travel_log`
+```json
+{"client_key": "3f0c2b9e-8d1a-4c5e-9b7a-2e6f1d0c4a55",
+ "trip_at": "2026-12-10 09:30", "amount": 5000, "transport": "boda",
+ "destination": "Nakawa market", "purpose": "Repayment visit",
+ "plan_item_id": 40, "subject_type": "client", "subject_id": 77,
+ "outcome": "met", "outcome_notes": "Paid 50,000"}
+```
+- Required: `client_key`, `trip_at`, `amount`, `transport`, `destination`.
+  Optional: `purpose`, `plan_item_id` (must be in one of the officer's own
+  plans), `subject_type`/`subject_id`, `outcome`, `outcome_notes`.
+- No receipt or photo is required or accepted.
+- `amount`: whole UGX, 0–1,000,000. `"3,000"` is accepted. 0 is only allowed
+  for `walk`, `own_vehicle` and `other`.
+- `trip_at`: not more than 15 minutes ahead of server time, and not older than
+  31 days.
+- **Idempotency.** `client_key` is a UUID the app creates once per trip and
+  sends again on every retry. The first request stores the trip (**201**,
+  `data.duplicate: false`). Any later request from the same officer with the
+  same key stores nothing and returns the original trip (**200**,
+  `data.duplicate: true`), even if the body differs. The unique key
+  (officer, client_key) guarantees this under concurrent retries.
+- Trips cannot be edited or deleted from the app. Ask an admin to correct one.
+- `data.log`: `{id, client_key, trip_at, amount, transport, destination,
+  purpose, plan_item_id, plan_item_date, plan_item_location,
+  plan_item_activity, subject_type, subject_id, subject_name, outcome,
+  outcome_notes, created_at}`.
+
+### `officer_get_travel_logs`
+Request: `{from?, to?, offset?}`; defaults to the first of this month through
+today; at most 366 days. `data`: `{from, to, offset, logs: [...], has_more,
+trip_count, total_amount}`; 30 per page, newest first. The totals cover the
+whole period, not only the page.
+
+## Database
+
+New tables `outreach_plans`, `outreach_plan_items` and `travel_logs` are
+created on first use (`includes/outreach.php`). The same DDL with a rollback
+is in `admin/outreach-travel.sql`. No existing table is altered.
+
+## Verification
+
+`tests/outreach_api_test.php` runs 53 checks against a running copy of the
+API and a disposable database: each audience's access boundaries, ownership,
+validation, duplicate plans and idempotent trips. See the header of the file
+for how to run it.

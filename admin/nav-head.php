@@ -210,6 +210,7 @@ $navSections = [
     ['loan_payments.php', 'fa-money-bill-wave', 'Payments'],
     ['income_expenses.php', 'fa-chart-bar', 'Income & Expenses'],
     ['expenses.php', 'fa-receipt', 'Expenses'],
+    ...(in_array((int)$role, [1, 6], true) ? [['travel_logs.php', 'fa-route', 'Travel Logs']] : []),
     ['all_loans_report.php', 'fa-file-export', 'Reports'],
     ['books_history.php', 'fa-book', 'Books History'],
   ]],

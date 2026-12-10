@@ -457,9 +457,23 @@ function officer_permissions_load(mysqli $conn, int $userId): array
     return ['categories' => $categories, 'all_districts' => !empty($p['all_districts']), 'districts' => array_values(array_unique($districts))];
 }
 
+/**
+ * The mobile API has no web session. After it has verified an officer's token
+ * it calls this with the officer's user id, so the scope helpers below apply
+ * the same rules as the website. Pass 0 to clear.
+ */
+function officer_scope_set_api(int $officerId): void
+{
+    $GLOBALS['officer_api_scope_id'] = max(0, $officerId);
+}
+
 /** The signed-in officer's scope, or 0 for users who see everything. */
 function officer_scope_id(): int
 {
+    $apiScope = (int)($GLOBALS['officer_api_scope_id'] ?? 0);
+    if ($apiScope > 0) {
+        return $apiScope;
+    }
     if ((int)($_SESSION['role'] ?? 0) !== OFFICER_ROLE) {
         return 0;
     }

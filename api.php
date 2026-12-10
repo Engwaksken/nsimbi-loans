@@ -439,6 +439,8 @@ function login(mysqli $conn, array $input): void
             "email" => (string)($user["email"] ?? ""),
             "fname" => (string)($user["fname"] ?? ""),
             "lname" => (string)($user["lname"] ?? ""),
+            // Which app experience this account gets (outreach_api.php).
+            "audience" => api_audience($role),
         ],
     ]);
 }
@@ -1566,6 +1568,8 @@ function getCreditEvidence(mysqli $conn, array $user): void
 
 // Bookkeeping (ledger) actions - soft-loaded from books_api.php.
 require_once __DIR__ . '/books_api.php';
+// Loan officers' weekly outreach plans and travel logs.
+require_once __DIR__ . '/outreach_api.php';
 
 // Product columns must exist before the queries below; late penalties run at most hourly.
 loan_products_ensure_schema($conn);
@@ -1652,6 +1656,40 @@ switch ($action) {
 
     case "reject_book_input":
         reject_book_input($conn, requireAuth(), $input);
+        break;
+
+    // Any signed-in account (the app uses it to pick the experience).
+    case "whoami":
+        whoami($conn, requireAuth([1, 2, 3, 4, 5, 6, 7]));
+        break;
+
+    // Loan officers only; each action checks the token itself.
+    case "officer_outreach_options":
+        officer_outreach_options($conn, $input);
+        break;
+
+    case "officer_get_plan":
+        officer_get_plan($conn, $input);
+        break;
+
+    case "officer_list_plans":
+        officer_list_plans($conn, $input);
+        break;
+
+    case "officer_save_plan":
+        officer_save_plan($conn, $input);
+        break;
+
+    case "officer_search_subjects":
+        officer_search_subjects($conn, $input);
+        break;
+
+    case "officer_add_travel_log":
+        officer_add_travel_log($conn, $input);
+        break;
+
+    case "officer_get_travel_logs":
+        officer_get_travel_logs($conn, $input);
         break;
 
     default:
