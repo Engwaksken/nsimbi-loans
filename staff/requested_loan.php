@@ -7,7 +7,7 @@ require_once __DIR__ . '/../includes/loan_products.php';
 
 date_default_timezone_set('Africa/Nairobi');
 
-$client_id = $_SESSION['logged_in'] ?? '';
+$client_id = (int)($_SESSION['logged_in'] ?? 0);
 $fname = $_SESSION['fname'] ?? '';
 $lname = $_SESSION['lname'] ?? '';
 $userName = trim("$fname $lname");
@@ -41,7 +41,11 @@ if ($product_error !== '') {
     redirect_with_message($product_error);
 }
 
-$get_client = $conn->query("SELECT * FROM members WHERE user_id='$client_id'");
+$client_stmt = $conn->prepare("SELECT * FROM members WHERE user_id = ?");
+$client_stmt->bind_param('i', $client_id);
+$client_stmt->execute();
+$get_client = $client_stmt->get_result();
+$client_stmt->close();
 if ($get_client->num_rows === 0) {
     redirect_with_message("Client not found.");
 }
@@ -51,7 +55,11 @@ if ($amount > $client['loan_limit']) {
     redirect_with_message("FAILED. Loan limit exceeded.");
 }
 
-$get_loan = $conn->query("SELECT * FROM loan WHERE client_id='$client_id' ORDER BY id DESC LIMIT 1");
+$loan_stmt = $conn->prepare("SELECT * FROM loan WHERE client_id = ? ORDER BY id DESC LIMIT 1");
+$loan_stmt->bind_param('i', $client_id);
+$loan_stmt->execute();
+$get_loan = $loan_stmt->get_result();
+$loan_stmt->close();
 if ($get_loan->num_rows > 0) {
     $latest_loan = $get_loan->fetch_assoc();
     $latestStatus = strtoupper(trim((string)($latest_loan['status'] ?? '')));

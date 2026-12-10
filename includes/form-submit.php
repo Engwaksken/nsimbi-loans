@@ -18,11 +18,18 @@ if ($form_type === 'newsletter') {
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         echo json_encode(['success'=>false,'message'=>'Please provide a valid email address.']); exit;
     }
-    $exists = $conn->query("SELECT id FROM form_submissions WHERE form_type='newsletter' AND email='$email' LIMIT 1");
+    $chk = $conn->prepare("SELECT id FROM form_submissions WHERE form_type = 'newsletter' AND email = ? LIMIT 1");
+    $chk->bind_param('s', $email);
+    $chk->execute();
+    $exists = $chk->get_result();
+    $chk->close();
     if ($exists && $exists->num_rows) {
         echo json_encode(['success'=>true,'message'=>'You are already subscribed. Thank you!']); exit;
     }
-    $conn->query("INSERT INTO form_submissions (form_type,email) VALUES('newsletter','$email')");
+    $ins = $conn->prepare("INSERT INTO form_submissions (form_type, email) VALUES ('newsletter', ?)");
+    $ins->bind_param('s', $email);
+    $ins->execute();
+    $ins->close();
     echo json_encode(['success'=>true,'message'=>'Thank you for subscribing!']); exit;
 }
 
@@ -33,8 +40,8 @@ $email    = sanitize($conn, $_POST['email']    ?? '');
 $phone    = sanitize($conn, $_POST['phone']    ?? '');
 $org      = sanitize($conn, $_POST['organization'] ?? '');
 $country  = sanitize($conn, $_POST['country'] ?? '');
-$message  = $conn->real_escape_string($_POST['message'] ?? '');
-$amount   = !empty($_POST['amount']) ? (float)$_POST['amount'] : 'NULL';
+$message  = trim((string)($_POST['message'] ?? ''));
+$amount   = isset($_POST['amount']) && is_numeric($_POST['amount']) && (float)$_POST['amount'] != 0 ? (float)$_POST['amount'] : null;
 
 if (!$fname || !$email) {
     echo json_encode(['success'=>false,'message'=>'Please fill all required fields.']); exit;
@@ -48,13 +55,14 @@ $extra = [];
 foreach(['extra_type','extra_reach','loan_type','loan_amount','business_name'] as $k) {
     if (!empty($_POST[$k])) $extra[$k] = $_POST[$k];
 }
-$extra_json = $conn->real_escape_string(json_encode($extra));
-$amountSql  = is_numeric($amount) ? $amount : 'NULL';
+$extra_json = json_encode($extra);
 
-$conn->query("INSERT INTO form_submissions
-    (form_type,fname,lname,email,phone,organization,country,amount,message,extra_data,status)
-    VALUES
-    ('$form_type','$fname','$lname','$email','$phone','$org','$country',$amountSql,'$message','$extra_json','new')");
+$ins = $conn->prepare("INSERT INTO form_submissions
+    (form_type, fname, lname, email, phone, organization, country, amount, message, extra_data, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new')");
+$ins->bind_param('sssssssdss', $form_type, $fname, $lname, $email, $phone, $org, $country, $amount, $message, $extra_json);
+$ins->execute();
+$ins->close();
 
 $messages = [
     'donor'   => 'Thank you for your interest in supporting Nsimbi Impact! We will be in touch soon.',

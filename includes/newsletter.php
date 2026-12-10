@@ -13,7 +13,11 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
     exit;
 }
 
-$ex = $conn->query("SELECT id FROM form_submissions WHERE form_type='newsletter' AND email='$email' LIMIT 1");
+$ex_stmt = $conn->prepare("SELECT id FROM form_submissions WHERE form_type = 'newsletter' AND email = ? LIMIT 1");
+$ex_stmt->bind_param('s', $email);
+$ex_stmt->execute();
+$ex = $ex_stmt->get_result();
+$ex_stmt->close();
 
 if ($ex && $ex->num_rows) {
     echo json_encode([
@@ -23,7 +27,10 @@ if ($ex && $ex->num_rows) {
     exit;
 }
 
-$conn->query("INSERT INTO form_submissions (form_type,email) VALUES('newsletter','$email')");
+$ins = $conn->prepare("INSERT INTO form_submissions (form_type, email) VALUES ('newsletter', ?)");
+$ins->bind_param('s', $email);
+$ins->execute();
+$ins->close();
 
 echo json_encode([
     'success' => true,
