@@ -448,6 +448,31 @@ function login(mysqli $conn, array $input): void
 /**
  * Register client.
  */
+/**
+ * The choices on the app's sign-up form, so the app offers exactly what the
+ * server and the loan assessment understand. Public: holds no personal data.
+ */
+function registerOptions(): void
+{
+    require_once __DIR__ . '/includes/districts.php';
+    require_once __DIR__ . '/includes/startup_applications.php'; // PASSWORD_MIN_LENGTH
+    // The same lists as the existing Android app's sign-up.
+    $ranges = ["10,000 – 50,000", "50,000 – 100,000", "100,000 – 500,000", "500,000 – 1M", "1 – 2M", "Above 2M"];
+    respond([
+        "status" => "success",
+        "data" => [
+            "genders" => ["Female", "Male"],
+            "business_types" => ["Restaurant", "Market Stall", "Poultry Farming", "Retail Shop", "Tailoring", "Beauty Salon", "Electronics", "Transportation", "Education", "HealthCare", "Farming", "Other"],
+            "business_periods" => ["1 – 6 Months", "6 – 12 Months", "1 – 6 Years", "6 – 12 Years", "Above 12 Years"],
+            "revenue_ranges" => $ranges,
+            "districts" => UGANDA_DISTRICTS,
+            "password_min_length" => PASSWORD_MIN_LENGTH,
+            "min_age" => 18,
+            "max_age" => 100,
+        ],
+    ]);
+}
+
 function addClient(mysqli $conn, array $input): void
 {
     $fname           = clean($input["fname"] ?? "");
@@ -1751,6 +1776,10 @@ switch ($action) {
     case "register_client":
     case "register":
         addClient($conn, $input);
+        break;
+
+    case "register_options":
+        registerOptions();
         break;
 
     case "get_client":

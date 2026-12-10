@@ -90,6 +90,16 @@ $good = [
     'business_photos' => '1',
 ];
 
+echo "Options\n";
+$opt = call($apiUrl, 'register_options');
+$o = $opt['body']['data'] ?? [];
+check('register_options is public and lists the choices', $opt['code'] === 200 && count($o['districts'] ?? []) > 100 && in_array('Retail Shop', $o['business_types'] ?? [], true), $opt);
+check('it gives the password minimum', ($o['password_min_length'] ?? 0) === 8, $o);
+$good['amount_last'] = $o['revenue_ranges'][1] ?? '';
+$good['amount_this'] = $o['revenue_ranges'][2] ?? '';
+$good['business_period'] = $o['business_periods'][2] ?? '';
+$good['district'] = $o['districts'][0] ?? '';
+
 echo "Validation\n";
 $r = call($apiUrl, 'add_client', ['fname' => ''] + $good);
 check('missing first name is 422 with a field error', $r['code'] === 422 && isset($r['body']['errors']['fname']), $r);
@@ -137,6 +147,8 @@ $row = $db->query("SELECT c.nin, c.dob, u.role, u.status FROM customers c JOIN u
 check('NIN stored upper case without spaces', ($row['nin'] ?? '') === 'CM12345678ABCD', $row);
 check('date of birth stored as a date', ($row['dob'] ?? '') === (new DateTimeImmutable('today'))->modify('-30 years')->format('Y-m-d'), $row);
 check('account is a client', (int)($row['role'] ?? 0) === 3, $row);
+$amounts = $db->query("SELECT amount_last, amount_this, loan_limit FROM customers WHERE user_id = {$userId}")->fetch_assoc();
+check('the revenue ranges from register_options are understood', (float)($amounts['amount_last'] ?? 0) === 75000.0 && (float)($amounts['amount_this'] ?? 0) === 300000.0, $amounts);
 
 $login = call($apiUrl, 'login', ['username' => 'reg_test_amina', 'password' => ' Secret-pass1 ']);
 check('signs in with the password exactly as typed, spaces included', $login['code'] === 200 && !empty($login['body']['token']), $login);

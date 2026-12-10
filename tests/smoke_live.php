@@ -93,6 +93,11 @@ foreach (['whoami', 'officer_outreach_options', 'officer_get_plan', 'officer_my_
     [$s, $d] = api($action);
     check("$action needs a sign-in (new code is live)", $s === 401, "HTTP $s" . ($s === 400 ? ': action unknown, old api.php still live?' : ''));
 }
+[$s, $d] = api('register_options');
+check('register_options is live and asks for 8-character passwords', $s === 200 && (int)($d['data']['password_min_length'] ?? 0) === 8, "HTTP $s");
+// Refused before anything is checked against or written to the database.
+[$s, $d] = api('add_client', ['fname' => 'Smoke', 'lname' => 'Test', 'username' => 'smoke', 'phone' => '0772000000', 'nin' => 'CM00000000TEST', 'password' => 'short12']);
+check('sign-up refuses a 7-character password (new add_client is live)', $s === 422 && isset($d['errors']['password']), "HTTP $s");
 [$s] = api('whoami', [], 'not-a-real-token');
 check('a forged token is refused', $s === 401, "HTTP $s");
 
