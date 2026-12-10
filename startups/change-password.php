@@ -78,8 +78,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit();
     }
 
-    if (strlen($new_password) < 6) {
-        $_SESSION['error'] = "New password must be at least 6 characters.";
+    if (strlen($new_password) < PASSWORD_MIN_LENGTH) {
+        $_SESSION['error'] = "New password must be at least " . PASSWORD_MIN_LENGTH . " characters.";
         header('Location: change-password.php');
         exit();
     }
@@ -227,13 +227,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                         <div class="mb-3">
                             <label class="form-label">New Password</label>
-                            <input type="password" class="form-control" name="new_password" required minlength="6">
-                            <small class="text-muted">Use at least 6 characters.</small>
+                            <input type="password" class="form-control" name="new_password" required minlength="8">
+                            <small class="text-muted">Use at least 8 characters.</small>
                         </div>
 
                         <div class="mb-3">
                             <label class="form-label">Confirm New Password</label>
-                            <input type="password" class="form-control" name="confirm_password" required minlength="6">
+                            <input type="password" class="form-control" name="confirm_password" required minlength="8">
                         </div>
 
                         <div class="d-flex gap-2 mt-4">

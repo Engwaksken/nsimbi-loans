@@ -287,8 +287,8 @@ if ($action === 'reset_password' || $action === 'update_password') {
         failAndRedirect($user_id, "Both password fields are required.");
     }
 
-    if (strlen($new_password) < 6) {
-        failAndRedirect($user_id, "Password must be at least 6 characters.");
+    if (strlen($new_password) < 8) {
+        failAndRedirect($user_id, "Password must be at least 8 characters.");
     }
 
     if ($new_password !== $confirm_password) {

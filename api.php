@@ -1843,6 +1843,10 @@ switch ($action) {
         eso_add_startup($conn, $input);
         break;
 
+    case "change_password":
+        change_password($conn, $input);
+        break;
+
     case "officer_get_travel_logs":
         officer_get_travel_logs($conn, $input);
         break;

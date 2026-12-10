@@ -24,9 +24,10 @@ Android app may have to sign in again once (see step 2).
    SHOW TABLES LIKE 'outreach_plans';
    SHOW TABLES LIKE 'outreach_plan_items';
    SHOW TABLES LIKE 'travel_logs';
+   SHOW TABLES LIKE 'password_change_fails';
    ```
 
-   All three should return nothing. **If any table already exists, stop**
+   All four should return nothing. **If any table already exists, stop**
    and check what it is. The new code would reuse it as it is, without the
    columns it expects.
 3. Open the server's `.env` file and note which of these have a value:
@@ -89,6 +90,7 @@ admin/outreach-travel.sql      admin/travel_logs.php       assets/js/auto-filter
 docs/mobile-api-outreach.md    includes/outreach.php       includes/staff_guard.php
 outreach_api.php               tests/.htaccess             tests/client_contact_test.php
 startup_eso_api.php            includes/upload_files.php   tests/startup_eso_api_test.php
+includes/password_change.php   tests/change_password_test.php
 tests/outreach_api_test.php    tests/smoke_live.php        docs/deploy-mobile-2026-12.md
 ```
 
@@ -109,14 +111,17 @@ admin/partials/books_history.php  admin/partials/client-books-tab.php
 clients/footer.php  clients/partials/books-dashboard-view.php
 includes/form-submit.php  includes/newsletter.php  includes/officer_assignment.php
 includes/payment_slips.php  includes/loan_financing.php  includes/startup_applications.php
-esos/dashboard.php
+esos/dashboard.php  startups/change-password.php
+admin/view_client.php  admin/includes/view_client_process.php
 staff/footer.php  staff/requested_loan.php
 ```
 
 ## 4. Database
 
-You don't need to do anything here. The three new tables are created the
-first time an officer opens the plan or trips screen. No existing table is
+You don't need to do anything here. The three outreach tables are created
+the first time an officer opens the plan or trips screen, and
+`password_change_fails` (wrong current passwords when changing a password
+in the app) the first time someone changes a password in the app. No existing table is
 changed. To create them in advance, run `admin/outreach-travel.sql` in
 phpMyAdmin; it only creates tables that don't already exist.
 

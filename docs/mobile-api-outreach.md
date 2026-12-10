@@ -241,10 +241,21 @@ The ESO is `esos.user_id` = the token's user, and must be active.
 Files sent as base64 go through `includes/upload_files.php`, which checks the
 size and real type and then hands them to the website's own storage code.
 
+### `change_password` (new, any role)
+
+`current_password`, `new_password`, `confirm_password`. Changes the signed-in
+account's own password: the current one must be right, the new one at least
+8 characters (`PASSWORD_MIN_LENGTH`, at most 72) and different. 422 errors are
+keyed by those field names. After 5 wrong current passwords in 15 minutes the
+action answers 429 for that account, even with the right password, so a
+stolen token cannot be used to guess it. Tokens already issued stay valid
+until they expire.
+
 ## Database
 
 New tables `outreach_plans`, `outreach_plan_items` and `travel_logs` are
-created on first use (`includes/outreach.php`). The same DDL with a rollback
+created on first use (`includes/outreach.php`), and `password_change_fails`
+by `includes/password_change.php`. The same DDL with a rollback
 is in `admin/outreach-travel.sql`. No existing table is altered.
 
 ## Verification

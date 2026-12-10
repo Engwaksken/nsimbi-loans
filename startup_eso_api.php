@@ -18,6 +18,7 @@ require_once __DIR__ . '/includes/loan_financing.php';
 require_once __DIR__ . '/includes/payment_slips.php';
 require_once __DIR__ . '/includes/districts.php';
 require_once __DIR__ . '/includes/upload_files.php';
+require_once __DIR__ . '/includes/password_change.php';
 
 const API_STARTUP_ROLES = [5];
 const API_ESO_ROLES = [7];
@@ -480,4 +481,27 @@ function eso_add_startup(mysqli $conn, array $input): void
         respond(['status' => 'success', 'message' => 'The startup was registered. Our team will review it; the founder can sign in once it is approved.',
             'data' => ['startup_id' => $startupId]], 201);
     });
+}
+
+/* ---------------------------------------------------- every audience --- */
+
+/** Any signed-in account changes its own password (current one required). */
+function change_password(mysqli $conn, array $input): void
+{
+    $user = requireAuth([1, 2, 3, 4, 5, 6, 7]);
+    try {
+        password_change(
+            $conn,
+            (int)$user['sub'],
+            (string)($input['current_password'] ?? ''),
+            (string)($input['new_password'] ?? ''),
+            (string)($input['confirm_password'] ?? '')
+        );
+    } catch (PasswordChangeError $e) {
+        respond(['status' => 'error', 'message' => $e->getMessage(), 'errors' => (object)$e->errors], $e->status);
+    } catch (Throwable $e) {
+        error_log('change_password failed: ' . $e->getMessage());
+        respond(['status' => 'error', 'message' => 'Your password could not be changed. Please try again.'], 500);
+    }
+    respond(['status' => 'success', 'message' => 'Your password was changed. Use the new one next time you sign in.']);
 }
