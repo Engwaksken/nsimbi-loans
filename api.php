@@ -57,6 +57,7 @@ require_once __DIR__ . '/includes/loan_assessment.php';
 require_once __DIR__ . '/includes/loan_offers.php';
 require_once __DIR__ . '/includes/loan_products.php';
 require_once __DIR__ . '/includes/payment_slips.php';
+require_once __DIR__ . '/includes/private_uploads.php';
 
 header("Content-Type: application/json; charset=utf-8");
 
@@ -473,6 +474,61 @@ function registerOptions(): void
     ]);
 }
 
+/**
+ * Sign-up attempts allowed: per phone number a day, and per IP address an
+ * hour (kept loose: many mobile users share one carrier address). Override
+ * with SIGNUP_LIMIT_PER_PHONE_DAY / SIGNUP_LIMIT_PER_IP_HOUR in .env.
+ */
+function signupLimit(mysqli $conn, string $phoneKey): void
+{
+    $perPhone = (int)(getenv("SIGNUP_LIMIT_PER_PHONE_DAY") ?: 3);
+    $perIp = (int)(getenv("SIGNUP_LIMIT_PER_IP_HOUR") ?: 30);
+    $ip = substr((string)($_SERVER["REMOTE_ADDR"] ?? ""), 0, 45);
+
+    try {
+        $conn->query("
+            CREATE TABLE IF NOT EXISTS signup_attempts (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                phone_key VARCHAR(20) NOT NULL,
+                ip VARCHAR(45) NOT NULL DEFAULT '',
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_signup_attempts_phone (phone_key, created_at),
+                KEY idx_signup_attempts_ip (ip, created_at),
+                KEY idx_signup_attempts_created (created_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        $conn->query("DELETE FROM signup_attempts WHERE created_at < NOW() - INTERVAL 2 DAY");
+
+        $stmt = $conn->prepare("
+            SELECT
+                SUM(phone_key = ? AND created_at > NOW() - INTERVAL 1 DAY) AS by_phone,
+                SUM(ip = ? AND created_at > NOW() - INTERVAL 1 HOUR) AS by_ip
+            FROM signup_attempts
+            WHERE (phone_key = ? OR ip = ?) AND created_at > NOW() - INTERVAL 1 DAY
+        ");
+        $stmt->bind_param("ssss", $phoneKey, $ip, $phoneKey, $ip);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+    } catch (Throwable $e) {
+        error_log("add_client limit: " . $e->getMessage());
+        respond(["status" => "error", "message" => "Registration is temporarily unavailable. Please try again."], 500);
+    }
+
+    if ((int)($row["by_phone"] ?? 0) >= $perPhone) {
+        $message = "Too many sign-up attempts with this phone number today. Please try again tomorrow or call the office.";
+        respond(["status" => "error", "message" => $message, "errors" => ["phone" => $message]], 429);
+    }
+    if ($ip !== "" && (int)($row["by_ip"] ?? 0) >= $perIp) {
+        respond(["status" => "error", "message" => "Too many sign-ups from this network. Please try again in an hour or call the office."], 429);
+    }
+
+    $stmt = $conn->prepare("INSERT INTO signup_attempts (phone_key, ip) VALUES (?, ?)");
+    $stmt->bind_param("ss", $phoneKey, $ip);
+    $stmt->execute();
+    $stmt->close();
+}
+
 function addClient(mysqli $conn, array $input): void
 {
     $fname           = clean($input["fname"] ?? "");
@@ -542,6 +598,8 @@ function addClient(mysqli $conn, array $input): void
     if (auth_phone_key($phone) === "") {
         respond(["status" => "error", "message" => "Please enter a valid phone number", "errors" => ["phone" => "Please enter a valid phone number"]], 422);
     }
+
+    signupLimit($conn, auth_phone_key($phone));
 
     // Same rule as website sign-up: username, email and phone must not already
     // belong to another account, so every identifier signs in to one account.
@@ -620,10 +678,19 @@ function addClient(mysqli $conn, array $input): void
         }
     }
 
+    // The National ID and the selfie go to protected storage; business
+    // photos and the licence stay in uploads/ as before.
+    $privateFields = ["id_front", "id_back", "image_url"];
+    try {
+        $privateDir = private_upload_dir_for_api();
+    } catch (Throwable $e) {
+        error_log("add_client: " . $e->getMessage());
+        respond(["status" => "error", "message" => "Registration is temporarily unavailable. Please try again."], 500);
+    }
     $imagePaths = [];
     foreach ($imageFields as $field) {
         $imageData = clean($input[$field] ?? "");
-        $imagePaths[$field] = $imageData === "" ? "" : saveBase64Image($imageData, $field);
+        $imagePaths[$field] = $imageData === "" ? "" : saveBase64Image($imageData, $field, in_array($field, $privateFields, true) ? $privateDir : "uploads/");
     }
     loan_offers_ensure_schema($conn);
 

@@ -70,6 +70,8 @@ function cleanup(mysqli $db): void
     $db->query("DELETE c FROM customers c JOIN user u ON u.id = c.user_id WHERE u.username LIKE 'reg\\_test\\_%'");
     $db->query("DELETE FROM customers WHERE nin IN ('CM12345678ABCD', 'CM99999999ZZZZ')");
     $db->query("DELETE FROM user WHERE username LIKE 'reg\\_test\\_%'");
+    // Sign-up attempts counted by the limit (this test signs up from one address).
+    $db->query("DELETE FROM signup_attempts WHERE ip IN ('127.0.0.1', '::1', '') OR phone_key LIKE '25677%'");
 }
 // The test database is built by the test scripts with only the columns they
 // use; registration also writes these, which the live tables have.
@@ -77,6 +79,7 @@ $db->query('ALTER TABLE customers ADD COLUMN IF NOT EXISTS password VARCHAR(255)
 $db->query('ALTER TABLE user ADD COLUMN IF NOT EXISTS image_url VARCHAR(255) NULL');
 $db->query('ALTER TABLE user ADD COLUMN IF NOT EXISTS datetime DATETIME NULL');
 
+$db->query("CREATE TABLE IF NOT EXISTS signup_attempts (id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, phone_key VARCHAR(20) NOT NULL, ip VARCHAR(45) NOT NULL DEFAULT '', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)");
 cleanup($db);
 
 $adultDob = (new DateTimeImmutable('today'))->modify('-30 years')->format('d-m-Y');
@@ -158,17 +161,63 @@ check('the password is not trimmed', $trimmed['code'] === 401, $trimmed);
 $again = call($apiUrl, 'add_client', ['username' => 'reg_test_other', 'phone' => '0772' . random_int(100000, 999999)] + $good);
 check('the same NIN cannot register twice', $again['code'] === 409, $again);
 
-$dup = call($apiUrl, 'add_client', ['nin' => 'CM99999999ZZZZ'] + $good);
+$dup = call($apiUrl, 'add_client', ['nin' => 'CM99999999ZZZZ', 'phone' => '0772' . random_int(100000, 999999)] + $good);
 check('the same username cannot register twice', $dup['code'] === 409, $dup);
+
+echo "Protected photos\n";
+require_once dirname(__DIR__) . '/includes/file_links.php';
+$paths = $db->query("SELECT c.id_front, c.id_back, c.stock, c.stock_inside, u.image_url FROM customers c JOIN user u ON u.id = c.user_id WHERE u.id = {$userId}")->fetch_assoc() ?: [];
+$private = [$paths['id_front'] ?? '', $paths['id_back'] ?? '', $paths['image_url'] ?? ''];
+check('ID photos and selfie are saved in protected storage', count(array_filter($private, fn($p) => private_upload_is_path($p) && private_upload_abs($p) !== null)) === 3, $paths);
+check('business photos stay in uploads/', str_starts_with((string)($paths['stock'] ?? ''), 'uploads/') && is_file(dirname(__DIR__) . '/' . $paths['stock']), $paths);
+check('pages link to them through the signed-in viewer', stored_file_url($paths['id_front']) === '../file.php?p=' . rawurlencode($paths['id_front']), stored_file_url($paths['id_front']));
+check('the selfie avatar uses the viewer too', profile_photo_url_for_test($paths['image_url']) === '../file.php?p=' . rawurlencode($paths['image_url']));
+check('the server can still read the file (staff PDF)', stored_file_path($paths['id_back']) !== null);
+$base = preg_replace('#/api\.php$#', '', $apiUrl);
+$anon = @file_get_contents($base . '/file.php?p=' . rawurlencode($paths['id_front']), false, stream_context_create(['http' => ['ignore_errors' => true]]));
+$status = (int)preg_replace('#^HTTP/\S+ (\d+).*#', '$1', $http_response_header[0] ?? '');
+check('the viewer refuses someone not signed in', $status === 403 && !str_contains((string)$anon, "\x89PNG"), ['status' => $status]);
+$other = (int)$db->query("SELECT u.id FROM user u WHERE u.id <> {$userId} AND u.role = 3 LIMIT 1")->fetch_row()[0];
+check('the member may see their own ID photo', private_upload_may_view($db, $paths['id_front'], 3, $userId));
+check('another member may not', $other > 0 && !private_upload_may_view($db, $paths['id_front'], 3, $other), ['other' => $other]);
+check('an administrator may', private_upload_may_view($db, $paths['id_back'], 1, 1));
+check('an accountant or ESO may not', !private_upload_may_view($db, $paths['id_back'], 6, 99) && !private_upload_may_view($db, $paths['id_back'], 7, 99));
+check('paths outside storage/signup are refused', !private_upload_may_view($db, 'storage/client_documents/1/x.jpg', 1, 1) && !private_upload_may_view($db, 'storage/signup/../../.env', 1, 1));
+
+echo "Sign-up limit\n";
+$limitPhone = '0772' . random_int(100000, 999999);
+$bad = ['phone' => $limitPhone, 'id_back' => base64_encode('not an image'), 'username' => 'reg_test_limit', 'nin' => 'CM99999999ZZZZ'] + $good;
+for ($i = 0; $i < 3; $i++) {
+    $r = call($apiUrl, 'add_client', $bad);
+}
+check('three attempts with one phone are allowed', $r['code'] === 422, $r);
+$r = call($apiUrl, 'add_client', ['id_back' => $png] + $bad);
+check('the fourth in a day is refused on the phone field', $r['code'] === 429 && isset($r['body']['errors']['phone']), $r);
+$made = (int)$db->query("SELECT COUNT(*) FROM user WHERE username = 'reg_test_limit'")->fetch_row()[0];
+check('and nothing was created', $made === 0);
+$db->query("DELETE FROM signup_attempts");
+$db->query("INSERT INTO signup_attempts (phone_key, ip) SELECT '256700000000', '127.0.0.1' FROM (SELECT 1 FROM user LIMIT 1) x CROSS JOIN (SELECT 1 a UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5) b CROSS JOIN (SELECT 1 a UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6) c");
+$r = call($apiUrl, 'add_client', ['phone' => '0772' . random_int(100000, 999999)] + $bad);
+check('30 attempts an hour from one address are the most', $r['code'] === 429 && !isset($r['body']['errors']['phone']), $r);
+$db->query("UPDATE signup_attempts SET created_at = NOW() - INTERVAL 2 HOUR");
+$r = call($apiUrl, 'add_client', ['phone' => '0772' . random_int(100000, 999999)] + $bad);
+check('an hour later that address may try again', $r['code'] === 422, $r);
 
 // Remove the photos this test saved.
 $paths = $db->query("SELECT c.id_front, c.id_back, c.stock, c.stock_inside, u.image_url FROM customers c JOIN user u ON u.id = c.user_id WHERE u.id = {$userId}")->fetch_assoc() ?: [];
 foreach ($paths as $p) {
+    $p = (string)$p;
     if ($p && is_file(dirname(__DIR__) . '/' . $p)) {
         @unlink(dirname(__DIR__) . '/' . $p);
     }
 }
 cleanup($db);
+
+function profile_photo_url_for_test(string $p): string
+{
+    require_once dirname(__DIR__) . '/includes/profile_photo.php';
+    return profile_photo_url($p);
+}
 
 echo "\n{$checks} checks, {$failures} failed\n";
 exit($failures === 0 ? 0 : 1);
