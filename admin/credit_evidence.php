@@ -257,7 +257,7 @@ require "nav-head.php";
             </div>
         <?php endif; ?>
 
-        <form method="get" class="ce-search">
+        <form data-auto-filter method="get" class="ce-search">
             <input type="hidden" name="tab" value="<?= h($tab) ?>">
             <input type="text" name="q" value="<?= h($search) ?>" placeholder="Search client name, email, phone or business">
             <button class="btn btn-secondary btn-sm" type="submit"><i class="fas fa-search me-1"></i>Search</button>

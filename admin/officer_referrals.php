@@ -242,12 +242,12 @@ require 'nav-head.php';
                 ? 'Counts the clients each officer is assigned (by referral or district) who signed up in the period, and every loan they have taken since.'
                 : 'Counts clients who named the officer as their referrer when signing up in the period, and every loan they have taken since.' ?></small>
         </div>
-        <form method="get" class="ref-filters">
-            <select name="count" class="form-select form-select-sm" aria-label="Count" onchange="this.form.submit()">
+        <form data-auto-filter method="get" class="ref-filters">
+            <select name="count" class="form-select form-select-sm" aria-label="Count">
                 <option value="assigned"<?= $basis === 'assigned' ? ' selected' : '' ?>>Count: Assigned clients</option>
                 <option value="referred"<?= $basis === 'referred' ? ' selected' : '' ?>>Count: Referred clients</option>
             </select>
-            <select name="period" class="form-select form-select-sm" aria-label="Sign-up period" onchange="this.form.querySelector('.ref-custom').hidden = this.value !== 'custom'; if (this.value !== 'custom') this.form.submit();">
+            <select name="period" class="form-select form-select-sm" aria-label="Sign-up period" onchange="this.form.querySelector('.ref-custom').hidden = this.value !== 'custom'" data-auto-filter-wait="custom">
                 <?php foreach ($periods as $key => $label): ?>
                     <option value="<?= h($key) ?>"<?= $period === $key ? ' selected' : '' ?>><?= h($label) ?></option>
                 <?php endforeach; ?>
@@ -256,7 +256,7 @@ require 'nav-head.php';
                 <input type="date" name="from" class="form-control form-control-sm" value="<?= h($from ?? '') ?>" aria-label="From">
                 <input type="date" name="to" class="form-control form-control-sm" value="<?= h($to ?? '') ?>" aria-label="To">
             </span>
-            <select name="sort" class="form-select form-select-sm" aria-label="Rank by" onchange="this.form.submit()">
+            <select name="sort" class="form-select form-select-sm" aria-label="Rank by">
                 <?php foreach ($sorts as $key => $label): ?>
                     <option value="<?= h($key) ?>"<?= $sort === $key ? ' selected' : '' ?>>Rank by: <?= h($label) ?></option>
                 <?php endforeach; ?>

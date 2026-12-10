@@ -329,24 +329,24 @@ require 'nav-head.php';
     </div>
 
     <div class="org-card">
-        <form method="get" class="org-filters">
+        <form data-auto-filter method="get" class="org-filters">
             <div class="input-group org-filter-search">
                 <span class="input-group-text"><i class="fas fa-search"></i></span>
                 <input type="text" name="q" class="form-control" value="<?= org_e($search) ?>"
                        placeholder="Search company, CEO, phone, email, location..." aria-label="Search">
             </div>
-            <select name="status" class="form-select" aria-label="Status" onchange="this.form.submit()">
+            <select name="status" class="form-select" aria-label="Status">
                 <option value="">All statuses</option>
                 <option value="active"<?= $statusFilter === 'active' ? ' selected' : '' ?>>Active</option>
                 <option value="inactive"<?= $statusFilter === 'inactive' ? ' selected' : '' ?>>Inactive</option>
             </select>
-            <select name="loans" class="form-select" aria-label="Loans" onchange="this.form.submit()">
+            <select name="loans" class="form-select" aria-label="Loans">
                 <option value="">All loans</option>
                 <option value="with"<?= $loansFilter === 'with' ? ' selected' : '' ?>>Have loans</option>
                 <option value="outstanding"<?= $loansFilter === 'outstanding' ? ' selected' : '' ?>>Balance outstanding</option>
                 <option value="without"<?= $loansFilter === 'without' ? ' selected' : '' ?>>No loans</option>
             </select>
-            <select name="district" class="form-select" aria-label="District" onchange="this.form.submit()">
+            <select name="district" class="form-select" aria-label="District">
                 <option value="">All districts</option>
                 <?php foreach ($districtOptions as $opt): ?>
                     <option value="<?= org_e($opt) ?>"<?= strcasecmp($opt, $districtFilter) === 0 ? ' selected' : '' ?>><?= org_e($opt) ?></option>
@@ -356,7 +356,7 @@ require 'nav-head.php';
                 <?php endif; ?>
             </select>
             <?php if ($showOfficer): ?>
-                <select name="officer" class="form-select" aria-label="Loan officer" onchange="this.form.submit()">
+                <select name="officer" class="form-select" aria-label="Loan officer">
                     <option value="">All officers</option>
                     <option value="none"<?= $officerFilter === 'none' ? ' selected' : '' ?>>Unassigned</option>
                     <?php foreach ($officerOptions as $optId => $optName): ?>

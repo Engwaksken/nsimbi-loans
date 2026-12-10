@@ -79,7 +79,7 @@ $surplusColor = $books['surplus'] >= 0 ? 'c-blue' : 'c-red';
         </button>
     </div>
     <div class="card-body" id="booksDashFiltersBody">
-        <form method="GET">
+        <form data-auto-filter method="GET">
             <input type="hidden" name="cadence" value="<?= h($books['cadence']) ?>">
             <input type="hidden" name="offset" value="<?= (int)$books['offset'] ?>">
             <input type="hidden" name="sort" value="<?= h($books['sort']) ?>">

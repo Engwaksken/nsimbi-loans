@@ -368,7 +368,7 @@ require "nav-head.php";
 
 <div class="card clients-card">
     <div class="card-header clients-toolbar">
-        <form method="GET" class="clients-filter-form">
+        <form data-auto-filter method="GET" class="clients-filter-form">
             <div class="input-group clients-filter-search">
                 <span class="input-group-text"><i class="fas fa-search"></i></span>
                 <input
@@ -382,7 +382,7 @@ require "nav-head.php";
             </div>
 
             <select name="period" class="form-select" aria-label="Registration period"
-                    onchange="this.form.querySelector('.clients-custom-dates').hidden = this.value !== 'custom'; if (this.value !== 'custom') this.form.submit();">
+                    onchange="this.form.querySelector('.clients-custom-dates').hidden = this.value !== 'custom'" data-auto-filter-wait="custom">
                 <?php foreach ($periods as $key => $label): ?>
                     <option value="<?= e($key) ?>"<?= $period === $key ? ' selected' : '' ?>><?= e($key === 'all' ? 'Period: All time' : $label) ?></option>
                 <?php endforeach; ?>
@@ -393,27 +393,27 @@ require "nav-head.php";
                 <input type="date" name="to" class="form-control" value="<?= e($to ?? '') ?>" aria-label="To">
             </span>
 
-            <select name="employer" class="form-select" aria-label="Employer" onchange="this.form.submit()">
+            <select name="employer" class="form-select" aria-label="Employer">
                 <option value="">All employers</option>
                 <?php foreach ($employerOptions as $opt): ?>
                     <option value="<?= e($opt) ?>"<?= strcasecmp($opt, $employer) === 0 ? ' selected' : '' ?>><?= e($opt) ?></option>
                 <?php endforeach; ?>
             </select>
 
-            <select name="employment" class="form-select" aria-label="Employment" onchange="this.form.submit()">
+            <select name="employment" class="form-select" aria-label="Employment">
                 <option value="">All employment</option>
                 <?php foreach ($employmentOptions as $opt): ?>
                     <option value="<?= e($opt) ?>"<?= strcasecmp($opt, $employment) === 0 ? ' selected' : '' ?>><?= e($opt) ?></option>
                 <?php endforeach; ?>
             </select>
 
-            <select name="status" class="form-select" aria-label="Status" onchange="this.form.submit()">
+            <select name="status" class="form-select" aria-label="Status">
                 <option value="">All statuses</option>
                 <option value="active"<?= $status === 'active' ? ' selected' : '' ?>>Active</option>
                 <option value="blocked"<?= $status === 'blocked' ? ' selected' : '' ?>>Blocked</option>
             </select>
 
-            <select name="loans" class="form-select" aria-label="Loans" onchange="this.form.submit()">
+            <select name="loans" class="form-select" aria-label="Loans">
                 <option value="">All loans</option>
                 <option value="with"<?= $loans === 'with' ? ' selected' : '' ?>>Have loans</option>
                 <option value="outstanding"<?= $loans === 'outstanding' ? ' selected' : '' ?>>Balance outstanding</option>

@@ -159,7 +159,7 @@ $clientTabQuery = [
         </div>
 
         <div class="card-body">
-            <form method="GET">
+            <form data-auto-filter method="GET">
                 <input type="hidden" name="page_size" value="<?= (int)$pageSize ?>">
 
                 <div class="grid-3">

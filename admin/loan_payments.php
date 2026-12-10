@@ -392,7 +392,7 @@ if ($openRes) {
             </div>
 
             <div class="mt-4">
-                <form method="GET" class="filter-form">
+                <form data-auto-filter method="GET" class="filter-form">
                     <div class="filter-group">
                         <label>Select Month</label>
                         <input type="month" name="month" class="form-control" value="<?= h($selected_month) ?>">

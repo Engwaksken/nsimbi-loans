@@ -607,7 +607,7 @@ foreach ($loans as $loan) {
                 </small>
             </div>
 
-            <form method="GET" class="d-flex w-100" style="max-width:580px">
+            <form data-auto-filter method="GET" class="d-flex w-100" style="max-width:580px">
 
                 <input type="hidden"
                        name="type"

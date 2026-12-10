@@ -837,7 +837,7 @@ foreach ($loans as $loan) {
             </div>
 
             <!-- SEARCH -->
-            <form method="GET" class="d-flex search-box w-100 w-md-auto">
+            <form data-auto-filter method="GET" class="d-flex search-box w-100 w-md-auto">
 
                 <input type="hidden"
                        name="type"

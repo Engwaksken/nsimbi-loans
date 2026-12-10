@@ -334,7 +334,7 @@ require "nav-head.php";
         </div>
     </div>
 
-    <form method="GET" action="payment_slips.php" class="ps-filters">
+    <form data-auto-filter method="GET" action="payment_slips.php" class="ps-filters">
         <input type="hidden" name="status" value="<?= h($status) ?>">
         <div class="ps-search">
             <label for="psSearch">Search</label>

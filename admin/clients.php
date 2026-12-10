@@ -353,7 +353,7 @@ $totalOutstanding = (float)($stats['total_outstanding'] ?? 0);
 
 <div class="card clients-card">
     <div class="card-header clients-toolbar">
-        <form method="GET" class="clients-filter-form">
+        <form data-auto-filter method="GET" class="clients-filter-form">
             <div class="input-group clients-filter-search">
                 <span class="input-group-text"><i class="fas fa-search"></i></span>
                 <input
@@ -367,7 +367,7 @@ $totalOutstanding = (float)($stats['total_outstanding'] ?? 0);
             </div>
 
             <select name="period" class="form-select" aria-label="Sign-up period"
-                    onchange="this.form.querySelector('.clients-custom-dates').hidden = this.value !== 'custom'; if (this.value !== 'custom') this.form.submit();">
+                    onchange="this.form.querySelector('.clients-custom-dates').hidden = this.value !== 'custom'" data-auto-filter-wait="custom">
                 <?php foreach ($periods as $key => $label): ?>
                     <option value="<?= e($key) ?>"<?= $period === $key ? ' selected' : '' ?>><?= e($key === 'all' ? 'Period: All time' : $label) ?></option>
                 <?php endforeach; ?>
@@ -378,21 +378,21 @@ $totalOutstanding = (float)($stats['total_outstanding'] ?? 0);
                 <input type="date" name="to" class="form-control" value="<?= e($to ?? '') ?>" aria-label="To">
             </span>
 
-            <select name="type" class="form-select" aria-label="Business type" onchange="this.form.submit()">
+            <select name="type" class="form-select" aria-label="Business type">
                 <option value="">All types</option>
                 <?php foreach ($typeOptions as $opt): ?>
                     <option value="<?= e($opt) ?>"<?= strcasecmp($opt, $type) === 0 ? ' selected' : '' ?>><?= e($opt) ?></option>
                 <?php endforeach; ?>
             </select>
 
-            <select name="district" class="form-select" aria-label="District" onchange="this.form.submit()">
+            <select name="district" class="form-select" aria-label="District">
                 <option value="">All districts</option>
                 <?php foreach ($districtOptions as $opt): ?>
                     <option value="<?= e($opt) ?>"<?= strcasecmp($opt, $district) === 0 ? ' selected' : '' ?>><?= e($opt) ?></option>
                 <?php endforeach; ?>
             </select>
 
-            <select name="training" class="form-select" aria-label="Business training" onchange="this.form.submit()">
+            <select name="training" class="form-select" aria-label="Business training">
                 <option value="">Any training</option>
                 <option value="no"<?= $training === 'no' ? ' selected' : '' ?>>No business training</option>
                 <option value="yes"<?= $training === 'yes' ? ' selected' : '' ?>>Had business training</option>
@@ -400,7 +400,7 @@ $totalOutstanding = (float)($stats['total_outstanding'] ?? 0);
             </select>
 
             <?php if ($showOfficer): ?>
-                <select name="officer" class="form-select" aria-label="Loan officer" onchange="this.form.submit()">
+                <select name="officer" class="form-select" aria-label="Loan officer">
                     <option value="">All officers</option>
                     <option value="none"<?= $officer === 'none' ? ' selected' : '' ?>>Unassigned</option>
                     <?php foreach ($officerOptions as $optId => $optName): ?>

@@ -809,7 +809,7 @@ $statsStmt->close();
                 </small>
             </div>
 
-            <form method="GET" class="d-flex search-box w-100 w-md-auto">
+            <form data-auto-filter method="GET" class="d-flex search-box w-100 w-md-auto">
                 <input type="hidden" name="type" value="<?= h($typeFilter) ?>">
 
                 <input type="text"

@@ -128,7 +128,7 @@ $stats = $conn->query("
 
 <div class="card clients-card">
     <div class="card-header clients-toolbar">
-        <form method="GET" class="clients-search-form">
+        <form data-auto-filter method="GET" class="clients-search-form">
             <div class="input-group">
                 <span class="input-group-text"><i class="fas fa-search"></i></span>
 

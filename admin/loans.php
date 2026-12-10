@@ -634,9 +634,9 @@ function pageUrl(int $p, string $filter, string $search): string
         <?php endforeach; ?>
     </div>
 
-    <form method="GET" class="loan-search-form">
+    <form data-auto-filter method="GET" class="loan-search-form">
         <input type="hidden" name="filter" value="<?= e($filter) ?>">
-        <select name="district" class="form-select form-select-sm" style="max-width:200px" onchange="this.form.submit()" aria-label="District">
+        <select name="district" class="form-select form-select-sm" style="max-width:200px" aria-label="District">
             <option value="">All districts</option>
             <?php foreach (array_keys($districtStats) as $name): ?>
                 <option value="<?= e((string)$name) ?>" <?= strcasecmp((string)$name, $districtFilter) === 0 ? 'selected' : '' ?>>

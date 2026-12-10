@@ -79,7 +79,7 @@ $surplusColor = $books['surplus'] >= 0 ? 'c-blue' : 'c-red';
     </div>
 
     <div class="card-body" id="booksFiltersBody">
-        <form method="GET" id="booksFilterForm">
+        <form data-auto-filter method="GET" id="booksFilterForm">
             <input type="hidden" name="user_id" value="<?= (int)$user_id ?>">
             <input type="hidden" name="tab" value="books">
             <input type="hidden" name="cadence" value="<?= h($books['cadence']) ?>">

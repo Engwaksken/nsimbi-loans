@@ -134,7 +134,7 @@ $expensesChange = ie_change($total_expenses, $prev['expenses'], $prev_year, true
 <div class="container py-5">
    <div class="d-flex justify-content-between align-items-end mb-4">
     <!-- Filter on the left -->
-    <form method="GET" class="d-flex gap-3 align-items-end">
+    <form data-auto-filter method="GET" class="d-flex gap-3 align-items-end">
         <div>
             <label for="year" class="form-label">Year</label>
             <input type="number" name="year" id="year" class="form-control" value="<?= $selected_year ?>">

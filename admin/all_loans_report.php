@@ -1007,7 +1007,7 @@ require 'nav-head.php';
         </div>
 
         <div class="card-body">
-            <form method="GET">
+            <form data-auto-filter method="GET">
                 <div class="grid-3 mb-3">
                     <div>
                         <label class="form-label">Search</label>

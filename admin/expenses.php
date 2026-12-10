@@ -388,7 +388,7 @@ $reportTitle = $selected_month > 0
                 <small class="text-muted">Filter, add, and edit expenses without leaving this page.</small>
             </div>
 
-            <form method="GET" class="d-flex align-items-end gap-2 flex-wrap">
+            <form data-auto-filter method="GET" class="d-flex align-items-end gap-2 flex-wrap">
                 <div>
                     <label class="form-label mb-1">Month</label>
                     <select name="month" class="form-select form-select-sm">

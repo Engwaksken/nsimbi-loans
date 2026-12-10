@@ -104,7 +104,7 @@ $monthLabel = $month->format('F Y');
   <h4 class="mb-1">Travel Logs</h4>
   <p class="tl-muted mb-3">Loan officers' transport spending and the field work it paid for. Officers record trips in the mobile app; receipts are not required.</p>
 
-  <form method="get" class="d-flex flex-wrap gap-2 align-items-end mb-3">
+  <form data-auto-filter method="get" class="d-flex flex-wrap gap-2 align-items-end mb-3">
     <div>
       <label class="form-label small mb-1" for="tl-month">Month</label>
       <input type="month" id="tl-month" name="month" class="form-control" value="<?= tl_h($month->format('Y-m')) ?>">

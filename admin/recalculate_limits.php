@@ -316,10 +316,10 @@ require "nav-head.php";
         <p class="text-muted"><?= h(RL_TABS[$tab][2]) ?></p>
 
         <div class="rl-toolbar">
-            <form method="get" class="rl-search">
+            <form data-auto-filter method="get" class="rl-search">
                 <input type="hidden" name="tab" value="<?= h($tab) ?>">
                 <input type="text" name="q" value="<?= h($search) ?>" placeholder="Search name, email, phone, business type or client ID">
-                <select name="per_page" aria-label="Rows per page" onchange="this.form.submit()">
+                <select name="per_page" aria-label="Rows per page">
                     <?php foreach (RL_PER_PAGE as $n): ?>
                         <option value="<?= $n ?>" <?= $n === $perPage ? 'selected' : '' ?>><?= $n ?> per page</option>
                     <?php endforeach; ?>
