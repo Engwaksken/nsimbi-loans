@@ -337,10 +337,23 @@ function saveBase64Image(string $base64, string $field, string $uploadDir = "upl
 }
 
 
-function requireAuth(): array
+/** Roles that use the client (borrower) actions: 3 client, 4 staff borrower. */
+const API_CLIENT_ROLES = [3, 4];
+/** Roles that use the field-staff actions: 2 loan officer. */
+const API_OFFICER_ROLES = [2];
+
+/**
+ * Checks the bearer token and returns its payload. The account must still
+ * exist and be active, and its current role (read from the database, not the
+ * token) must be one of $roles, so a token for one audience cannot be used on
+ * another audience's actions. "sub" is the only identity actions may use.
+ */
+function requireAuth(array $roles = API_CLIENT_ROLES): array
 {
+    global $conn;
+
     $headers = function_exists("getallheaders") ? getallheaders() : [];
-    $authHeader = $headers["Authorization"] ?? $headers["authorization"] ?? "";
+    $authHeader = $headers["Authorization"] ?? $headers["authorization"] ?? (string)($_SERVER["HTTP_AUTHORIZATION"] ?? "");
 
     if ($authHeader === "") {
         respond(["status" => "error", "message" => "Unauthorized"], 401);
@@ -349,8 +362,28 @@ function requireAuth(): array
     $token = trim(preg_replace("/^Bearer\s+/i", "", $authHeader));
     $data = verifyJWT($token);
 
-    if (!$data) {
+    if (!$data || (int)($data["sub"] ?? 0) <= 0) {
         respond(["status" => "error", "message" => "Invalid or expired token"], 401);
+    }
+
+    $userId = (int)$data["sub"];
+    $stmt = $conn->prepare("SELECT role, status FROM user WHERE id = ? LIMIT 1");
+    $stmt->bind_param("i", $userId);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    if (!$row) {
+        respond(["status" => "error", "message" => "Invalid or expired token"], 401);
+    }
+    if ((int)$row["status"] !== 1) {
+        respond(["status" => "error", "message" => "Your account is not active. Please contact the office."], 403);
+    }
+
+    $data["sub"] = $userId;
+    $data["role"] = (int)$row["role"];
+    if (!in_array($data["role"], $roles, true)) {
+        respond(["status" => "error", "message" => "This account cannot use this feature."], 403);
     }
 
     return $data;
