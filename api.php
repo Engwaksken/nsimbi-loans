@@ -1101,6 +1101,121 @@ function updateClient(mysqli $conn, array $user, array $input): void
 }
 
 /**
+ * Contact details only: phone, email, district, location and next of kin.
+ * Unlike update_client it never touches the name, NIN, business figures,
+ * credit score or loan limit, so the app can offer a safe "edit my details"
+ * screen. Phone and email must not belong to another account, because both
+ * are accepted at sign-in.
+ */
+function updateClientContact(mysqli $conn, array $user, array $input): void
+{
+    $client_id = (int)$user["sub"];
+    $phone = clean($input["phone"] ?? "");
+    $email = clean($input["email"] ?? "");
+    $district = clean($input["district"] ?? "");
+    $location = clean($input["location"] ?? "");
+    $nok_name = clean($input["nok_name"] ?? "");
+    $nok_tel = clean($input["nok_tel"] ?? "");
+    $nok_rel = clean($input["nok_rel"] ?? "");
+
+    $errors = [];
+    $phoneKey = auth_phone_key($phone);
+    if ($phone === "") {
+        $errors["phone"] = "Enter your phone number.";
+    } elseif ($phoneKey === "") {
+        $errors["phone"] = "Enter a valid phone number, e.g. 0772 123456.";
+    }
+    if ($email !== "" && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $errors["email"] = "Enter a valid email address, or leave it empty.";
+    }
+    if ($nok_tel !== "" && auth_phone_key($nok_tel) === "") {
+        $errors["nok_tel"] = "Enter a valid phone number, or leave it empty.";
+    }
+    $lengths = ["email" => [$email, 120], "district" => [$district, 80], "location" => [$location, 120],
+        "nok_name" => [$nok_name, 120], "nok_rel" => [$nok_rel, 60], "nok_tel" => [$nok_tel, 30], "phone" => [$phone, 30]];
+    foreach ($lengths as $field => [$value, $max]) {
+        if (!isset($errors[$field]) && mb_strlen($value) > $max) {
+            $errors[$field] = "This is too long (at most {$max} characters).";
+        }
+    }
+    if ($errors) {
+        respond(["status" => "error", "message" => "Please check the highlighted fields.", "errors" => $errors], 422);
+    }
+
+    $stmt = $conn->prepare("SELECT 1 FROM customers WHERE user_id = ? LIMIT 1");
+    $stmt->bind_param("i", $client_id);
+    $stmt->execute();
+    $exists = $stmt->get_result()->num_rows > 0;
+    $stmt->close();
+    if (!$exists) {
+        respond(["status" => "error", "message" => "Client not found"], 404);
+    }
+
+    // Another account's sign-in details (same rule as sign-up, minus yourself).
+    $digits = AUTH_PHONE_DIGITS;
+    $stmt = $conn->prepare("SELECT 1 FROM customers WHERE user_id <> ? AND RIGHT(" . auth_phone_sql("phone") . ", ?) = ? LIMIT 1");
+    $stmt->bind_param("iis", $client_id, $digits, $phoneKey);
+    $stmt->execute();
+    $phoneTaken = $stmt->get_result()->num_rows > 0;
+    $stmt->close();
+    if ($phoneTaken) {
+        respond(["status" => "error", "message" => "Please check the highlighted fields.",
+            "errors" => ["phone" => "Another account uses this phone number."]], 422);
+    }
+    if ($email !== "") {
+        $stmt = $conn->prepare("
+            SELECT 1 FROM user WHERE id <> ? AND (email = ? OR username = ?)
+            UNION SELECT 1 FROM customers WHERE user_id <> ? AND email = ?
+            LIMIT 1
+        ");
+        $stmt->bind_param("issis", $client_id, $email, $email, $client_id, $email);
+        $stmt->execute();
+        $emailTaken = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
+        if ($emailTaken) {
+            respond(["status" => "error", "message" => "Please check the highlighted fields.",
+                "errors" => ["email" => "Another account uses this email address."]], 422);
+        }
+    }
+
+    $conn->begin_transaction();
+    try {
+        $stmt = $conn->prepare("UPDATE user SET email = ? WHERE id = ?");
+        $stmt->bind_param("si", $email, $client_id);
+        $stmt->execute();
+        $stmt->close();
+
+        $stmt = $conn->prepare("
+            UPDATE customers
+            SET phone = ?, email = ?, district = ?, location = ?, nok_name = ?, nok_tel = ?, nok_rel = ?
+            WHERE user_id = ?
+        ");
+        $stmt->bind_param("sssssssi", $phone, $email, $district, $location, $nok_name, $nok_tel, $nok_rel, $client_id);
+        $stmt->execute();
+        $stmt->close();
+        $conn->commit();
+    } catch (Throwable $e) {
+        $conn->rollback();
+        error_log("updateClientContact failed: " . $e->getMessage());
+        respond(["status" => "error", "message" => "Your details could not be saved. Please try again."], 500);
+    }
+
+    respond([
+        "status" => "success",
+        "message" => "Your details are saved.",
+        "data" => [
+            "phone" => $phone,
+            "email" => $email,
+            "district" => $district,
+            "location" => $location,
+            "nok_name" => $nok_name,
+            "nok_tel" => $nok_tel,
+            "nok_rel" => $nok_rel,
+        ],
+    ]);
+}
+
+/**
  * Get credit score.
  */
 function getCreditScore(mysqli $conn, array $user): void
@@ -1605,6 +1720,10 @@ switch ($action) {
 
     case "update_client":
         updateClient($conn, requireAuth(), $input);
+        break;
+
+    case "update_client_contact":
+        updateClientContact($conn, requireAuth(), $input);
         break;
 
     case "get_credit_score":

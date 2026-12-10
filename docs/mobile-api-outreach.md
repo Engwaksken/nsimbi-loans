@@ -152,6 +152,19 @@ today; at most 366 days. `data`: `{from, to, offset, logs: [...], has_more,
 trip_count, total_amount}`; 30 per page, newest first. The totals cover the
 whole period, not only the page.
 
+### `update_client_contact` (new, clients: roles 3 and 4)
+The app's "My details" screen. Request: `{phone, email?, district?, location?,
+nok_name?, nok_tel?, nok_rel?}`. Saves only these fields (and the sign-in
+email on `user`). Name, NIN, business figures, credit score and loan limit are
+never changed, even if sent; staff change those on the web. `update_client`,
+which the existing Android app uses, is unchanged.
+
+- 422 with `errors` per field: missing or invalid phone, invalid email or next
+  of kin phone, too long, or a phone or email that another account uses (both
+  are accepted at sign-in; the phone is compared on its last nine digits).
+- 404 when the account has no client record.
+- `data`: the saved values.
+
 ## Database
 
 New tables `outreach_plans`, `outreach_plan_items` and `travel_logs` are
@@ -164,3 +177,6 @@ is in `admin/outreach-travel.sql`. No existing table is altered.
 API and a disposable database: each audience's access boundaries, ownership,
 validation, duplicate plans and idempotent trips. See the header of the file
 for how to run it.
+
+`tests/client_contact_test.php` runs 16 checks on `update_client_contact`
+in the same way, after the outreach test has created its fixtures.
