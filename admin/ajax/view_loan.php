@@ -1,7 +1,8 @@
 <?php
 require_once __DIR__.'/../db.php';
 if (session_status()===PHP_SESSION_NONE) session_start();
-if (!isset($_SESSION['logged_in'])) { http_response_code(403); exit; }
+require_once dirname(__DIR__, 2) . '/includes/staff_guard.php';
+staff_area_require('html');
 $id = (int)($_GET['id']??0);
 $loan = $conn->query("SELECT * FROM loan WHERE id=$id LIMIT 1")->fetch_assoc();
 if (!$loan) { echo '<div class="alert alert-danger">Loan not found.</div>'; exit; }

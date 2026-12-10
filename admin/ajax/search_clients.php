@@ -10,11 +10,8 @@ if (session_status() === PHP_SESSION_NONE) {
 
 header('Content-Type: application/json; charset=utf-8');
 
-if (empty($_SESSION['logged_in'])) {
-    http_response_code(403);
-    echo json_encode(['results' => [], 'message' => 'Forbidden']);
-    exit;
-}
+require_once dirname(__DIR__, 2) . '/includes/staff_guard.php';
+staff_area_require('search');
 
 $q = trim((string)($_GET['q'] ?? ''));
 

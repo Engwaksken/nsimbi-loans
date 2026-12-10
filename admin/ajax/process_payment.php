@@ -2,7 +2,8 @@
 require_once __DIR__.'/../db.php';
 if (session_status()===PHP_SESSION_NONE) session_start();
 header('Content-Type: application/json');
-if (!isset($_SESSION['logged_in'])) { echo json_encode(['success'=>false,'message'=>'Unauthorized']); exit; }
+require_once dirname(__DIR__, 2) . '/includes/staff_guard.php';
+staff_area_require('json');
 $lid    =(int)($_POST['loan_id']??0);
 $amount =(float)($_POST['amount']??0);
 $date   =$_POST['payment_date']??date('Y-m-d');

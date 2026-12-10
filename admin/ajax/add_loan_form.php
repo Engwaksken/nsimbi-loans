@@ -26,6 +26,10 @@ if (empty($_SESSION['logged_in'])) {
     );
 }
 
+// Signed in is not enough: clients, startups and ESOs have sessions too.
+require_once __DIR__ . '/../../includes/staff_guard.php';
+staff_area_require('html');
+
 if (!isset($conn) || !($conn instanceof mysqli)) {
     http_response_code(500);
 

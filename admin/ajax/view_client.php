@@ -2,7 +2,8 @@
 require_once __DIR__.'/../db.php';
 require_once dirname(__DIR__, 2) . '/includes/officer_assignment.php';
 if (session_status()===PHP_SESSION_NONE) session_start();
-if (!isset($_SESSION['logged_in'])) { http_response_code(403); exit; }
+require_once dirname(__DIR__, 2) . '/includes/staff_guard.php';
+staff_area_require('html');
 $id=(int)($_GET['id']??0);
 officer_require_client($conn, 'customer', $id);
 $c=$conn->query("SELECT u.*,c.* FROM customers c INNER JOIN user u ON c.user_id=u.id WHERE u.id=$id LIMIT 1")->fetch_assoc();
