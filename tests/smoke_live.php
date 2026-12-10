@@ -89,7 +89,7 @@ echo "Mobile API\n";
 check('api.php answers in JSON (JWT_SECRET is set)', $d !== null && $s !== 500, "HTTP $s: " . short($raw));
 check('an unknown action is refused', $s === 400, "HTTP $s");
 
-foreach (['whoami', 'officer_outreach_options', 'officer_get_plan', 'officer_my_clients', 'update_client_contact', 'get_client'] as $action) {
+foreach (['whoami', 'officer_outreach_options', 'officer_get_plan', 'officer_my_clients', 'update_client_contact', 'get_client', 'startup_get', 'eso_get'] as $action) {
     [$s, $d] = api($action);
     check("$action needs a sign-in (new code is live)", $s === 401, "HTTP $s" . ($s === 400 ? ': action unknown, old api.php still live?' : ''));
 }
@@ -108,7 +108,7 @@ foreach ([
     [$s] = http('GET', "$base/$path");
     check("$path is gone", $s === 404 || $s === 403, "HTTP $s: delete it from the server");
 }
-foreach (['tests/outreach_api_test.php', 'tests/smoke_live.php', '.env'] as $path) {
+foreach (['tests/outreach_api_test.php', 'tests/startup_eso_api_test.php', 'tests/smoke_live.php', '.env', 'error_log', 'startups/error_log', 'admin/error_log', 'includes/error_log'] as $path) {
     [$s] = http('GET', "$base/$path");
     check("$path cannot be opened from the web", $s === 403 || $s === 404, "HTTP $s");
 }

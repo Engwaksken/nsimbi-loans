@@ -16,6 +16,7 @@ declare(strict_types=1);
  * directly; staff open them through admin/loan_attachment.php.
  */
 
+require_once __DIR__ . '/upload_files.php';
 require_once __DIR__ . '/loan_workflow.php';
 require_once __DIR__ . '/organisations.php';
 
@@ -221,7 +222,7 @@ function loan_attachments_save(mysqli $conn, int $loanId, array $files, int $upl
     try {
         foreach ($files as $file) {
             $filename = 'att_' . bin2hex(random_bytes(12)) . '.' . $file['ext'];
-            if (!move_uploaded_file($file['tmp'], $dir . '/' . $filename)) {
+            if (!upload_move((string)$file['tmp'], $dir . '/' . $filename, !empty($file['api_tmp']))) {
                 throw new RuntimeException('Could not store ' . $file['name']);
             }
             $written[] = $dir . '/' . $filename;

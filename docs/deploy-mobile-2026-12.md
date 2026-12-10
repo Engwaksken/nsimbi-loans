@@ -54,8 +54,9 @@ If `JWT_SECRET` was empty, everyone signed in to the Android app is signed
 out once and must sign in again. This is expected: their old sign-ins used
 the public fallback secret.
 
-`.env` must not be reachable from the web. The smoke test in step 5 checks
-this.
+`.env` must not be reachable from the web. The new root `.htaccess` blocks
+`.env` and every `error_log` file (PHP's error logs, which can hold SQL and
+personal data); the smoke test in step 5 checks both.
 
 ## 3. Put the code on the server
 
@@ -87,13 +88,14 @@ New:
 admin/outreach-travel.sql      admin/travel_logs.php       assets/js/auto-filter.js
 docs/mobile-api-outreach.md    includes/outreach.php       includes/staff_guard.php
 outreach_api.php               tests/.htaccess             tests/client_contact_test.php
+startup_eso_api.php            includes/upload_files.php   tests/startup_eso_api_test.php
 tests/outreach_api_test.php    tests/smoke_live.php        docs/deploy-mobile-2026-12.md
 ```
 
 Changed:
 
 ```
-api.php  books_api.php  config.php
+.htaccess  api.php  books_api.php  config.php
 admin/added_user.php  admin/all_loans_report.php  admin/books_history.php  admin/cleared.php
 admin/clients.php  admin/credit_evidence.php  admin/delete_staff.php  admin/expenses.php
 admin/footer.php  admin/income_expenses.php  admin/loan_payments.php  admin/loans.php
@@ -106,6 +108,7 @@ admin/ajax/view_loan.php
 admin/partials/books_history.php  admin/partials/client-books-tab.php
 clients/footer.php  clients/partials/books-dashboard-view.php
 includes/form-submit.php  includes/newsletter.php  includes/officer_assignment.php
+includes/payment_slips.php  includes/loan_financing.php  includes/startup_applications.php
 staff/footer.php  staff/requested_loan.php
 ```
 

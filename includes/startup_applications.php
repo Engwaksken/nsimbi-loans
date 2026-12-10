@@ -18,6 +18,7 @@ declare(strict_types=1);
  * startups.source records how a startup arrived: 'admin', 'self' or 'eso'.
  */
 
+require_once __DIR__ . '/upload_files.php';
 require_once __DIR__ . '/esos.php';
 require_once __DIR__ . '/loan_workflow.php';
 require_once __DIR__ . '/loan_notifications.php';
@@ -353,7 +354,7 @@ function startup_doc_store(mysqli $conn, int $userId, string $type, array $file)
     $dir = client_docs_ensure_storage($userId);
     $filename = $type . '_' . bin2hex(random_bytes(12)) . '.' . CLIENT_DOC_MIME[$file['mime']];
     $path = $dir . '/' . $filename;
-    if (!move_uploaded_file($file['tmp_name'], $path)) {
+    if (!upload_move((string)$file['tmp_name'], $path, !empty($file['api_tmp']))) {
         throw new RuntimeException('move_uploaded_file failed for ' . $filename);
     }
     $relative = $userId . '/' . $filename;

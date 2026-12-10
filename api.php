@@ -1691,6 +1691,8 @@ function getCreditEvidence(mysqli $conn, array $user): void
 require_once __DIR__ . '/books_api.php';
 // Loan officers' weekly outreach plans and travel logs.
 require_once __DIR__ . '/outreach_api.php';
+// Startups' loans and ESOs' startups.
+require_once __DIR__ . '/startup_eso_api.php';
 
 // Product columns must exist before the queries below; late penalties run at most hourly.
 loan_products_ensure_schema($conn);
@@ -1815,6 +1817,30 @@ switch ($action) {
 
     case "officer_add_travel_log":
         officer_add_travel_log($conn, $input);
+        break;
+
+    case "startup_get":
+        startup_get($conn, $input);
+        break;
+
+    case "startup_request_loan":
+        startup_request_loan($conn, $input);
+        break;
+
+    case "startup_pay_loan":
+        startup_pay_loan($conn, $input);
+        break;
+
+    case "startup_update_contact":
+        startup_update_contact($conn, $input);
+        break;
+
+    case "eso_get":
+        eso_get($conn, $input);
+        break;
+
+    case "eso_add_startup":
+        eso_add_startup($conn, $input);
         break;
 
     case "officer_get_travel_logs":

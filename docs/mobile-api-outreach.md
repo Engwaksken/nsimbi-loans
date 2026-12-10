@@ -193,6 +193,54 @@ which the existing Android app uses, is unchanged.
 - 404 when the account has no client record.
 - `data`: the saved values.
 
+### Startups (role 5)
+
+All four use the signed-in startup (`startups.startup_id` = the token's user).
+A blocked or rejected startup gets 403. Startup loans are `loan.client_type =
+'startup'` with `client_id = startups.id`.
+
+- `startup_get`: `data.startup` (company_name, ceo_name, phone, email,
+  company_location, district, status, `approved`, `can_apply`), `loans`
+  (id, loan_type, type_label, amount, interest_rate, months, paid,
+  pending_payments, balance, due_date, applied_on, status, can_pay,
+  rejection_reason), `payments` (latest 50), `loan_types`, `periods`
+  (`{months, rate}` for 1-36, the website's rates), `payment_methods`,
+  `districts`. Status is the stored one, with `OVERDUE`/`CLEARED` worked out
+  as in `get_client` (`ACTIVE` reads as `OUTSTANDING`).
+- `startup_request_loan`: `amount`, `months`, `loan_type`
+  (`standard`|`lpo`|`asset`), `financing_party`, `notes`, `attachments`:
+  `[{file_base64, file_name}]` (up to 5, JPG/PNG/WebP/PDF, 8 MB each; LPO and
+  asset financing need one). Creates a PENDING loan through
+  `startup_loan_request()`, so the website's rules apply (one open loan, the
+  startup must be approved). 201 with `loan_id`.
+- `startup_pay_loan`: `loan_id`, `amount`, `payment_method`, `reference`,
+  `slip_base64`, `slip_name`. Saved PENDING for staff, like the website. 201
+  with `payment_id`, `amount`, `pending_total`.
+- `startup_update_contact`: `phone`, `email`, `company_location`, `district`
+  only (the email is also the sign-in email, so it must be free).
+
+### ESOs (role 7)
+
+The ESO is `esos.user_id` = the token's user, and must be active.
+
+- `eso_get`: `data.eso.name`, `startups` (only `startups.eso_id` = this ESO):
+  id, company_name, ceo_name, phone, location, district, sector, status,
+  review_note (rejected only), registered_on. **No loan, repayment or balance
+  information**: the startups have not consented to share it.
+  Also `document_types`, `districts`, `password_min_length`.
+- `eso_add_startup`: the website form's fields (company_name, ceo_name,
+  ceo_nin, tin, phone, email, company_location, district, sector,
+  registration_number, year_started, employees, description, bank_name,
+  account_name, account_number, bank_branch, username, password,
+  password_confirm) and `documents: {startup_national_id: {file_base64,
+  file_name}, startup_authority: {...}, startup_tin?, startup_ursb?}`.
+  Creates the startup and its login waiting for approval through
+  `startup_application_create(..., 'eso', esoId)`. 422 errors are keyed by
+  field, and `doc_<type>` for documents. 201 with `startup_id`.
+
+Files sent as base64 go through `includes/upload_files.php`, which checks the
+size and real type and then hands them to the website's own storage code.
+
 ## Database
 
 New tables `outreach_plans`, `outreach_plan_items` and `travel_logs` are
