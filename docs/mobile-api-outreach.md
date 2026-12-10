@@ -118,6 +118,34 @@ Request: `{q}` (may be empty). `data.results`: up to 30 of
 `{type: "client"|"startup", id, name, detail, district}` in the officer's
 scope. Names and places only, no contact or loan details.
 
+### `officer_my_clients` (new, read-only)
+
+The officer's own clients and startups (`assigned_officer_id` = the signed-in
+officer), with each one's current loan, to help plan visits. It is narrower
+than the website: clients reached only through category or district grants
+(Roles & Permissions) are not listed. Deactivated client accounts are left out.
+
+Request: `q` (optional; matches name, business or place, or 3+ digits of the
+phone), `filter` (`all`, default; `owing`; `overdue`), `offset` (pages of 30).
+
+```json
+{"status": "success", "data": {
+  "clients": [{"type": "client", "id": 20, "name": "Amina Nakato", "phone": "0772 123456",
+               "business": "Amina Shop", "place": "Nakawa, Kampala",
+               "loan_status": "OVERDUE", "balance": 120000, "due_date": "2026-11-30", "days_overdue": 10}],
+  "counts": {"all": 41, "owing": 12, "overdue": 3},
+  "offset": 0, "has_more": true}}
+```
+
+`type` is `client` (id = `customers.user_id`) or `startup` (id = `startups.id`),
+the same as plan and trip subjects. `loan_status` is worked out as in
+`get_client`: `NONE`, `PENDING`, `INFO_REQUESTED`, `INFO_PROVIDED`, `OFFERED`,
+`APPROVED`, `REJECTED`, `DECLINED`, `OUTSTANDING`, `OVERDUE` or `CLEARED`.
+`balance` and `due_date` are only given for `OUTSTANDING` and `OVERDUE`.
+Overdue loans come first (most days first), then loans by due date, then the
+rest by name. `counts` are for the whole list, before `q` and `filter`.
+Startup loans are those with `loan.client_type = 'startup'`.
+
 ### `officer_add_travel_log`
 ```json
 {"client_key": "3f0c2b9e-8d1a-4c5e-9b7a-2e6f1d0c4a55",

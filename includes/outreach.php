@@ -748,3 +748,213 @@ function outreach_subject_search(mysqli $conn, string $q, int $limit = 30): arra
     usort($out, fn($a, $b) => strcasecmp($a['name'], $b['name']));
     return array_slice($out, 0, $limit);
 }
+
+/* ------------------------------------------------------------ my clients --- */
+
+const MY_CLIENTS_PAGE = 30;
+const MY_CLIENTS_MAX = 2000;          // an officer's own book; more is a data problem
+const MY_CLIENTS_FILTERS = ['all', 'owing', 'overdue'];
+
+/**
+ * The officer's own clients and startups (assigned_officer_id = the officer)
+ * with each one's current loan, for planning visits. Read-only and narrower
+ * than the website's scope: category and district grants are not included.
+ *
+ * Each row: type, id, name, phone, business, place, and the current loan's
+ * status, balance, due date and days overdue. Nothing else about the client
+ * (no ID numbers, notes, scores or documents).
+ *
+ * @return array{clients: array<int, array>, counts: array{all:int, owing:int, overdue:int}, has_more: bool}
+ */
+function outreach_my_clients(mysqli $conn, int $officerId, string $q, string $filter, int $offset): array
+{
+    $filter = in_array($filter, MY_CLIENTS_FILTERS, true) ? $filter : 'all';
+    $rows = array_merge(my_clients_customers($conn, $officerId), my_clients_startups($conn, $officerId));
+
+    $today = outreach_now()->setTime(0, 0);
+    foreach ($rows as &$r) {
+        $r += my_clients_loan_view($r['_loan'], $today);
+        unset($r['_loan']);
+    }
+    unset($r);
+
+    $counts = ['all' => count($rows), 'owing' => 0, 'overdue' => 0];
+    foreach ($rows as $r) {
+        $counts['owing'] += in_array($r['loan_status'], ['OUTSTANDING', 'OVERDUE'], true) ? 1 : 0;
+        $counts['overdue'] += $r['loan_status'] === 'OVERDUE' ? 1 : 0;
+    }
+
+    $needle = strtolower(trim($q));
+    $rows = array_values(array_filter($rows, function (array $r) use ($filter, $needle): bool {
+        if ($filter === 'owing' && !in_array($r['loan_status'], ['OUTSTANDING', 'OVERDUE'], true)) {
+            return false;
+        }
+        if ($filter === 'overdue' && $r['loan_status'] !== 'OVERDUE') {
+            return false;
+        }
+        if ($needle === '') {
+            return true;
+        }
+        $digits = preg_replace('/\D+/', '', $needle);
+        return str_contains(strtolower($r['name'] . ' ' . $r['business'] . ' ' . $r['place']), $needle)
+            || (strlen((string)$digits) >= 3 && str_contains((string)preg_replace('/\D+/', '', $r['phone']), (string)$digits));
+    }));
+
+    // Most overdue first, then loans due soonest, then everyone else by name.
+    usort($rows, function (array $a, array $b): int {
+        $rank = fn(array $r) => match ($r['loan_status']) { 'OVERDUE' => 0, 'OUTSTANDING' => 1, default => 2 };
+        return [$rank($a), -$a['days_overdue'], $a['due_date'] ?: '9999', strtolower($a['name'])]
+            <=> [$rank($b), -$b['days_overdue'], $b['due_date'] ?: '9999', strtolower($b['name'])];
+    });
+
+    $offset = max(0, $offset);
+    return [
+        'clients' => array_slice($rows, $offset, MY_CLIENTS_PAGE),
+        'counts' => $counts,
+        'has_more' => count($rows) > $offset + MY_CLIENTS_PAGE,
+    ];
+}
+
+/** Loan type guard for a loan alias: not an organisation, member or startup loan. */
+function my_clients_customer_loan_sql(mysqli $conn, string $alias): string
+{
+    $sql = '';
+    if (loan_table_has_column($conn, 'loan', 'organisation_id')) {
+        $sql .= " AND COALESCE({$alias}.organisation_id, 0) = 0";
+    }
+    if (loan_table_has_column($conn, 'loan', 'client_type')) {
+        $sql .= " AND LOWER(TRIM(COALESCE({$alias}.client_type, ''))) NOT IN ('member', 'startup', 'organisation')";
+    }
+    return $sql;
+}
+
+/** The loan to show for a client: an open loan with a balance first, then the latest. Same order as get_client. */
+function my_clients_loan_join(string $match): string
+{
+    return "LEFT JOIN loan l ON l.id = (
+            SELECT lx.id FROM loan lx
+            WHERE {$match}
+            ORDER BY
+                CASE WHEN UPPER(COALESCE(lx.status, '')) NOT IN ('CLEARED', 'REJECTED', 'DECLINED', 'DELETED')
+                          AND COALESCE(lx.loan_balance, 0) > 0 THEN 0 ELSE 1 END,
+                COALESCE(lx.due_date, lx.datetime) DESC,
+                lx.id DESC
+            LIMIT 1
+        )";
+}
+
+function my_clients_customers(mysqli $conn, int $officerId): array
+{
+    $join = my_clients_loan_join('lx.client_id = c.user_id' . my_clients_customer_loan_sql($conn, 'lx'));
+    $s = $conn->prepare("
+        SELECT u.id, TRIM(CONCAT(COALESCE(u.fname, ''), ' ', COALESCE(u.lname, ''))) AS name,
+               COALESCE(c.phone, '') AS phone, COALESCE(c.business_name, '') AS business,
+               COALESCE(c.district, '') AS district, COALESCE(c.location, '') AS location,
+               l.id AS loan_id, l.status AS loan_db_status, l.loan_balance, l.due_date
+        FROM customers c
+        JOIN user u ON u.id = c.user_id
+        {$join}
+        WHERE c.assigned_officer_id = ? AND u.status = 1
+        ORDER BY c.id
+        LIMIT " . MY_CLIENTS_MAX);
+    $s->bind_param('i', $officerId);
+    $s->execute();
+    $out = [];
+    foreach ($s->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
+        $id = (int)$r['id'];
+        if (isset($out[$id])) {
+            continue; // a client with two customers rows is listed once
+        }
+        $out[$id] = [
+            'type' => 'client',
+            'id' => $id,
+            'name' => (string)$r['name'],
+            'phone' => (string)$r['phone'],
+            'business' => (string)$r['business'],
+            'place' => my_clients_place((string)$r['location'], (string)$r['district']),
+            '_loan' => $r,
+        ];
+    }
+    $s->close();
+    return array_values($out);
+}
+
+function my_clients_startups(mysqli $conn, int $officerId): array
+{
+    $phone = loan_table_has_column($conn, 'startups', 'phone') ? 'COALESCE(s.phone, \'\')' : "''";
+    $district = loan_table_has_column($conn, 'startups', 'district') ? 'COALESCE(s.district, \'\')' : "''";
+    // Startup loans are only those marked as such: client_id values overlap with customers'.
+    $join = 'LEFT JOIN loan l ON 1 = 0';
+    if (loan_table_has_column($conn, 'loan', 'client_type')) {
+        $link = loan_table_has_column($conn, 'startups', 'startup_id')
+            ? '(lx.client_id = s.id OR lx.client_id = s.startup_id)'
+            : 'lx.client_id = s.id';
+        $join = my_clients_loan_join("LOWER(TRIM(COALESCE(lx.client_type, ''))) = 'startup' AND {$link}");
+    }
+    $s = $conn->prepare("
+        SELECT s.id, COALESCE(s.company_name, '') AS name, {$phone} AS phone,
+               {$district} AS district, COALESCE(s.company_location, '') AS location,
+               l.id AS loan_id, l.status AS loan_db_status, l.loan_balance, l.due_date
+        FROM startups s
+        {$join}
+        WHERE s.assigned_officer_id = ?
+        ORDER BY s.id
+        LIMIT " . MY_CLIENTS_MAX);
+    $s->bind_param('i', $officerId);
+    $s->execute();
+    $out = [];
+    foreach ($s->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
+        $out[] = [
+            'type' => 'startup',
+            'id' => (int)$r['id'],
+            'name' => (string)$r['name'],
+            'phone' => (string)$r['phone'],
+            'business' => '',
+            'place' => my_clients_place((string)$r['location'], (string)$r['district']),
+            '_loan' => $r,
+        ];
+    }
+    $s->close();
+    return $out;
+}
+
+function my_clients_place(string $location, string $district): string
+{
+    $location = trim($location);
+    $district = trim($district);
+    if ($location === '' || strcasecmp($location, $district) === 0) {
+        return $district;
+    }
+    return $district === '' || stripos($location, $district) !== false ? $location : "{$location}, {$district}";
+}
+
+/**
+ * Loan status as get_client works it out (NONE, PENDING, ..., OUTSTANDING,
+ * OVERDUE, CLEARED), with the balance, due date and days overdue.
+ */
+function my_clients_loan_view(array $r, DateTimeImmutable $today): array
+{
+    $view = ['loan_status' => 'NONE', 'balance' => 0, 'due_date' => '', 'days_overdue' => 0];
+    if (empty($r['loan_id'])) {
+        return $view;
+    }
+    $db = strtoupper(trim((string)($r['loan_db_status'] ?? '')));
+    $balance = (float)($r['loan_balance'] ?? 0);
+    $due = null;
+    if (!empty($r['due_date']) && !str_starts_with((string)$r['due_date'], '0000')) {
+        $due = (new DateTimeImmutable((string)$r['due_date'], new DateTimeZone(OUTREACH_TZ)))->setTime(0, 0);
+    }
+    $status = match (true) {
+        in_array($db, ['PENDING', 'INFO_REQUESTED', 'INFO_PROVIDED', 'REJECTED', 'OFFERED', 'APPROVED', 'DECLINED'], true) => $db,
+        $db === 'CLEARED', $balance < 1 => 'CLEARED',
+        $due !== null && $due < $today => 'OVERDUE',
+        default => 'OUTSTANDING',
+    };
+    $owing = in_array($status, ['OUTSTANDING', 'OVERDUE'], true);
+    return [
+        'loan_status' => $status,
+        'balance' => $owing ? (int)round($balance) : 0,
+        'due_date' => $owing && $due ? $due->format('Y-m-d') : '',
+        'days_overdue' => $status === 'OVERDUE' ? (int)$due->diff($today)->days : 0,
+    ];
+}

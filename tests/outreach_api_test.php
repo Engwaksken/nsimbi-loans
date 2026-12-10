@@ -268,5 +268,75 @@ check('officer A can pick own client and startup only', $r['code'] === 200 && in
 $r = call($apiUrl, 'officer_list_plans', [], $tok['A']);
 check('officer lists own plans', $r['code'] === 200 && count($r['body']['data']['plans'] ?? []) === 1, $r);
 
+echo "My clients\n";
+// Loans: the real table has more columns; these are the ones the list reads.
+$db->query("CREATE TABLE IF NOT EXISTS loan (id INT AUTO_INCREMENT PRIMARY KEY, client_id INT, amount DECIMAL(14,2), loan_balance DECIMAL(14,2), status VARCHAR(30), datetime DATETIME NULL, due_date DATETIME NULL) ENGINE=InnoDB");
+if (!$db->query("SHOW COLUMNS FROM loan LIKE 'client_type'")->num_rows) {
+    $db->query("ALTER TABLE loan ADD client_type VARCHAR(20) NULL");
+}
+$clientE = add_user($db, 'ClientE', 3);
+$clientF = add_user($db, 'ClientF', 4);
+$clientOld = add_user($db, 'ClientOld', 3, 0);
+$db->query("INSERT INTO customers (user_id, phone, district, location, business_name, assigned_officer_id) VALUES
+    ({$clientE}, '0700 000001', 'Kampala', 'Kireka', 'E Salon', {$officerA}),
+    ({$clientF}, '0772 123456', 'Wakiso', 'Wakiso', '', {$officerA}),
+    ({$clientF}, '0772 123456', 'Wakiso', 'Wakiso', '', {$officerA}),
+    ({$clientOld}, '0700 000009', 'Kampala', '', '', {$officerA})");
+$ids = implode(',', [$clientC, $clientD, $clientE, $clientF, $clientOld, $startupS]);
+$db->query("DELETE FROM loan WHERE client_id IN ({$ids})");
+$ago = $now->modify('-10 days')->format('Y-m-d 00:00:00');
+$soon = $now->modify('+5 days')->format('Y-m-d 00:00:00');
+$db->query("INSERT INTO loan (client_id, client_type, amount, loan_balance, status, datetime, due_date) VALUES
+    ({$clientC}, 'customer', 200000, 0, 'CLEARED', '2025-01-01', '2025-03-01'),
+    ({$clientC}, 'customer', 150000, 120000, 'ACTIVE', NOW(), '{$ago}'),
+    ({$clientE}, NULL, 300000, 0, 'PENDING', NOW(), NULL),
+    ({$clientD}, 'customer', 90000, 90000, 'ACTIVE', NOW(), '{$soon}'),
+    ({$startupS}, 'startup', 60000, 50000, 'ACTIVE', NOW(), '{$soon}'),
+    ({$startupS}, 'member', 999999, 999999, 'ACTIVE', NOW(), '{$ago}')");
+// Give officer B every district for clients: "my clients" must still list only B's own.
+$db->query("INSERT INTO app_settings (setting_key, setting_value) VALUES ('officer_client_permissions', '" . $db->real_escape_string(json_encode([$officerB => ['categories' => ['customer', 'startup'], 'all_districts' => true]])) . "') ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+
+$r = call($apiUrl, 'officer_my_clients');
+check('no token is 401', $r['code'] === 401, $r);
+foreach (['client' => 'client', 'eso' => 'ESO', 'startup' => 'startup', 'admin' => 'admin'] as $k => $label) {
+    $r = call($apiUrl, 'officer_my_clients', [], $tok[$k]);
+    check("{$label} cannot list clients (403)", $r['code'] === 403, $r);
+}
+$r = call($apiUrl, 'officer_my_clients', [], $tok['A']);
+$list = $r['body']['data']['clients'] ?? [];
+$by = [];
+foreach ($list as $c) {
+    $by[$c['type'] . ':' . $c['name']] = $c;
+}
+check('officer A sees own active clients and startup, each once', $r['code'] === 200 && count($list) === 4
+    && isset($by['client:ClientC Test'], $by['client:ClientE Test'], $by['client:ClientF Test'], $by['startup:S Startup']), $r);
+check("not another officer's client, nor a deactivated one", !isset($by['client:ClientD Test']) && !isset($by['client:ClientOld Test']), $r);
+check('counts: 4 clients, 2 owing, 1 overdue', ($r['body']['data']['counts'] ?? []) === ['all' => 4, 'owing' => 2, 'overdue' => 1], $r);
+$c = $list[0] ?? [];
+check('most overdue first, with the open loan (not the cleared one)', ($c['name'] ?? '') === 'ClientC Test' && $c['loan_status'] === 'OVERDUE'
+    && $c['balance'] === 120000 && $c['days_overdue'] === 10 && $c['due_date'] === $now->modify('-10 days')->format('Y-m-d'), $r);
+$st = $by['startup:S Startup'] ?? [];
+check('startup shows its own loan, not a loan of another kind with the same id', ($st['loan_status'] ?? '') === 'OUTSTANDING' && $st['balance'] === 50000 && $st['days_overdue'] === 0, $r);
+check('a pending application shows as PENDING with no balance', ($by['client:ClientE Test']['loan_status'] ?? '') === 'PENDING' && $by['client:ClientE Test']['balance'] === 0, $r);
+check('a client with no loan shows NONE', ($by['client:ClientF Test']['loan_status'] ?? '') === 'NONE', $r);
+$keys = array_keys($c);
+sort($keys);
+check('each row carries only list fields', $keys === ['balance', 'business', 'days_overdue', 'due_date', 'id', 'loan_status', 'name', 'phone', 'place', 'type'], $keys);
+
+$r = call($apiUrl, 'officer_my_clients', ['filter' => 'overdue'], $tok['A']);
+check('filter overdue', array_column($r['body']['data']['clients'] ?? [], 'name') === ['ClientC Test'], $r);
+$r = call($apiUrl, 'officer_my_clients', ['filter' => 'owing'], $tok['A']);
+check('filter owing (overdue first)', array_column($r['body']['data']['clients'] ?? [], 'name') === ['ClientC Test', 'S Startup'], $r);
+$r = call($apiUrl, 'officer_my_clients', ['q' => 'salon'], $tok['A']);
+check('search by business name', array_column($r['body']['data']['clients'] ?? [], 'name') === ['ClientE Test'], $r);
+$r = call($apiUrl, 'officer_my_clients', ['q' => '772123'], $tok['A']);
+check('search by phone digits', array_column($r['body']['data']['clients'] ?? [], 'name') === ['ClientF Test'], $r);
+$r = call($apiUrl, 'officer_my_clients', ['officer_id' => $officerA], $tok['B']);
+check('officer B, even with every district granted and officer_id sent, sees only own client', $r['code'] === 200
+    && array_column($r['body']['data']['clients'] ?? [], 'name') === ['ClientD Test'], $r);
+$r = call($apiUrl, 'officer_search_subjects', ['q' => 'ClientC'], $tok['B']);
+check('(the grant is in force: B can search for A\'s client by name)', in_array('ClientC Test', array_column($r['body']['data']['results'] ?? [], 'name'), true), $r);
+$db->query("DELETE FROM app_settings WHERE setting_key = 'officer_client_permissions'");
+
 echo "\n{$checks} checks, {$failures} failed\n";
 exit($failures === 0 ? 0 : 1);

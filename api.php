@@ -1809,6 +1809,10 @@ switch ($action) {
         officer_search_subjects($conn, $input);
         break;
 
+    case "officer_my_clients":
+        officer_my_clients($conn, $input);
+        break;
+
     case "officer_add_travel_log":
         officer_add_travel_log($conn, $input);
         break;

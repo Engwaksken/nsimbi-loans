@@ -142,6 +142,17 @@ function officer_search_subjects(mysqli $conn, array $input): void
     });
 }
 
+/** The officer's own clients and startups with each one's current loan. Read-only. */
+function officer_my_clients(mysqli $conn, array $input): void
+{
+    $officerId = outreach_officer($conn);
+    outreach_run(function () use ($conn, $officerId, $input) {
+        $offset = max(0, (int)($input['offset'] ?? 0));
+        $result = outreach_my_clients($conn, $officerId, outreach_text($input['q'] ?? '', 60), (string)($input['filter'] ?? 'all'), $offset);
+        respond(['status' => 'success', 'data' => $result + ['offset' => $offset]]);
+    });
+}
+
 function officer_add_travel_log(mysqli $conn, array $input): void
 {
     $officerId = outreach_officer($conn);
