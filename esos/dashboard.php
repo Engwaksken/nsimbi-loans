@@ -4,15 +4,12 @@ declare(strict_types=1);
 require_once __DIR__ . '/portal.php';
 
 $startups = eso_startups($conn, (int)$esoRow['id']);
-$counts = ['pending' => 0, 'active' => 0, 'funded' => 0];
+// No loan information here: startups have not consented to share it with the ESO.
+$counts = ['pending' => 0, 'active' => 0];
 foreach ($startups as $s) {
     $status = strtolower((string)$s['status']);
     if (isset($counts[$status])) {
         $counts[$status]++;
-    }
-    [, $loanStatus] = array_pad(explode('|', (string)$s['latest_loan']), 3, '');
-    if (in_array(strtoupper($loanStatus), ['OUTSTANDING', 'OVERDUE', 'ACTIVE', 'APPROVED', 'CLEARED'], true)) {
-        $counts['funded']++;
     }
 }
 $shareLink = startup_apps_site_url('/apply-startup?eso=' . (int)$esoRow['id']);
@@ -39,10 +36,9 @@ eso_page_start('My Startups', 'dashboard');
 <?php if ($flash !== ''): ?><div class="alert alert-success"><?= eso_p_e($flash) ?></div><?php endif; ?>
 
 <div class="row g-3 mb-1">
-    <div class="col-md-3"><div class="eso-card eso-stat"><b><?= count($startups) ?></b><span>Startups registered</span></div></div>
-    <div class="col-md-3"><div class="eso-card eso-stat"><b><?= $counts['pending'] ?></b><span>Waiting for approval</span></div></div>
-    <div class="col-md-3"><div class="eso-card eso-stat"><b><?= $counts['active'] ?></b><span>Approved</span></div></div>
-    <div class="col-md-3"><div class="eso-card eso-stat"><b><?= $counts['funded'] ?></b><span>Financed</span></div></div>
+    <div class="col-md-4"><div class="eso-card eso-stat"><b><?= count($startups) ?></b><span>Startups registered</span></div></div>
+    <div class="col-md-4"><div class="eso-card eso-stat"><b><?= $counts['pending'] ?></b><span>Waiting for approval</span></div></div>
+    <div class="col-md-4"><div class="eso-card eso-stat"><b><?= $counts['active'] ?></b><span>Approved</span></div></div>
 </div>
 
 <div class="eso-card">
@@ -60,17 +56,15 @@ eso_page_start('My Startups', 'dashboard');
     <?php else: ?>
         <div class="table-responsive">
             <table class="table align-middle mb-0">
-                <thead><tr><th>Startup</th><th>Founder</th><th>Location</th><th>Registered</th><th>Status</th><th>Latest loan</th></tr></thead>
+                <thead><tr><th>Startup</th><th>Founder</th><th>Location</th><th>Registered</th><th>Status</th></tr></thead>
                 <tbody>
                 <?php foreach ($startups as $s): ?>
-                    <?php [$loanId, $loanStatus, $loanAmount] = array_pad(explode('|', (string)$s['latest_loan']), 3, ''); ?>
                     <tr>
                         <td><strong><?= eso_p_e($s['company_name']) ?></strong><div class="small text-muted"><?= eso_p_e($s['sector']) ?></div></td>
                         <td><?= eso_p_e($s['ceo_name']) ?><div class="small text-muted"><?= eso_p_e($s['phone']) ?></div></td>
                         <td><?= eso_p_e(trim($s['company_location'] . ($s['district'] ? ', ' . $s['district'] : ''), ', ')) ?></td>
                         <td><?= eso_p_e($s['created_at'] ? date('j M Y', strtotime((string)$s['created_at'])) : '-') ?></td>
                         <td><?= $statusBadge((string)$s['status']) ?><?php if ($s['status'] === 'rejected' && $s['review_note']): ?><div class="small text-muted"><?= eso_p_e($s['review_note']) ?></div><?php endif; ?></td>
-                        <td><?= $loanId !== '' ? '#' . (int)$loanId . ' ' . eso_p_e(ucfirst(strtolower($loanStatus))) . '<div class="small text-muted">UGX ' . number_format((float)$loanAmount) . '</div>' : '<span class="text-muted">None yet</span>' ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>

@@ -267,6 +267,29 @@ check('document types and districts for the form', count($r['body']['data']['doc
 $r = call($apiUrl, 'eso_get', ['eso_id' => $esoX], $tok['Y']);
 check('ESO Y sees only its own, even sending X\'s id', array_column($r['body']['data']['startups'] ?? [], 'company_name') === ['Beta Ltd'], $r);
 
+// The website's ESO dashboard must not show loans either (no consent from the startups).
+$site = preg_replace('#/api\.php$#', '', $apiUrl);
+$cookie = '';
+$get = function (string $path, ?array $post = null) use ($site, &$cookie): string {
+    $ctx = stream_context_create(['http' => [
+        'method' => $post === null ? 'GET' : 'POST', 'follow_location' => 0, 'ignore_errors' => true, 'timeout' => 60,
+        'header' => ($cookie !== '' ? "Cookie: {$cookie}\r\n" : '') . ($post !== null ? "Content-Type: application/x-www-form-urlencoded\r\n" : ''),
+        'content' => $post === null ? '' : http_build_query($post),
+    ]]);
+    $body = (string)@file_get_contents($site . $path, false, $ctx);
+    foreach ($http_response_header ?? [] as $h) {
+        if (preg_match('/^Set-Cookie:\s*([^;]+)/i', $h, $m)) {
+            $cookie = $m[1];
+        }
+    }
+    return $body;
+};
+$get('/login.php');
+$get('/php/login.php', ['login' => 'esox_se_test', 'password' => 'Test-pass-1']);
+$page = $get('/esos/dashboard.php');
+check('website ESO dashboard lists its startup', str_contains($page, 'Alpha Ltd'), substr(strip_tags($page), 0, 300));
+check('website ESO dashboard shows no loan, amount or "Financed" count', !preg_match('/UGX|Latest loan|Financed/i', $page), substr(strip_tags($page), 0, 300));
+
 echo "ESO: registering a startup\n";
 $r = call($apiUrl, 'eso_add_startup', [], $tok['X']);
 $e = $r['body']['errors'] ?? [];

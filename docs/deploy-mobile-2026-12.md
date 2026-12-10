@@ -109,6 +109,7 @@ admin/partials/books_history.php  admin/partials/client-books-tab.php
 clients/footer.php  clients/partials/books-dashboard-view.php
 includes/form-submit.php  includes/newsletter.php  includes/officer_assignment.php
 includes/payment_slips.php  includes/loan_financing.php  includes/startup_applications.php
+esos/dashboard.php
 staff/footer.php  staff/requested_loan.php
 ```
 

@@ -716,16 +716,16 @@ function eso_for_user(mysqli $conn, int $userId): ?array
     return $row;
 }
 
-/** Startups an ESO brought, newest first, with their latest loan. */
+/**
+ * The ESO's own startups. No loan or repayment information: startups have
+ * not consented to share it with the ESO (see esos/apply.php).
+ */
 function eso_startups(mysqli $conn, int $esoId): array
 {
     startup_apps_ensure_schema($conn);
     $stmt = $conn->prepare("
         SELECT s.id, s.company_name, s.ceo_name, s.phone, s.email, s.company_location, s.district, s.sector,
-               s.status, s.review_note, s.created_at,
-               (SELECT CONCAT(l.id, '|', l.status, '|', l.amount) FROM loan l
-                 WHERE l.client_id = s.id AND l.client_type = 'startup' AND l.organisation_id IS NULL
-                 ORDER BY l.id DESC LIMIT 1) AS latest_loan
+               s.status, s.review_note, s.created_at
         FROM startups s
         WHERE s.eso_id = ?
         ORDER BY s.id DESC
