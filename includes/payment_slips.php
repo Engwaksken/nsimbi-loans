@@ -18,6 +18,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/client_documents.php';
 require_once __DIR__ . '/loan_offers.php';
+require_once __DIR__ . '/loan_workflow.php';  // loan_table_has_column
 
 const PAYMENT_SLIP_MAX_BYTES = 5 * 1024 * 1024;
 const PAYMENT_METHODS = [
@@ -58,12 +59,25 @@ function payment_slips_ensure_schema(mysqli $conn): void
 }
 
 /** Open loan the client is repaying (oldest due first), or null. */
-function payment_slip_open_loan(mysqli $conn, int $userId, int $loanId = 0): ?array
+function payment_slip_open_loan(mysqli $conn, int $userId, int $loanId = 0, string $kind = 'any'): ?array
 {
+    // client_id values overlap between people (user.id) and startups (startups.id),
+    // so a borrower paying their own loan must only match their own kind of loan.
+    $kindSql = '';
+    $hasType = loan_table_has_column($conn, 'loan', 'client_type');
+    $hasOrg = loan_table_has_column($conn, 'loan', 'organisation_id');
+    if ($kind === 'startup') {
+        $kindSql = $hasType ? " AND LOWER(TRIM(COALESCE(client_type, ''))) = 'startup'" : ' AND 1 = 0';
+        $kindSql .= $hasOrg ? ' AND organisation_id IS NULL' : '';
+    } elseif ($kind === 'person') {
+        $kindSql = $hasType ? " AND LOWER(TRIM(COALESCE(client_type, ''))) NOT IN ('startup', 'organisation')" : '';
+        $kindSql .= $hasOrg ? ' AND COALESCE(organisation_id, 0) = 0' : '';
+    }
     $sql = "SELECT id, loan_balance, status FROM loan
             WHERE client_id = ?
               AND COALESCE(loan_balance, 0) > 0
               AND UPPER(COALESCE(status, '')) IN ('OUTSTANDING', 'OVERDUE', 'ACTIVE')"
+        . $kindSql
         . ($loanId > 0 ? ' AND id = ?' : '')
         . ' ORDER BY COALESCE(due_date, datetime) ASC, id ASC LIMIT 1';
     $stmt = $conn->prepare($sql);
@@ -122,7 +136,9 @@ function payment_slip_submit(
     $reference = mb_substr(trim($reference), 0, 100);
 
     // loan.client_id is the user id, except startup loans (startups.id): pass it as $loanClientId.
-    $loan = payment_slip_open_loan($conn, $loanClientId ?? $userId, $loanId);
+    // Staff recording a payment ('staff') may pick any loan; borrowers only their own kind.
+    $kind = $loanClientId !== null ? 'startup' : ($via === 'staff' ? 'any' : 'person');
+    $loan = payment_slip_open_loan($conn, $loanClientId ?? $userId, $loanId, $kind);
     if (!$loan) {
         throw new DomainException('You have no loan to repay.');
     }
