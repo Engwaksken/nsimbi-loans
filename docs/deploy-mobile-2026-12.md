@@ -92,6 +92,7 @@ outreach_api.php               tests/.htaccess             tests/client_contact_
 startup_eso_api.php            includes/upload_files.php   tests/startup_eso_api_test.php
 includes/password_change.php   tests/change_password_test.php
 tests/outreach_api_test.php    tests/smoke_live.php        docs/deploy-mobile-2026-12.md
+tests/register_test.php
 ```
 
 Changed:
@@ -169,6 +170,13 @@ Then check by hand:
   files, because they were unsafe.
 
 ## Things to know
+
+- Sign-up (`add_client`) now asks for passwords of at least 8 characters,
+  checks the NIN (14 letters and digits) and that the person is 18 to 100.
+  The current Android app asks for 6 characters: someone choosing 6 or 7
+  sees "The password must be at least 8 characters." and can change it.
+  Passwords are no longer trimmed at sign-up, so a password with a space at
+  either end now works for sign-in.
 
 - Before this change, any signed-in account could use the client features of
   the mobile API. Now only clients (roles 3 and 4) can. If a staff, startup

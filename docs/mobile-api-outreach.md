@@ -251,6 +251,24 @@ action answers 429 for that account, even with the right password, so a
 stolen token cannot be used to guess it. Tokens already issued stay valid
 until they expire.
 
+### `add_client` (self-registration, no sign-in; changed)
+
+Also routed as `register_client` and `register`; used by the existing app's
+sign-up and the Flutter app's. Stricter checks, each a 422 with an `errors`
+map keyed by field:
+
+- the password must be 8 to 72 characters (`PASSWORD_MIN_LENGTH`) and is no
+  longer trimmed, so the password signs in exactly as typed (before, a
+  password with a space at either end could never sign in). The existing
+  app asks for 6, and shows the server's message for 6 or 7;
+- the NIN must be 14 letters and digits; spaces are removed and letters made
+  upper case before it is checked and stored;
+- a date of birth, when sent, must be a real date for someone aged 18 to 100;
+- every photo is checked before any is saved, so a refused request leaves no
+  files in `uploads/`.
+
+Duplicate username, email, phone or NIN is still 409.
+
 ## Database
 
 New tables `outreach_plans`, `outreach_plan_items` and `travel_logs` are
@@ -264,6 +282,10 @@ is in `admin/outreach-travel.sql`. No existing table is altered.
 API and a disposable database: each audience's access boundaries, ownership,
 validation, duplicate plans and idempotent trips. See the header of the file
 for how to run it.
+
+`tests/register_test.php` runs 22 checks on `add_client`: each refusal, that
+refusals leave no account or files, and that the new account signs in with
+its password as typed.
 
 `tests/client_contact_test.php` runs 16 checks on `update_client_contact`
 in the same way, after the outreach test has created its fixtures.

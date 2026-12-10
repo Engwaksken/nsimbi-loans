@@ -448,6 +448,31 @@ function login(mysqli $conn, array $input): void
 /**
  * Register client.
  */
+/**
+ * The choices on the app's sign-up form, so the app offers exactly what the
+ * server and the loan assessment understand. Public: holds no personal data.
+ */
+function registerOptions(): void
+{
+    require_once __DIR__ . '/includes/districts.php';
+    require_once __DIR__ . '/includes/startup_applications.php'; // PASSWORD_MIN_LENGTH
+    // The same lists as the existing Android app's sign-up.
+    $ranges = ["10,000 – 50,000", "50,000 – 100,000", "100,000 – 500,000", "500,000 – 1M", "1 – 2M", "Above 2M"];
+    respond([
+        "status" => "success",
+        "data" => [
+            "genders" => ["Female", "Male"],
+            "business_types" => ["Restaurant", "Market Stall", "Poultry Farming", "Retail Shop", "Tailoring", "Beauty Salon", "Electronics", "Transportation", "Education", "HealthCare", "Farming", "Other"],
+            "business_periods" => ["1 – 6 Months", "6 – 12 Months", "1 – 6 Years", "6 – 12 Years", "Above 12 Years"],
+            "revenue_ranges" => $ranges,
+            "districts" => UGANDA_DISTRICTS,
+            "password_min_length" => PASSWORD_MIN_LENGTH,
+            "min_age" => 18,
+            "max_age" => 100,
+        ],
+    ]);
+}
+
 function addClient(mysqli $conn, array $input): void
 {
     $fname           = clean($input["fname"] ?? "");
@@ -467,19 +492,55 @@ function addClient(mysqli $conn, array $input): void
     $nok_tel         = clean($input["nok_tel"] ?? "");
     $nok_rel         = clean($input["nok_rel"] ?? "");
     $business_period = clean($input["business_period"] ?? "");
-    $nin             = clean($input["nin"] ?? "");
-    $password_raw    = clean($input["password"] ?? "");
+    // NINs are 14 letters and digits; people type them with spaces or in lower case.
+    $nin             = strtoupper(preg_replace('/\s+/', '', clean($input["nin"] ?? "")));
+    // Not trimmed: sign-in checks the password exactly as typed.
+    $password_raw    = is_string($input["password"] ?? null) ? $input["password"] : "";
 
-    if ($fname === "" || $lname === "" || $username === "" || $phone === "" || $nin === "" || $password_raw === "") {
-        respond(["status" => "error", "message" => "Required fields missing"], 422);
+    $missing = [];
+    foreach (["fname" => $fname, "lname" => $lname, "username" => $username, "phone" => $phone, "nin" => $nin] as $field => $value) {
+        if ($value === "") {
+            $missing[$field] = "This is required.";
+        }
+    }
+    if (trim($password_raw) === "") {
+        $missing["password"] = "This is required.";
+    }
+    if ($missing) {
+        respond(["status" => "error", "message" => "Required fields missing", "errors" => $missing], 422);
+    }
+
+    require_once __DIR__ . '/includes/startup_applications.php'; // PASSWORD_MIN_LENGTH
+    if (strlen($password_raw) < PASSWORD_MIN_LENGTH) {
+        $message = "The password must be at least " . PASSWORD_MIN_LENGTH . " characters.";
+        respond(["status" => "error", "message" => $message, "errors" => ["password" => $message]], 422);
+    }
+    if (strlen($password_raw) > 72) {
+        $message = "The password must be at most 72 characters.";
+        respond(["status" => "error", "message" => $message, "errors" => ["password" => $message]], 422);
+    }
+
+    if (!preg_match('/^[A-Z0-9]{14}$/', $nin)) {
+        $message = "The NIN must be exactly 14 letters and numbers, as on your National ID.";
+        respond(["status" => "error", "message" => $message, "errors" => ["nin" => $message]], 422);
+    }
+
+    // Members must be adults; the same 18 to 100 years as the app's date picker.
+    if ($dob !== "") {
+        $born = DateTimeImmutable::createFromFormat('!Y-m-d', $dob);
+        $age = $born ? $born->diff(new DateTimeImmutable('today'))->y : -1;
+        if (!$born || $born->format('Y-m-d') !== $dob || $born > new DateTimeImmutable('today') || $age < 18 || $age > 100) {
+            $message = "Enter a date of birth for someone aged 18 to 100.";
+            respond(["status" => "error", "message" => $message, "errors" => ["dob" => $message]], 422);
+        }
     }
 
     if ($email !== "" && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        respond(["status" => "error", "message" => "Invalid email address"], 422);
+        respond(["status" => "error", "message" => "Invalid email address", "errors" => ["email" => "Enter a valid email address, or leave it empty."]], 422);
     }
 
     if (auth_phone_key($phone) === "") {
-        respond(["status" => "error", "message" => "Please enter a valid phone number"], 422);
+        respond(["status" => "error", "message" => "Please enter a valid phone number", "errors" => ["phone" => "Please enter a valid phone number"]], 422);
     }
 
     // Same rule as website sign-up: username, email and phone must not already
@@ -541,23 +602,28 @@ function addClient(mysqli $conn, array $input): void
         "business_front" => "photo in front of your business",
         "business_inside" => "photo inside your business",
     ];
-    $imagePaths = [];
+    $imageFields = ["id_front", "id_back", "image_url", "license", "business_front", "business_inside"];
 
-    foreach (["id_front", "id_back", "image_url", "license", "business_front", "business_inside"] as $field) {
+    // Check every photo before saving any, so a bad one leaves no files behind.
+    foreach ($imageFields as $field) {
         $imageData = clean($input[$field] ?? "");
-
         if ($imageData === "") {
             if (in_array($field, $required, true)) {
-                foreach ($imagePaths as $saved) {
-                    @unlink($saved);
-                }
-                respond(["status" => "error", "message" => "Please add the " . ($imageLabels[$field] ?? $field)], 422);
+                respond(["status" => "error", "message" => "Please add the " . ($imageLabels[$field] ?? $field), "errors" => [$field => "Please add this photo."]], 422);
             }
-            $imagePaths[$field] = "";
             continue;
         }
+        $raw = str_contains($imageData, ",") ? explode(",", $imageData, 2)[1] : $imageData;
+        $decoded = base64_decode($raw, true);
+        if ($decoded === false || getimagesizefromstring($decoded) === false) {
+            respond(["status" => "error", "message" => "Invalid image file for {$field}", "errors" => [$field => "This photo could not be read. Please take it again."]], 422);
+        }
+    }
 
-        $imagePaths[$field] = saveBase64Image($imageData, $field);
+    $imagePaths = [];
+    foreach ($imageFields as $field) {
+        $imageData = clean($input[$field] ?? "");
+        $imagePaths[$field] = $imageData === "" ? "" : saveBase64Image($imageData, $field);
     }
     loan_offers_ensure_schema($conn);
 
@@ -1710,6 +1776,10 @@ switch ($action) {
     case "register_client":
     case "register":
         addClient($conn, $input);
+        break;
+
+    case "register_options":
+        registerOptions();
         break;
 
     case "get_client":
