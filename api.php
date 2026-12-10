@@ -496,7 +496,8 @@ function addClient(mysqli $conn, array $input): void
 
     $stmt = $conn->prepare("SELECT id FROM customers WHERE nin = ? LIMIT 1");
     if (!$stmt) {
-        respond(["status" => "error", "message" => "NIN check failed: " . $conn->error], 500);
+        error_log("addClient NIN check prepare failed: " . $conn->error);
+        respond(["status" => "error", "message" => "Something went wrong. Please try again."], 500);
     }
     $stmt->bind_param("s", $nin);
     $stmt->execute();
@@ -698,9 +699,10 @@ function addClient(mysqli $conn, array $input): void
             }
         }
 
+        error_log("addClient failed: " . $e->getMessage());
         respond([
             "status" => "error",
-            "message" => $e->getMessage(),
+            "message" => "Registration could not be completed. Please try again.",
         ], 500);
     }
 }
@@ -823,7 +825,8 @@ function getClient(mysqli $conn, array $user): void
     $stmt = $conn->prepare($sql);
 
     if (!$stmt) {
-        respond(["status" => "error", "message" => "Query preparation failed: " . $conn->error], 500);
+        error_log("API query prepare failed: " . $conn->error);
+        respond(["status" => "error", "message" => "Something went wrong. Please try again."], 500);
     }
 
     $stmt->bind_param("i", $client_id);
@@ -937,7 +940,8 @@ function getLoans(mysqli $conn, array $user): void
     ");
 
     if (!$stmt) {
-        respond(["status" => "error", "message" => "Query preparation failed: " . $conn->error], 500);
+        error_log("API query prepare failed: " . $conn->error);
+        respond(["status" => "error", "message" => "Something went wrong. Please try again."], 500);
     }
 
     $stmt->bind_param("i", $client_id);
@@ -1091,7 +1095,8 @@ function updateClient(mysqli $conn, array $user, array $input): void
         ]);
     } catch (Throwable $e) {
         $conn->rollback();
-        respond(["status" => "error", "message" => $e->getMessage()], 500);
+        error_log("updateClient failed: " . $e->getMessage());
+        respond(["status" => "error", "message" => "Your profile could not be saved. Please try again."], 500);
     }
 }
 
@@ -1105,7 +1110,8 @@ function getCreditScore(mysqli $conn, array $user): void
     $stmt = $conn->prepare("SELECT credit_score, business_name, business_type, loan_limit FROM customers WHERE user_id = ? LIMIT 1");
 
     if (!$stmt) {
-        respond(["status" => "error", "message" => "Query preparation failed: " . $conn->error], 500);
+        error_log("API query prepare failed: " . $conn->error);
+        respond(["status" => "error", "message" => "Something went wrong. Please try again."], 500);
     }
 
     $stmt->bind_param("i", $client_id);

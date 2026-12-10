@@ -899,10 +899,18 @@ function parse_book_input(mysqli $conn, array $user, array $input): void
         if ($code < 400 || $code > 599) {
             $code = 502;
         }
+        // The AI service's own error text can name the model, the quota or
+        // the API key: log it, and tell the user only what they can act on.
+        error_log("parse_book_input AI step failed ({$code}): " . $e->getMessage());
+        $userMessage = match (true) {
+            $code === 429 => "The bookkeeping assistant is busy. Please try again in a minute.",
+            $code === 503 => "Bookkeeping by voice is not available right now. Please type your entry or try again later.",
+            default => "Your entry could not be read. Please try again.",
+        };
         respond([
             "status" => "error",
             "success" => false,
-            "message" => $e->getMessage(),
+            "message" => $userMessage,
             "data" => [
                 "book_input_id" => $bookInputId,
                 "raw_text" => $rawText,
