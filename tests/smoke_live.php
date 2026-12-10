@@ -89,7 +89,7 @@ echo "Mobile API\n";
 check('api.php answers in JSON (JWT_SECRET is set)', $d !== null && $s !== 500, "HTTP $s: " . short($raw));
 check('an unknown action is refused', $s === 400, "HTTP $s");
 
-foreach (['whoami', 'officer_outreach_options', 'officer_get_plan', 'update_client_contact', 'get_client'] as $action) {
+foreach (['whoami', 'officer_outreach_options', 'officer_get_plan', 'officer_my_clients', 'update_client_contact', 'get_client'] as $action) {
     [$s, $d] = api($action);
     check("$action needs a sign-in (new code is live)", $s === 401, "HTTP $s" . ($s === 400 ? ': action unknown, old api.php still live?' : ''));
 }
@@ -145,6 +145,8 @@ if ($t = signIn('OFFICER')) {
     check("can read this week's plan", $s === 200, "HTTP $s");
     [$s] = api('officer_get_travel_logs', [], $t);
     check('can read own trips', $s === 200, "HTTP $s");
+    [$s, $d] = api('officer_my_clients', [], $t);
+    check('can list own clients', $s === 200 && isset($d['data']['counts']['all']), "HTTP $s");
     [$s] = api('get_client', [], $t);
     check('cannot use client actions', $s === 403, "HTTP $s");
 }
