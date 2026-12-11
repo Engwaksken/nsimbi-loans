@@ -1,7 +1,13 @@
 <?php
 declare(strict_types=1);
 
-/** Uganda districts, as offered on the client sign-up form (clients/index.php). */
+/**
+ * Uganda's districts and Kampala, A to Z: the one list for the sign-up forms,
+ * staff forms, client import and the apps (register_options). Checked against
+ * statoids.org (135, December 2026). Kept here as well: Terego (made from Arua
+ * in 2020) and the local spellings Luweero and Sembabule, which members
+ * already have on record.
+ */
 const UGANDA_DISTRICTS = [
     'Abim',
     'Adjumani',
@@ -47,6 +53,7 @@ const UGANDA_DISTRICTS = [
     'Kaberamaido',
     'Kagadi',
     'Kakumiro',
+    'Kalaki',
     'Kalangala',
     'Kaliro',
     'Kalungu',
@@ -87,6 +94,7 @@ const UGANDA_DISTRICTS = [
     'Luweero',
     'Lwengo',
     'Lyantonde',
+    'Madi-Okollo',
     'Manafwa',
     'Maracha',
     'Masaka',
