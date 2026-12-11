@@ -17,7 +17,7 @@ $types = loan_financing_types();
 $errors = [];
 $form = [
     'amount' => '', 'loan_period' => '', 'loan_type' => (string)($_GET['type'] ?? 'standard'),
-    'financing_party' => '', 'notes' => '',
+    'financing_party' => '', 'notes' => '', 'expected_impact' => '',
 ];
 if (!isset($types[$form['loan_type']])) {
     $form['loan_type'] = 'standard';
@@ -31,6 +31,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'This page expired. Please submit the form again.';
     } elseif (!stp_can_apply($stpStartup)) {
         $errors[] = 'You can apply once your startup has been approved.';
+    } elseif ($form['notes'] === '') {
+        $errors[] = 'Please tell us the reason for the loan.';
+    } elseif ($form['expected_impact'] === '') {
+        $errors[] = 'Please tell us the growth or impact you expect from the financing.';
     } elseif (empty($_POST['confirm'])) {
         $errors[] = 'Please confirm that the information is correct.';
     } else {
@@ -45,7 +49,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $form['loan_type'],
                 mb_substr($form['financing_party'], 0, 190, 'UTF-8'),
                 mb_substr($form['notes'], 0, 1000, 'UTF-8'),
-                $files
+                $files,
+                mb_substr($form['expected_impact'], 0, 1000, 'UTF-8')
             );
             $_SESSION['success'] = 'Your application #' . $loanId . ' was sent. We will review it and contact you.';
             header('Location: loans');
@@ -115,8 +120,14 @@ stp_page_start('Apply for Financing');
             <div class="form-text">PDF, JPG, PNG or WebP, up to <?= LOAN_ATTACHMENT_MAX_FILES ?> files of 8 MB each.</div>
         </div>
         <div class="col-12">
-            <label class="form-label fw-semibold" for="notes">What will the financing be used for?</label>
-            <textarea class="form-control" name="notes" placeholder="e.g. Buy raw coffee to fulfil the Shoprite LPO" id="notes" rows="3" maxlength="1000"><?= stp_e($form['notes']) ?></textarea>
+            <label class="form-label fw-semibold" for="notes">Reason for the loan *</label>
+            <textarea class="form-control" name="notes" placeholder="e.g. Buy raw coffee to fulfil the Shoprite LPO" id="notes" rows="3" maxlength="1000" required><?= stp_e($form['notes']) ?></textarea>
+            <div class="form-text">What will the financing be used for?</div>
+        </div>
+        <div class="col-12">
+            <label class="form-label fw-semibold" for="expected_impact">Expected growth or impact *</label>
+            <textarea class="form-control" name="expected_impact" placeholder="e.g. Deliver the full order, earn UGX 4M profit and take on two more buyers" id="expected_impact" rows="3" maxlength="1000" required><?= stp_e($form['expected_impact']) ?></textarea>
+            <div class="form-text">If the loan is approved, what do you expect to achieve with it?</div>
         </div>
     </div>
 

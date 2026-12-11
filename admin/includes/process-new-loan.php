@@ -243,6 +243,7 @@ if ($clientId <= 0) {
 $amount     = loanPostFloat('amount');
 $loanPeriod = loanPostInt('loan_period');
 $notes      = loanPostString('notes');
+$expectedImpact = mb_substr(loanPostString('expected_impact'), 0, 1000, 'UTF-8');
 $productId  = loanPostInt('product_id');
 $loanType   = loanPostString('loan_type', 'standard');
 $financingParty = mb_substr(loanPostString('financing_party'), 0, 190, 'UTF-8');
@@ -781,6 +782,12 @@ try {
         $insertColumns[] = 'notes';
         $insertTypes    .= 's';
         $insertValues[]  = $notes;
+    }
+
+    if (loanTableHasColumn($conn, 'loan', 'expected_impact')) {
+        $insertColumns[] = 'expected_impact';
+        $insertTypes    .= 's';
+        $insertValues[]  = $expectedImpact;
     }
 
     $placeholders = implode(

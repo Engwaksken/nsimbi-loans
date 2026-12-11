@@ -57,7 +57,7 @@ try {
 
         $stmt = $conn->prepare("
             SELECT id, amount, interest, loan_balance, loan_period, loan_period_unit, loan_product_id, loan_product_name, loan_method,
-                   phone, bank_name, bank_account, status, due_date, datetime
+                   phone, bank_name, bank_account, status, due_date, datetime, notes, expected_impact
             FROM loan
             WHERE client_id = ?
               AND UPPER(status) = 'PENDING'
@@ -205,6 +205,8 @@ unset($_SESSION['message'], $_SESSION['message_type']);
                                 'phone'        => (string)($loan['phone'] ?? ''),
                                 'bank_name'    => (string)($loan['bank_name'] ?? ''),
                                 'bank_account' => (string)($loan['bank_account'] ?? ''),
+                                'loan_reason'  => (string)($loan['notes'] ?? ''),
+                                'expected_impact' => (string)($loan['expected_impact'] ?? ''),
                             ]);
                             $period_label = loan_term_label((int)$loan['loan_period'], (string)($loan['loan_period_unit'] ?? 'month'));
                             ?>
@@ -298,6 +300,17 @@ unset($_SESSION['message'], $_SESSION['message_type']);
                         <label class="form-label" for="edit_bank_account">Account Number</label>
                         <input type="text" class="form-control" id="edit_bank_account" name="bank_account">
                     </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="edit_loan_reason">Reason for the loan</label>
+                    <textarea class="form-control" id="edit_loan_reason" name="loan_reason" rows="3" maxlength="1000" required></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="edit_expected_impact">Expected growth or impact</label>
+                    <textarea class="form-control" id="edit_expected_impact" name="expected_impact" rows="3" maxlength="1000" required
+                              placeholder="If the loan is approved, what do you expect to achieve with it?"></textarea>
                 </div>
 
                 <div class="info-grid">
@@ -424,6 +437,8 @@ unset($_SESSION['message'], $_SESSION['message_type']);
             $('edit_phone').value = loan.phone;
             $('edit_bank_name').value = loan.bank_name;
             $('edit_bank_account').value = loan.bank_account;
+            $('edit_loan_reason').value = loan.loan_reason || '';
+            $('edit_expected_impact').value = loan.expected_impact || '';
 
             toggleMethod();
             updateSummary();
@@ -451,6 +466,8 @@ unset($_SESSION['message'], $_SESSION['message_type']);
         if (method === 'Bank Transfer' && (!$('edit_bank_name').value.trim() || !$('edit_bank_account').value.trim())) {
             return showError(editForm, 'Please enter both bank name and account number.');
         }
+        if (!$('edit_loan_reason').value.trim()) return showError(editForm, 'Please tell us the reason for the loan.');
+        if (!$('edit_expected_impact').value.trim()) return showError(editForm, 'Please tell us the growth or impact you expect from the loan.');
 
         const data = new FormData(editForm);
         data.set('amount', String(amount));

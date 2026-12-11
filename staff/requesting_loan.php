@@ -377,6 +377,19 @@ $staff_products = loan_products_for_client($conn, 'staff');
                                 </div>
                             </div>
 
+                            <div class="row g-3 mt-1">
+                                <div class="col-12">
+                                    <label for="loan_reason" class="form-label">Reason for the Loan</label>
+                                    <textarea class="form-control" id="loan_reason" name="loan_reason" rows="3" maxlength="1000" required
+                                              placeholder="e.g. School fees for the coming term"></textarea>
+                                </div>
+                                <div class="col-12">
+                                    <label for="expected_impact" class="form-label">Expected Growth or Impact</label>
+                                    <textarea class="form-control" id="expected_impact" name="expected_impact" rows="3" maxlength="1000" required
+                                              placeholder="If the loan is approved, what do you expect to achieve with it?"></textarea>
+                                </div>
+                            </div>
+
                             <div class="alert alert-info mt-4">
                                 <i class="fas fa-info-circle me-2"></i>
                                 Your request will be submitted for review before approval and disbursement.

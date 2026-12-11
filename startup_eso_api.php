@@ -187,7 +187,8 @@ function startup_get(mysqli $conn, array $input): void
 
 /**
  * New PENDING loan request, as startups/new-application.php.
- * Input: amount, months, loan_type, financing_party, notes,
+ * Input: amount, months, loan_type, financing_party, notes (reason for the loan),
+ * expected_impact (optional for older app versions),
  * attachments: [{file_base64, file_name}] (up to 5; needed for LPO and asset financing).
  */
 function startup_request_loan(mysqli $conn, array $input): void
@@ -241,7 +242,8 @@ function startup_request_loan(mysqli $conn, array $input): void
             $type,
             mb_substr(trim((string)($input['financing_party'] ?? '')), 0, 190, 'UTF-8'),
             mb_substr(trim((string)($input['notes'] ?? '')), 0, 1000, 'UTF-8'),
-            $files
+            $files,
+            mb_substr(trim(is_scalar($input['expected_impact'] ?? null) ? (string)$input['expected_impact'] : ''), 0, 1000, 'UTF-8')
         );
         respond(['status' => 'success', 'message' => 'Your application was sent. We will review it and contact you.', 'data' => ['loan_id' => $loanId]], 201);
     });

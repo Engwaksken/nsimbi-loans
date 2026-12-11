@@ -75,6 +75,9 @@ function loan_offers_ensure_schema(mysqli $conn): void
         'processing_fee'    => 'ADD COLUMN processing_fee DECIMAL(15,2) NULL',
         'net_disbursement'  => 'ADD COLUMN net_disbursement DECIMAL(15,2) NULL',
         'loan_period_unit'  => "ADD COLUMN loan_period_unit VARCHAR(10) NOT NULL DEFAULT 'month'",
+        // What the applicant writes on the application (see loan_application_text_columns()).
+        'notes'             => 'ADD COLUMN notes TEXT NULL',
+        'expected_impact'   => 'ADD COLUMN expected_impact TEXT NULL',
     ];
     foreach ($loanColumns as $col => $ddl) {
         loan_offers_add_column($conn, 'loan', $col, $ddl);
@@ -101,6 +104,46 @@ function loan_offers_ensure_schema(mysqli $conn): void
     } catch (Throwable $e) {
         error_log('loan status widen failed: ' . $e->getMessage());
     }
+}
+
+/* ---------------------------------------------------------------------------
+ | What the applicant writes: reason for the loan and expected growth or impact
+ * ------------------------------------------------------------------------- */
+
+const LOAN_APPLICATION_TEXT_MAX = 1000;
+
+/**
+ * The two answers from an application form, trimmed and cut to length.
+ * The reason is kept in loan.notes, where startup and admin-issued loans
+ * already keep "what the loan is for".
+ */
+function loan_application_text(mixed $reason, mixed $impact): array
+{
+    $cut = static fn($v): string => is_scalar($v)
+        ? mb_substr(trim((string)$v), 0, LOAN_APPLICATION_TEXT_MAX, 'UTF-8')
+        : '';
+    return ['reason' => $cut($reason), 'impact' => $cut($impact)];
+}
+
+/** The message to show when a required answer is missing, or ''. */
+function loan_application_text_error(array $text): string
+{
+    if ($text['reason'] === '') {
+        return 'Please tell us the reason for the loan.';
+    }
+    if ($text['impact'] === '') {
+        return 'Please tell us the growth or impact you expect from the loan.';
+    }
+    return '';
+}
+
+/** Insert/update columns for loan_product_existing_columns() and similar. */
+function loan_application_text_columns(array $text): array
+{
+    return [
+        'notes'           => ['s', $text['reason']],
+        'expected_impact' => ['s', $text['impact']],
+    ];
 }
 
 function loan_offers_add_column(mysqli $conn, string $table, string $column, string $ddl): void

@@ -226,6 +226,7 @@ if ($action === 'get_loan') {
     }
 
     loan_info_ensure_schema($conn);
+    loan_offers_ensure_schema($conn);
     $stmt = $conn->prepare("
         SELECT
             id,
@@ -242,7 +243,9 @@ if ($action === 'get_loan') {
             status,
             due_date,
             info_request_status,
-            info_request_details
+            info_request_details,
+            notes,
+            expected_impact
         FROM loan
         WHERE id = ?
           AND client_id = ?
@@ -299,6 +302,13 @@ if ($action === 'create_loan') {
     validate_loan_inputs($amount, $loan_method, $phone, $bank_name, $bank_account, $loan_limit);
     $product = require_loan_product($conn, $product_id, $is_new_onboarded, $amount);
 
+    $application_text = loan_application_text($_POST['loan_reason'] ?? '', $_POST['expected_impact'] ?? '');
+    $application_text_error = loan_application_text_error($application_text);
+    if ($application_text_error !== '') {
+        json_response(false, $application_text_error);
+    }
+    loan_offers_ensure_schema($conn);
+
     $check = $conn->prepare("
         SELECT id, status
         FROM loan
@@ -347,7 +357,7 @@ if ($action === 'create_loan') {
             'phone'            => ['s', $phone],
             'bank_name'        => ['s', $bank_name],
             'bank_account'     => ['s', $bank_account],
-        ] + loan_product_request_columns($product, $amount));
+        ] + loan_product_request_columns($product, $amount) + loan_application_text_columns($application_text));
 
         $stmt = $conn->prepare(
             'INSERT INTO loan (' . implode(', ', $names) . ') VALUES (' . implode(', ', array_fill(0, count($names), '?')) . ')'
@@ -443,6 +453,19 @@ if ($action === 'update_pending_loan') {
     }
     $info_note = trim((string)($_POST['info_note'] ?? ''));
 
+    // The reason and expected impact. A page opened before these fields
+    // existed does not send them: keep what the loan already has.
+    $application_text_columns = [];
+    if (array_key_exists('loan_reason', $_POST) || array_key_exists('expected_impact', $_POST)) {
+        $application_text = loan_application_text($_POST['loan_reason'] ?? '', $_POST['expected_impact'] ?? '');
+        $application_text_error = loan_application_text_error($application_text);
+        if ($application_text_error !== '') {
+            json_response(false, $application_text_error);
+        }
+        loan_offers_ensure_schema($conn);
+        $application_text_columns = loan_application_text_columns($application_text);
+    }
+
     loan_info_ensure_schema($conn);
     $check = $conn->prepare("
         SELECT *
@@ -495,7 +518,7 @@ if ($action === 'update_pending_loan') {
             'phone'            => ['s', $phone],
             'bank_name'        => ['s', $bank_name],
             'bank_account'     => ['s', $bank_account],
-        ] + loan_product_request_columns($product, $amount));
+        ] + loan_product_request_columns($product, $amount) + $application_text_columns);
 
         $stmt = $conn->prepare(
             'UPDATE loan SET ' . implode(' = ?, ', $names) . " = ?

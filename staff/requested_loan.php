@@ -31,6 +31,13 @@ if (!$client_id || $amount <= 0 || !$loan_method) {
     redirect_with_message("Invalid input. Please try again.");
 }
 
+$application_text = loan_application_text($_POST['loan_reason'] ?? '', $_POST['expected_impact'] ?? '');
+$application_text_error = loan_application_text_error($application_text);
+if ($application_text_error !== '') {
+    redirect_with_message($application_text_error);
+}
+loan_offers_ensure_schema($conn);
+
 // Staff loans are priced by a loan product available to Staff.
 $product = loan_product_for_request($conn, $product_id, 'staff');
 if (!$product) {
@@ -93,6 +100,7 @@ if ($stmt->execute()) {
     [$names, $types, $values] = loan_product_existing_columns(
         $conn,
         loan_product_request_columns($product, $amount) + ['requested_amount' => ['d', $amount]]
+            + loan_application_text_columns($application_text)
     );
     if ($names) {
         $terms_stmt = $conn->prepare('UPDATE loan SET ' . implode(' = ?, ', $names) . ' = ? WHERE id = ?');

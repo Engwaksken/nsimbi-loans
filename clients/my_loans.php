@@ -933,6 +933,19 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                             <?php endif; ?>
                         </div>
 
+                        <div class="lr-section"><i class="fas fa-bullseye"></i> About the loan</div>
+
+                        <div class="form-group">
+                            <label for="loan_reason" class="form-label">Reason for the loan</label>
+                            <textarea class="form-control" id="loan_reason" name="loan_reason" rows="3" maxlength="1000" required placeholder="e.g. Buy more stock for my shop before the school term starts"></textarea>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="expected_impact" class="form-label">Expected growth or impact</label>
+                            <textarea class="form-control" id="expected_impact" name="expected_impact" rows="3" maxlength="1000" required placeholder="e.g. Sell twice as much each week and hire one more worker"></textarea>
+                            <div class="form-help">If the loan is approved, what do you expect to achieve with it?</div>
+                        </div>
+
                         <div class="lr-section"><i class="fas fa-wallet"></i> Receive money via</div>
 
                         <div class="lr-methods">
@@ -1106,6 +1119,8 @@ if (file_exists(__DIR__ . '/services_check.php')) {
         if (!periodInput.value) { e.preventDefault(); return showError('Please choose a loan product.', periodInput); }
         const productError = LoanProducts.amountError(LoanProducts.get(periodInput.value), amount);
         if (productError) { e.preventDefault(); return showError(productError, amountInput); }
+        if (!$id('loan_reason').value.trim()) { e.preventDefault(); return showError('Please tell us the reason for the loan.', $id('loan_reason')); }
+        if (!$id('expected_impact').value.trim()) { e.preventDefault(); return showError('Please tell us the growth or impact you expect from the loan.', $id('expected_impact')); }
         if (m === 'Mobile Money' && !$id('phone').value.trim()) { e.preventDefault(); return showError('Please enter your Mobile Money number.', $id('phone')); }
         if (m === 'Bank Transfer') {
             if (!$id('bank_name').value.trim()) { e.preventDefault(); return showError('Please enter your bank name.', $id('bank_name')); }
@@ -1207,6 +1222,17 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                                     <input type="text" class="form-control bank-account-input" name="bank_account" id="edit_bank_account">
                                 </div>
                             </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="edit_loan_reason">Reason for the loan</label>
+                            <textarea class="form-control" id="edit_loan_reason" name="loan_reason" rows="3" maxlength="1000" required></textarea>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="edit_expected_impact">Expected growth or impact</label>
+                            <textarea class="form-control" id="edit_expected_impact" name="expected_impact" rows="3" maxlength="1000" required
+                                      placeholder="If the loan is approved, what do you expect to achieve with it?"></textarea>
                         </div>
                     </div>
 
@@ -1571,6 +1597,8 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                 document.getElementById('edit_phone').value = loan.phone || '';
                 document.getElementById('edit_bank_name').value = loan.bank_name || '';
                 document.getElementById('edit_bank_account').value = loan.bank_account || '';
+                document.getElementById('edit_loan_reason').value = loan.notes || '';
+                document.getElementById('edit_expected_impact').value = loan.expected_impact || '';
 
                 const amountInput = document.getElementById('edit_amount');
                 amountInput.value = String(parseFloat(loan.amount) || 0);

@@ -233,10 +233,11 @@ check('LPO financing needs the LPO attached (422)', $r['code'] === 422 && isset(
 $r = call($apiUrl, 'startup_request_loan', ['amount' => 200000, 'months' => 3, 'loan_type' => 'lpo', 'attachments' => [['file_base64' => base64_encode('plain text'), 'file_name' => 'lpo.txt']]], $tok['A']);
 check('an attachment that is not an image or PDF is refused (422)', $r['code'] === 422 && isset($r['body']['errors']['attachments']), $r);
 $r = call($apiUrl, 'startup_request_loan', ['amount' => '1,200,000', 'months' => 12, 'loan_type' => 'lpo', 'financing_party' => 'Buyer Ltd', 'notes' => 'Order of 40 chairs',
-    'attachments' => [['file_base64' => $png, 'file_name' => 'lpo.png']], 'client_id' => $startupB], $tok['A']);
+    'expected_impact' => 'Deliver the order and win a second buyer', 'attachments' => [['file_base64' => $png, 'file_name' => 'lpo.png']], 'client_id' => $startupB], $tok['A']);
 check('LPO application with its LPO photo is created (201)', $r['code'] === 201 && ($r['body']['data']['loan_id'] ?? 0) > 0, $r);
 $newLoan = (int)($r['body']['data']['loan_id'] ?? 0);
-$l = $newLoan ? $db->query("SELECT client_id, client_type, status, amount, interest_rate, loan_balance, loan_type, financing_party FROM loan WHERE id = {$newLoan}")->fetch_assoc() : null;
+$l = $newLoan ? $db->query("SELECT client_id, client_type, status, amount, interest_rate, loan_balance, loan_type, financing_party, notes, expected_impact FROM loan WHERE id = {$newLoan}")->fetch_assoc() : null;
+check('the reason and the expected growth or impact are stored', $l && $l['notes'] === 'Order of 40 chairs' && $l['expected_impact'] === 'Deliver the order and win a second buyer', $l);
 check('stored for this startup (client_id in the body ignored), PENDING, at the website rate', $l && (int)$l['client_id'] === $startupA && $l['client_type'] === 'startup'
     && strtoupper($l['status']) === 'PENDING' && (float)$l['amount'] === 1200000.0 && abs((float)$l['interest_rate'] - 33.6) < 0.001 && $l['loan_type'] === 'lpo' && $l['financing_party'] === 'Buyer Ltd', $l);
 $att = $newLoan ? $db->query("SELECT file_path, mime_type FROM loan_attachments WHERE loan_id = {$newLoan}")->fetch_all(MYSQLI_ASSOC) : [];

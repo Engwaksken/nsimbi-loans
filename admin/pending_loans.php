@@ -693,6 +693,11 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
 .review-summary .rs-value { font-weight: 700; color: #111827; overflow-wrap: anywhere; }
 .review-summary .amount-main { font-weight: 800; color: var(--primary); font-family: 'Outfit', sans-serif; }
 .review-modal .review-panel { margin-top: 1rem; }
+.review-purpose { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .9rem 1.2rem;
+    margin-top: .75rem; padding: .9rem 1rem; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; }
+.review-purpose .rs-label { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #64748b; margin-bottom: .25rem; }
+.review-purpose .rp-text { font-size: .9rem; color: #111827; overflow-wrap: anywhere; }
+.review-purpose .rp-empty { color: #94a3b8; font-style: italic; }
 .ai-why { border: 0; background: none; padding: 0; margin-top: .2rem; font-size: .72rem; font-weight: 700; color: #1d4ed8; cursor: pointer; white-space: nowrap; }
 .ai-why:hover { text-decoration: underline; }
 .ai-verdict { border-radius: 12px; padding: .75rem .9rem; font-size: .86rem; margin-bottom: 1rem; border: 1px solid; }
@@ -1398,6 +1403,20 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                         <span class="badge <?= typeBadge($clientType) ?>"><?= h(ucfirst($clientType)) ?></span>
                         <span class="badge <?= statusBadge($status) ?>"><?= h(statusLabel($status)) ?></span>
                     </div>
+                </div>
+            </div>
+            <?php
+            $loanReason = trim((string)($loan['notes'] ?? ''));
+            $loanImpact = trim((string)($loan['expected_impact'] ?? ''));
+            ?>
+            <div class="review-purpose">
+                <div>
+                    <div class="rs-label"><i class="fas fa-bullseye"></i> Reason for the loan</div>
+                    <div class="rp-text<?= $loanReason === '' ? ' rp-empty' : '' ?>"><?= $loanReason !== '' ? nl2br(h($loanReason)) : 'Not given' ?></div>
+                </div>
+                <div>
+                    <div class="rs-label"><i class="fas fa-chart-line"></i> Expected growth or impact</div>
+                    <div class="rp-text<?= $loanImpact === '' ? ' rp-empty' : '' ?>"><?= $loanImpact !== '' ? nl2br(h($loanImpact)) : 'Not given' ?></div>
                 </div>
             </div>
             <?php if ($status === 'INFO_PROVIDED'): ?>

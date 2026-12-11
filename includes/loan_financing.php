@@ -115,6 +115,9 @@ function loan_financing_ensure_schema(mysqli $conn): void
         if (!loan_table_has_column($conn, 'loan', 'financing_party')) {
             $conn->query("ALTER TABLE loan ADD COLUMN financing_party VARCHAR(190) NULL DEFAULT NULL");
         }
+        if (!loan_table_has_column($conn, 'loan', 'expected_impact')) {
+            $conn->query("ALTER TABLE loan ADD COLUMN expected_impact TEXT NULL");
+        }
         $conn->query("
             CREATE TABLE IF NOT EXISTS loan_attachments (
                 id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -314,7 +317,8 @@ function startup_loan_request(
     string $loanType,
     string $financingParty,
     string $notes,
-    array $files
+    array $files,
+    string $expectedImpact = ''
 ): int {
     if ($amount < 1000) {
         throw new DomainException('The loan amount must be at least UGX 1,000.');
@@ -356,10 +360,10 @@ function startup_loan_request(
         $status = 'PENDING';
         $clientType = 'startup';
         $stmt = $conn->prepare('
-            INSERT INTO loan (amount, interest_rate, client_id, client_type, status, interest, due_date, loan_balance, loan_period, datetime, notes, loan_type, financing_party)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO loan (amount, interest_rate, client_id, client_type, status, interest, due_date, loan_balance, loan_period, datetime, notes, expected_impact, loan_type, financing_party)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ');
-        $stmt->bind_param('ddissdsdissss', $amount, $rate, $startupId, $clientType, $status, $interest, $dueDate, $balance, $months, $createdAt, $notes, $loanType, $party);
+        $stmt->bind_param('ddissdsdisssss', $amount, $rate, $startupId, $clientType, $status, $interest, $dueDate, $balance, $months, $createdAt, $notes, $expectedImpact, $loanType, $party);
         $stmt->execute();
         $loanId = (int)$stmt->insert_id;
         $stmt->close();

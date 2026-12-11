@@ -352,6 +352,9 @@ if ($clientSource === 'customer' && $client_id > 0) {
 $loanTypeKey = (string)($loan['loan_type'] ?? '');
 $loanTypeLabel = loan_financing_type_label($loanTypeKey);
 $financingParty = trim((string)($loan['financing_party'] ?? ''));
+// What the applicant wrote: the reason for the loan and the growth or impact they expect.
+$loanReason = trim((string)($loan['notes'] ?? ''));
+$loanImpact = trim((string)($loan['expected_impact'] ?? ''));
 $loanAttachments = loan_attachments_for($conn, (int)$loan_id);
 
 $docCount = count(array_filter($regFiles, static fn($p) => trim((string)$p) !== ''))
@@ -681,6 +684,30 @@ $openDiscussions = $discussionKind !== '' ? discussion_open_count($conn, $discus
     border-radius: 14px;
     padding: 1rem;
     background: #f8fafc;
+}
+
+.loan-purpose-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+.loan-purpose {
+    border: 1px solid #e5e7eb;
+    border-radius: 14px;
+    padding: 1rem;
+}
+
+.loan-purpose-text {
+    margin-top: .35rem;
+    color: #111827;
+    overflow-wrap: anywhere;
+}
+
+.loan-purpose-text.is-empty {
+    color: #94a3b8;
+    font-style: italic;
 }
 
 .loan-kpi.warning {
@@ -1016,6 +1043,17 @@ $openDiscussions = $discussionKind !== '' ? discussion_open_count($conn, $discus
                     <div class="loan-kpi danger">
                         <p class="loan-kpi-label">Balance</p>
                         <h5 class="loan-kpi-value"><?= money($loan_balance) ?></h5>
+                    </div>
+                </div>
+
+                <div class="loan-purpose-grid">
+                    <div class="loan-purpose">
+                        <p class="loan-kpi-label"><i class="fas fa-bullseye me-1"></i>Reason for the loan</p>
+                        <div class="loan-purpose-text<?= $loanReason === '' ? ' is-empty' : '' ?>"><?= $loanReason !== '' ? nl2br(h($loanReason)) : 'Not given' ?></div>
+                    </div>
+                    <div class="loan-purpose">
+                        <p class="loan-kpi-label"><i class="fas fa-chart-line me-1"></i>Expected growth or impact</p>
+                        <div class="loan-purpose-text<?= $loanImpact === '' ? ' is-empty' : '' ?>"><?= $loanImpact !== '' ? nl2br(h($loanImpact)) : 'Not given' ?></div>
                     </div>
                 </div>
             </div>

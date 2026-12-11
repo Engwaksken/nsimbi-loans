@@ -1453,6 +1453,11 @@ function requestLoan(mysqli $conn, array $user, array $input): void
     $bank_name = clean($input["bank_name"] ?? "");
     $bank_account = clean($input["bank_account"] ?? "");
     $phone = clean($input["phone"] ?? "");
+    // Optional here so older app versions keep working; the web forms require them.
+    $application_text = loan_application_text(
+        $input["loan_reason"] ?? $input["reason"] ?? $input["purpose"] ?? "",
+        $input["expected_impact"] ?? ""
+    );
 
     if ($amount <= 0) {
         respond(["status" => "error", "message" => "Please enter the amount you want to borrow"], 422);
@@ -1570,8 +1575,11 @@ function requestLoan(mysqli $conn, array $user, array $input): void
     $loan_id = (int)$stmt->insert_id;
     $stmt->close();
 
-    // Save the product's terms on the loan.
-    [$names, $types, $values] = loan_product_existing_columns($conn, loan_product_request_columns($product, $amount));
+    // Save the product's terms, and the applicant's reason and expected impact, on the loan.
+    [$names, $types, $values] = loan_product_existing_columns(
+        $conn,
+        loan_product_request_columns($product, $amount) + loan_application_text_columns($application_text)
+    );
     $stmt = $conn->prepare("UPDATE loan SET " . implode(" = ?, ", $names) . " = ? WHERE id = ?");
     $types .= "i";
     $values[] = $loan_id;
