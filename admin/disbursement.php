@@ -6,6 +6,7 @@ require "nav-head.php";
 require "services_check.php";
 require_once __DIR__ . "/loan_audit.php";
 require_once __DIR__ . "/../includes/loan_offers.php";
+require_once __DIR__ . "/../includes/loan_workflow.php";
 loan_offers_ensure_schema($conn);
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -33,6 +34,18 @@ function h($value): string
 function money($value): string
 {
     return 'UGX ' . number_format((float)($value ?? 0));
+}
+
+/** The queries below join the user table; a startup's client_id is not a user id. */
+function withStartupName(mysqli $conn, array $row): array
+{
+    if (empty($row['organisation_id']) && strtolower(trim((string)($row['client_type'] ?? ''))) === 'startup') {
+        $borrower = loan_borrower($conn, $row);
+        $row['client_fname'] = $borrower['name'];
+        $row['client_lname'] = '';
+        $row['client_email'] = $borrower['email'];
+    }
+    return $row;
 }
 
 function methodLabel(?string $method): string
@@ -64,7 +77,7 @@ $pendingResult = $conn->query($pendingSql);
 $pendingLoans = [];
 if ($pendingResult) {
     while ($row = $pendingResult->fetch_assoc()) {
-        $pendingLoans[] = $row;
+        $pendingLoans[] = withStartupName($conn, $row);
     }
 }
 
@@ -93,7 +106,7 @@ $pendingTopupResult = $conn->query($pendingTopupSql);
 $pendingTopups = [];
 if ($pendingTopupResult) {
     while ($row = $pendingTopupResult->fetch_assoc()) {
-        $pendingTopups[] = $row;
+        $pendingTopups[] = withStartupName($conn, $row);
     }
 }
 
@@ -118,7 +131,7 @@ $recentResult = $conn->query($recentSql);
 $recentLoans = [];
 if ($recentResult) {
     while ($row = $recentResult->fetch_assoc()) {
-        $recentLoans[] = $row;
+        $recentLoans[] = withStartupName($conn, $row);
     }
 }
 
@@ -142,7 +155,7 @@ $recentTopupResult = $conn->query($recentTopupSql);
 $recentTopups = [];
 if ($recentTopupResult) {
     while ($row = $recentTopupResult->fetch_assoc()) {
-        $recentTopups[] = $row;
+        $recentTopups[] = withStartupName($conn, $row);
     }
 }
 

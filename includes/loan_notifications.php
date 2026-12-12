@@ -234,9 +234,14 @@ function loan_notify_decision(mysqli $conn, int $loanId, string $action, array $
             if ($offer > 0) {
                 $rows[$isOffer ? 'Amount offered' : 'Amount approved'] = loan_notify_money($offer);
             }
+            $fee = (float)($loan['processing_fee'] ?? 0);
+            if (!$isOffer && $offer > 0 && $fee > 0) {
+                $rows['Processing fee'] = loan_notify_money($fee);
+                $rows['Amount to send'] = loan_notify_money(max(0.0, $offer - $fee));
+            }
             $next = $isOffer
                 ? 'An offer has been sent to the client. Once they accept it, the loan will be ready for disbursement.'
-                : 'The loan is now ready for disbursement.';
+                : 'The loan is now ready for disbursement. Accountants: send the money, then record it on the Disbursement page.';
             $subject = "Loan #{$loanId} approved - {$client}";
             $body = '<p>Loan #' . $loanId . ' for <strong>' . loan_notify_e($client) . '</strong> has been approved.</p>'
                 . '<p>' . loan_notify_e($next) . '</p>'
@@ -578,8 +583,9 @@ function loan_notify_load(mysqli $conn, int $loanId): ?array
         organisations_ensure_table($conn);
         $stmt = $conn->prepare("SELECT company_name AS fname, '' AS lname, email FROM organisations WHERE id = ? LIMIT 1");
     } elseif ($clientId > 0 && $type === 'startup') {
-        $column = loan_table_has_column($conn, 'startups', 'startup_id') ? 'startup_id' : 'id';
-        $stmt = $conn->prepare("SELECT ceo_name AS fname, company_name AS lname, email FROM startups WHERE `{$column}` = ? LIMIT 1");
+        $borrower = loan_borrower($conn, $loan);
+        $client = ['fname' => $borrower['name'], 'lname' => '', 'email' => $borrower['email']];
+        $stmt = false;
     } elseif ($clientId > 0 && in_array($type, ['customer', 'member', ''], true)) {
         $stmt = $conn->prepare('SELECT fname, lname, email FROM user WHERE id = ? LIMIT 1');
     } else {

@@ -13,10 +13,10 @@ foreach ($loans as $loan) {
     if (!$openLoan && in_array($status, $openStatuses, true)) {
         $openLoan = $loan;
     }
-    if (in_array($status, ['OUTSTANDING', 'OVERDUE', 'ACTIVE', 'APPROVED', 'CLEARED'], true)) {
+    if (in_array($status, ['OUTSTANDING', 'OVERDUE', 'ACTIVE', 'CLEARED'], true)) {
         $borrowed += (float)$loan['amount'];
     }
-    if (in_array($status, ['OUTSTANDING', 'OVERDUE', 'ACTIVE', 'APPROVED'], true)) {
+    if (in_array($status, ['OUTSTANDING', 'OVERDUE', 'ACTIVE'], true)) {
         $balance += (float)$loan['loan_balance'];
     }
 }

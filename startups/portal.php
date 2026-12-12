@@ -96,6 +96,7 @@ function stp_status_label(string $status): string
     return match ($status) {
         'PENDING', 'INFO_PROVIDED' => 'Under review',
         'INFO_REQUESTED' => 'More information needed',
+        'APPROVED' => 'Approved - payment on the way',
         'OUTSTANDING', 'ACTIVE' => 'Active',
         default => ucfirst(strtolower(str_replace('_', ' ', $status))),
     };

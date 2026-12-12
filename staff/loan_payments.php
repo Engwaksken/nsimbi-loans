@@ -135,7 +135,7 @@ $loanSql = "
         " . ($loanDateField ? "l.`$loanDateField`" : "NULL") . " AS loan_date
     FROM loan l
     WHERE l.`$loanClientField` = ?
-    AND UPPER(COALESCE(l.`$loanStatusField`, '')) IN ('APPROVED', 'OUTSTANDING', 'OVERDUE')
+    AND UPPER(COALESCE(l.`$loanStatusField`, '')) IN ('OUTSTANDING', 'OVERDUE')
     ORDER BY l.id DESC
 ";
 

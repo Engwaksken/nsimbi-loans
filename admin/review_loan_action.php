@@ -87,20 +87,6 @@ if ($action === 'request_info') {
     if (!$officer) finishReview('The selected officer is not valid.');
 }
 
-// loan.client_id stores startups.startup_id (the startup's user id).
-$startupIdColumn = 'startup_id';
-try {
-    $startupIdCheck = $conn->query("SHOW COLUMNS FROM startups LIKE 'startup_id'");
-    if ($startupIdCheck instanceof mysqli_result) {
-        if ($startupIdCheck->num_rows === 0) {
-            $startupIdColumn = 'id';
-        }
-        $startupIdCheck->free();
-    }
-} catch (Throwable $e) {
-    $startupIdColumn = 'startup_id';
-}
-
 // loan.organisation_id must exist before the per-loan transactions below.
 organisations_ensure_table($conn);
 
@@ -155,6 +141,7 @@ foreach ($ids as $id) {
         // Only match user IDs to a client in tables known to use user IDs.
         // Startup IDs belong to the startups table, and must never be treated as user IDs.
         $client = null;
+        $noticeUserId = $clientId; // sign-in account for dashboard notices
         if ($clientType === 'customer' || $clientType === 'member') {
             $s = $conn->prepare('SELECT fname, lname, email FROM user WHERE id = ? LIMIT 1');
             $s->bind_param('i', $clientId); $s->execute();
@@ -166,9 +153,9 @@ foreach ($ids as $id) {
                 $client = ['fname' => (string)$org['company_name'], 'lname' => '', 'email' => (string)$org['email']];
             }
         } elseif ($clientType === 'startup') {
-            $s = $conn->prepare("SELECT ceo_name AS fname, company_name AS lname, email FROM startups WHERE `{$startupIdColumn}` = ? LIMIT 1");
-            $s->bind_param('i', $clientId); $s->execute();
-            $client = $s->get_result()->fetch_assoc(); $s->close();
+            $borrower = loan_borrower($conn, $loan);
+            $client = ['fname' => $borrower['name'], 'lname' => '', 'email' => $borrower['email']];
+            $noticeUserId = $borrower['user_id'];
         }
         // Missing client_type: never guess across overlapping identifiers.
         $clientName = trim((string)($client['fname'] ?? '') . ' ' . (string)($client['lname'] ?? '')) ?: 'Applicant';
@@ -270,7 +257,9 @@ foreach ($ids as $id) {
                     . ($comments !== '' ? "\n\n" . $comments : ''),
             ];
         } elseif ($action === 'approve') {
-            // Members and startups keep the previous direct approval.
+            // Staff, startup and organisation loans have no offer step: approved
+            // loans wait on the Disbursement page. Recording the payout there
+            // makes them OUTSTANDING and starts the repayment period.
             $period = max(1, min(120, (int)($loan['loan_period'] ?? 1)));
             $isStartupOrOrganisation = (int)($loan['organisation_id'] ?? 0) > 0
                 || in_array(strtolower(trim((string)($loan['client_type'] ?? ''))), ['startup', 'organisation'], true);
@@ -279,17 +268,22 @@ foreach ($ids as $id) {
             $rate = $isStartupOrOrganisation ? startup_loan_rate($period) : (float)($loan['interest_rate'] ?? 0);
             $rateNote = (int)($loan['loan_product_id'] ?? 0) > 0 ? '% per month' : '%';
             $dueDate = loan_term_due_date($period, (string)($loan['loan_period_unit'] ?? 'month'));
-            $newStatus = 'OUTSTANDING';
+            $newStatus = 'APPROVED';
             $s = $conn->prepare("UPDATE loan SET status = ?, interest_rate = ?, due_date = ? WHERE id = ? AND UPPER(TRIM(status)) IN ('PENDING','INFO_PROVIDED')");
             $s->bind_param('sdsi', $newStatus, $rate, $dueDate, $id);
             $auditAction = 'approved'; $auditReason = null;
+            $fee = min((float)($loan['processing_fee'] ?? 0), (float)($loan['amount'] ?? 0));
+            $payoutText = ($fee > 0
+                ? 'After the processing fee of ' . loan_money($fee) . ', ' . loan_money((float)$loan['amount'] - $fee) . ' will be sent to you.'
+                : 'The money will be sent to you.')
+                . ' Your repayment period starts on the day it is sent.';
             $clientNotice = ['loan_approved', 'Your loan has been approved',
-                "Dear {$clientName}, your loan #{$id} of UGX {$amount} has been approved. Interest rate: {$rate}{$rateNote}. Due date: {$dueDate}."
+                "Dear {$clientName}, your loan #{$id} of UGX {$amount} has been approved. Interest rate: {$rate}{$rateNote}. {$payoutText}"
                 . ($comments !== '' ? "
 
 " . $comments : '')];
             $notification = ['Your Loan Has Been Approved - Nsimbi Impact',
-                '<h3>Dear '.htmlValue($clientName).',</h3><p>Your loan of UGX '.htmlValue($amount).' has been approved.</p><p>Interest rate: '.htmlValue((string)$rate).$rateNote.'</p><p>Due date: '.htmlValue($dueDate).'</p><p>'.nl2br(htmlValue($comments)).'</p>'.loan_notify_track_html($clientType)];
+                '<h3>Dear '.htmlValue($clientName).',</h3><p>Your loan of UGX '.htmlValue($amount).' has been approved.</p><p>Interest rate: '.htmlValue((string)$rate).$rateNote.'</p><p>'.htmlValue($payoutText).'</p><p>'.nl2br(htmlValue($comments)).'</p>'.loan_notify_track_html($clientType)];
         } elseif ($action === 'reject') {
             $newStatus = 'REJECTED';
             if ($hasRejectionReason) {
@@ -366,10 +360,9 @@ Reason: {$reason}"];
     if ($officerNotification) {
         afterDecision('officer message', $id, static fn() => notifyUser($conn, $officerNotification[0], $id, $officerNotification[1], $officerNotification[2]));
     }
-    // Dashboard notice for the borrower (customers, staff borrowers and
-    // startups sign in with loan.client_id; organisations have no portal).
-    if ($clientNotice && $clientId > 0 && in_array($clientType, ['customer', 'member', 'startup'], true)) {
-        afterDecision('client notice', $id, static fn() => loan_client_notice_record($conn, $clientId, $id, ...$clientNotice));
+    // Dashboard notice for the borrower's sign-in account (organisations have no portal).
+    if ($clientNotice && $noticeUserId > 0 && in_array($clientType, ['customer', 'member', 'startup'], true)) {
+        afterDecision('client notice', $id, static fn() => loan_client_notice_record($conn, $noticeUserId, $id, ...$clientNotice));
     }
     if ($offerEvent) {
         afterDecision('offer notification', $id, static fn() => loan_notify_client($conn, $clientId, $id, 'loan_offer', $offerEvent['title'], $offerEvent['body']));

@@ -236,16 +236,11 @@ try {
 
     $conn->commit();
 
-    $stmtClient = $conn->prepare("SELECT fname, lname, email FROM user WHERE id = ? LIMIT 1");
-    $stmtClient->bind_param("i", $clientId);
-    $stmtClient->execute();
-    $client = $stmtClient->get_result()->fetch_assoc();
-    $stmtClient->close();
+    $borrower = loan_borrower($conn, ['client_type' => $loan['client_type'] ?? $clientType] + $loan);
+    $clientName  = $borrower['name'];
+    $clientEmail = $borrower['email'];
 
-    $clientName  = $client ? trim($client['fname'] . ' ' . $client['lname']) : 'Client';
-    $clientEmail = $client['email'] ?? '';
-
-    if (!empty($clientEmail) && notification_email_allowed($conn, (int)$clientId)) {
+    if (!empty($clientEmail) && notification_email_allowed($conn, $borrower['user_id'])) {
         $methodLabel = match ($method) {
             'cash'          => 'Cash',
             'bank_transfer' => 'Bank Transfer',

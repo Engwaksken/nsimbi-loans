@@ -83,14 +83,9 @@ $processingFee = $fetch_loan['processing_fee'] !== null ? (float)$fetch_loan['pr
 $netPayout = $fetch_loan['net_disbursement'] !== null ? (float)$fetch_loan['net_disbursement'] : max(0.0, $amountRaw - $processingFee);
 $periodUnit = loan_term_unit((string)($fetch_loan['loan_period_unit'] ?? 'month'));
 
-$stmtClient = $conn->prepare("SELECT fname, lname, email FROM user WHERE id = ? LIMIT 1");
-$stmtClient->bind_param("i", $client_id);
-$stmtClient->execute();
-$client = $stmtClient->get_result()->fetch_assoc();
-$stmtClient->close();
-
-$clientName  = $client ? trim($client['fname'] . ' ' . $client['lname']) : 'Client';
-$clientEmail = $client['email'] ?? '';
+$borrower = loan_borrower($conn, $fetch_loan);
+$clientName  = $borrower['name'];
+$clientEmail = $borrower['email'];
 
 // The loan term starts now - funds are actually moving today.
 $disbursedAt = new DateTime('now');
@@ -130,7 +125,12 @@ if (!$stmtUpdate->execute()) {
     $stmtUpdate->close();
     redirectWithAlert("Error recording disbursement");
 }
+$recorded = $stmtUpdate->affected_rows === 1;
 $stmtUpdate->close();
+if (!$recorded) {
+    // Someone else recorded it a moment ago: no second audit entry or email.
+    redirectWithAlert("This loan is not awaiting disbursement");
+}
 
 logLoanAudit(
     $conn,
@@ -144,7 +144,7 @@ logLoanAudit(
     $newStatus
 );
 
-if (!empty($clientEmail) && notification_email_allowed($conn, (int)$client_id)) {
+if (!empty($clientEmail) && notification_email_allowed($conn, $borrower['user_id'])) {
     $methodLabel = match ($method) {
         'cash'          => 'Cash',
         'bank_transfer' => 'Bank Transfer',

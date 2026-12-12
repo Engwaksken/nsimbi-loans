@@ -77,15 +77,9 @@ function approveTopupRequest(mysqli $conn, array $topup, int $actorId, int $role
     loan_notify_topup_approved($conn, $topupId, $loanId, (float)$topup['amount'], $comments);
 
     try {
-        $clientId = (int)$topup['client_id'];
-        $stmt = $conn->prepare("SELECT fname, lname, email FROM user WHERE id = ? LIMIT 1");
-        $stmt->bind_param("i", $clientId);
-        $stmt->execute();
-        $client = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
-
-        $clientName = $client ? trim($client['fname'] . ' ' . $client['lname']) : 'Client';
-        $clientEmail = $client['email'] ?? '';
+        $borrower = loan_borrower($conn, $topup);
+        $clientName = $borrower['name'];
+        $clientEmail = $borrower['email'];
         $topupAmount = number_format((float)$topup['amount'], 2);
 
         if (!empty($clientEmail)) {
@@ -147,15 +141,9 @@ function rejectTopupRequest(mysqli $conn, array $topup, int $actorId, int $role,
                 "The top-up request you were assisting with (loan #{$loanId}) was rejected. Reason: {$reason}");
         }
 
-        $clientId = (int)$topup['client_id'];
-        $stmt = $conn->prepare("SELECT fname, lname, email FROM user WHERE id = ? LIMIT 1");
-        $stmt->bind_param("i", $clientId);
-        $stmt->execute();
-        $client = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
-
-        $clientName = $client ? trim($client['fname'] . ' ' . $client['lname']) : 'Client';
-        $clientEmail = $client['email'] ?? '';
+        $borrower = loan_borrower($conn, $topup);
+        $clientName = $borrower['name'];
+        $clientEmail = $borrower['email'];
         $topupAmount = number_format((float)$topup['amount'], 2);
 
         if (!empty($clientEmail)) {
@@ -255,16 +243,9 @@ if (!in_array($currentStatus, $reviewableStatuses, true)) {
     redirectWithAlert("This top-up request is not currently awaiting reviewer action");
 }
 
-$clientId = (int)$topup['client_id'];
-
-$stmtClient = $conn->prepare("SELECT fname, lname, email FROM user WHERE id = ? LIMIT 1");
-$stmtClient->bind_param("i", $clientId);
-$stmtClient->execute();
-$client = $stmtClient->get_result()->fetch_assoc();
-$stmtClient->close();
-
-$clientName  = $client ? trim($client['fname'] . ' ' . $client['lname']) : 'Client';
-$clientEmail = $client['email'] ?? '';
+$borrower = loan_borrower($conn, $topup);
+$clientName = $borrower['name'];
+$clientEmail = $borrower['email'];
 $topupAmount = number_format((float)$topup['amount'], 2);
 
 

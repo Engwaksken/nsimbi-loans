@@ -12,6 +12,7 @@ require "db.php";
 // repositories in composer.json instead of pulling from packagist.org.)
 require_once __DIR__ . '/vendor/autoload.php';
 require_once dirname(__DIR__) . '/includes/loan_offers.php';
+require_once dirname(__DIR__) . '/includes/loan_workflow.php';
 loan_offers_ensure_schema($conn);
 
 use Dompdf\Dompdf;
@@ -48,6 +49,17 @@ $stmt->close();
 
 if (!$loan) {
     die("Loan not found.");
+}
+
+// A startup's or organisation's client_id is not a user id.
+if (!empty($loan['organisation_id']) || in_array(strtolower(trim((string)($loan['client_type'] ?? ''))), ['startup', 'organisation'], true)) {
+    $borrower = loan_borrower($conn, $loan);
+    $loan['fname'] = $borrower['name'];
+    $loan['lname'] = '';
+    $loan['email'] = $borrower['email'];
+    $loan['phone'] = strtolower(trim((string)($loan['client_type'] ?? ''))) === 'startup'
+        ? (string)(loan_startup($conn, (int)$loan['client_id'])['phone'] ?? '')
+        : (string)(organisation_find($conn, (int)($loan['organisation_id'] ?: $loan['client_id']))['phone'] ?? '');
 }
 
 if (empty($loan['disbursed_at'])) {

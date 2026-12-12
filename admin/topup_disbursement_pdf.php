@@ -44,6 +44,15 @@ if (!$topup) {
     die("Top-up request not found.");
 }
 
+// A startup's client_id is not a user id.
+if (strtolower(trim((string)($topup['client_type'] ?? ''))) === 'startup') {
+    require_once dirname(__DIR__) . '/includes/loan_workflow.php';
+    $borrower = loan_borrower($conn, $topup);
+    $topup['fname'] = $borrower['name'];
+    $topup['lname'] = '';
+    $topup['email'] = $borrower['email'];
+}
+
 if (empty($topup['disbursed_at'])) {
     die("This top-up has not been disbursed yet - no voucher to generate.");
 }

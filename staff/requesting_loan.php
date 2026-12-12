@@ -74,7 +74,7 @@ $stmt = $conn->prepare("
         status
     FROM loan
     WHERE client_id = ?
-    AND UPPER(status) IN ('OUTSTANDING', 'OVERDUE', 'PENDING')
+    AND UPPER(status) IN ('OUTSTANDING', 'OVERDUE', 'PENDING', 'APPROVED')
     ORDER BY id DESC
     LIMIT 1
 ");

@@ -95,6 +95,67 @@ function loan_resolve_client_type(mysqli $conn, int $clientId): string
 }
 
 /**
+ * The startup behind a loan, or null. Startup loans store startups.id; older
+ * records may hold startups.startup_id (the sign-in user's id) instead.
+ */
+function loan_startup(mysqli $conn, int $clientId): ?array
+{
+    foreach (['id', 'startup_id'] as $column) {
+        if ($clientId <= 0 || !loan_table_has_column($conn, 'startups', $column)) {
+            continue;
+        }
+        $stmt = $conn->prepare("SELECT * FROM startups WHERE `{$column}` = ? LIMIT 1");
+        $stmt->bind_param('i', $clientId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if ($row) {
+            return $row;
+        }
+    }
+    return null;
+}
+
+/**
+ * Who a loan (or top-up) belongs to. client_id is a user id only for customers
+ * and staff; never look a startup or organisation up in the user table.
+ *
+ * @param array $loan row with client_id, client_type and organisation_id
+ * @return array{name: string, email: string, user_id: int} user_id is the sign-in account (0 when there is none)
+ */
+function loan_borrower(mysqli $conn, array $loan): array
+{
+    $clientId = (int)($loan['client_id'] ?? 0);
+    $organisationId = (int)($loan['organisation_id'] ?? 0);
+    $type = $organisationId > 0 ? 'organisation' : strtolower(trim((string)($loan['client_type'] ?? '')));
+    $name = $email = '';
+    $userId = 0;
+
+    if ($type === 'organisation') {
+        require_once __DIR__ . '/organisations.php';
+        $org = organisation_find($conn, $organisationId ?: $clientId);
+        $name = trim((string)($org['company_name'] ?? ''));
+        $email = trim((string)($org['email'] ?? ''));
+    } elseif ($type === 'startup') {
+        $startup = loan_startup($conn, $clientId);
+        $name = trim((string)($startup['company_name'] ?? '')) ?: trim((string)($startup['ceo_name'] ?? ''));
+        $email = trim((string)($startup['email'] ?? ''));
+        $userId = (int)($startup['startup_id'] ?? 0);
+    } else {
+        $stmt = $conn->prepare('SELECT fname, lname, email FROM user WHERE id = ? LIMIT 1');
+        $stmt->bind_param('i', $clientId);
+        $stmt->execute();
+        if ($user = $stmt->get_result()->fetch_assoc()) {
+            $name = trim((string)$user['fname'] . ' ' . (string)$user['lname']);
+            $email = trim((string)$user['email']);
+            $userId = $clientId;
+        }
+        $stmt->close();
+    }
+    return ['name' => $name !== '' ? $name : 'Client #' . $clientId, 'email' => $email, 'user_id' => $userId];
+}
+
+/**
  * Assign a loan to the loan officer with the smallest active workload.
  * Existing manual assignments are never overwritten.
  *
