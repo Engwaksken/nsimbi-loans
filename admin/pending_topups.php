@@ -81,6 +81,15 @@ $loadError = '';
 try {
     $result = $conn->query($sql);
     while ($result && ($row = $result->fetch_assoc())) {
+        if (strtolower(trim((string)($row['client_type'] ?? ''))) === 'startup' && empty($row['organisation_id'])) {
+            // A startup's client_id is not a user id.
+            $borrower = loan_borrower($conn, $row);
+            $row['fname'] = $borrower['name'];
+            $row['lname'] = '';
+            $row['client_email'] = $borrower['email'];
+            $row['client_phone'] = (string)(loan_startup($conn, (int)$row['client_id'])['phone'] ?? '');
+            $row['assess_business_type'] = null; // no automated assessment for startups
+        }
         $topups[] = $row;
     }
 } catch (Throwable $e) {

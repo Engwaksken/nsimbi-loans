@@ -214,7 +214,7 @@ $customerSql = "
         c.location AS client_location,
         c.district AS client_district
     FROM loan l
-    INNER JOIN customers c ON l.client_id = c.user_id AND l.organisation_id IS NULL
+    INNER JOIN customers c ON l.client_id = c.user_id AND " . loan_person_on($conn) . "
     INNER JOIN user u ON c.user_id = u.id
     WHERE {$overdueCondition}
     {$searchSqlCustomer}
@@ -233,19 +233,13 @@ $memberSql = "
         m.department AS client_location,
         m.home_address AS client_district
     FROM loan l
-    INNER JOIN members m ON l.client_id = m.user_id AND l.organisation_id IS NULL
+    INNER JOIN members m ON l.client_id = m.user_id AND " . loan_person_on($conn) . "
     INNER JOIN user u ON m.user_id = u.id
     WHERE {$overdueCondition}
     {$searchSqlMember}
 ";
 
-/*
- * FIX (confirmed): loan.client_id stores startups.startup_id, which
- * is itself a foreign key into user.id - same pattern as
- * customers.user_id / members.user_id. The previous join on st.id
- * matched zero rows, which is why overdue startup loans never
- * appeared here.
- */
+// Startup loans: see loan_startup_on() for which id they hold.
 $startupSql = "
     SELECT 
         l.*,
@@ -259,7 +253,7 @@ $startupSql = "
         st.company_location AS client_location,
         st.status AS startup_status
     FROM loan l
-    INNER JOIN startups st ON l.client_id = st.startup_id AND l.organisation_id IS NULL
+    INNER JOIN startups st ON " . loan_startup_on($conn) . "
     WHERE {$overdueCondition}
     {$searchSqlStartup}
 ";

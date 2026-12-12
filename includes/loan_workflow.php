@@ -117,6 +117,42 @@ function loan_startup(mysqli $conn, int $clientId): ?array
 }
 
 /**
+ * JOIN condition linking a startup (alias $st) to its own loans (alias $l), by
+ * the same rule as loan_startup(). Startup, organisation and user ids overlap,
+ * so the loan's type decides; loans with no type recorded are older ones, which
+ * hold startups.startup_id.
+ */
+function loan_startup_on(mysqli $conn, string $l = 'l', string $st = 'st'): string
+{
+    $guard = "{$l}.organisation_id IS NULL AND ";
+    $byId = "{$st}.id = {$l}.client_id";
+    if (!loan_table_has_column($conn, 'startups', 'startup_id')) {
+        return loan_table_has_column($conn, 'loan', 'client_type')
+            ? "{$guard}LOWER(TRIM(COALESCE({$l}.client_type, ''))) = 'startup' AND {$byId}"
+            : $guard . $byId;
+    }
+    $byUser = "{$st}.startup_id = {$l}.client_id";
+    if (!loan_table_has_column($conn, 'loan', 'client_type')) {
+        return "{$guard}({$byUser} OR ({$byId} AND NOT EXISTS (SELECT 1 FROM user ux WHERE ux.id = {$l}.client_id)))";
+    }
+    $type = "LOWER(TRIM(COALESCE({$l}.client_type, '')))";
+    return "{$guard}(({$type} = 'startup' AND ({$byId} OR ({$byUser}"
+        . " AND NOT EXISTS (SELECT 1 FROM startups sx WHERE sx.id = {$l}.client_id))))"
+        . " OR ({$type} IN ('', 'unknown') AND {$byUser}))";
+}
+
+/**
+ * Extra JOIN condition for customers and members: keeps a startup's or
+ * organisation's loan from matching a person whose user id is the same number.
+ */
+function loan_person_on(mysqli $conn, string $l = 'l'): string
+{
+    return "{$l}.organisation_id IS NULL" . (loan_table_has_column($conn, 'loan', 'client_type')
+        ? " AND LOWER(TRIM(COALESCE({$l}.client_type, ''))) NOT IN ('startup', 'organisation')"
+        : '');
+}
+
+/**
  * Who a loan (or top-up) belongs to. client_id is a user id only for customers
  * and staff; never look a startup or organisation up in the user table.
  *

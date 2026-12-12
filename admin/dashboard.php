@@ -223,7 +223,7 @@ $recentLoansSql = "
             c.phone AS client_phone,
             c.business_name AS organization_name
         FROM loan l
-        INNER JOIN customers c ON l.client_id = c.user_id AND l.organisation_id IS NULL
+        INNER JOIN customers c ON l.client_id = c.user_id AND " . loan_person_on($conn) . "
         INNER JOIN user u ON c.user_id = u.id
         WHERE 1 = 1{$lScope}
     )
@@ -240,7 +240,7 @@ $recentLoansSql = "
             m.phone AS client_phone,
             m.employer AS organization_name
         FROM loan l
-        INNER JOIN members m ON l.client_id = m.user_id AND l.organisation_id IS NULL
+        INNER JOIN members m ON l.client_id = m.user_id AND " . loan_person_on($conn) . "
         INNER JOIN user u ON m.user_id = u.id
         WHERE 1 = 1{$lScope}
     )
@@ -257,7 +257,7 @@ $recentLoansSql = "
             st.phone AS client_phone,
             st.company_name AS organization_name
         FROM loan l
-        INNER JOIN startups st ON l.client_id = st.id AND l.organisation_id IS NULL
+        INNER JOIN startups st ON " . loan_startup_on($conn) . "
         WHERE 1 = 1{$lScope}
     )
 
@@ -306,7 +306,7 @@ $recentPaymentsSql = "
             c.business_name AS organization_name
         FROM payments p
         INNER JOIN loan l ON p.loan_id = l.id
-        INNER JOIN customers c ON l.client_id = c.user_id AND l.organisation_id IS NULL
+        INNER JOIN customers c ON l.client_id = c.user_id AND " . loan_person_on($conn) . "
         INNER JOIN user u ON c.user_id = u.id
         WHERE 1 = 1{$lScope}
     )
@@ -323,7 +323,7 @@ $recentPaymentsSql = "
             m.employer AS organization_name
         FROM payments p
         INNER JOIN loan l ON p.loan_id = l.id
-        INNER JOIN members m ON l.client_id = m.user_id AND l.organisation_id IS NULL
+        INNER JOIN members m ON l.client_id = m.user_id AND " . loan_person_on($conn) . "
         INNER JOIN user u ON m.user_id = u.id
         WHERE 1 = 1{$lScope}
     )
@@ -340,7 +340,7 @@ $recentPaymentsSql = "
             st.company_name AS organization_name
         FROM payments p
         INNER JOIN loan l ON p.loan_id = l.id
-        INNER JOIN startups st ON l.client_id = st.id AND l.organisation_id IS NULL
+        INNER JOIN startups st ON " . loan_startup_on($conn) . "
         WHERE 1 = 1{$lScope}
     )
 

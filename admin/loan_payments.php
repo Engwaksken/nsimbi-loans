@@ -73,7 +73,7 @@ $customerSql = "
         c.business_name AS organization_name
     FROM payments p
     INNER JOIN loan l ON p.loan_id = l.id
-    INNER JOIN customers c ON l.client_id = c.user_id AND l.organisation_id IS NULL
+    INNER JOIN customers c ON l.client_id = c.user_id AND " . loan_person_on($conn) . "
     INNER JOIN user u ON c.user_id = u.id
     WHERE {$wherePayment}
 ";
@@ -98,17 +98,12 @@ $memberSql = "
         m.employer AS organization_name
     FROM payments p
     INNER JOIN loan l ON p.loan_id = l.id
-    INNER JOIN members m ON l.client_id = m.user_id AND l.organisation_id IS NULL
+    INNER JOIN members m ON l.client_id = m.user_id AND " . loan_person_on($conn) . "
     INNER JOIN user u ON m.user_id = u.id
     WHERE {$wherePayment}
 ";
 
-/*
- * FIX: loan.client_id stores startups.startup_id for startup loans
- * (confirmed), not startups.id. The previous join on st.id matched
- * zero rows, which is why startup payments never appeared in this
- * report.
- */
+// Startup loans: see loan_startup_on() for which id they hold.
 $startupSql = "
     SELECT 
         p.id AS payment_id,
@@ -129,7 +124,7 @@ $startupSql = "
         st.company_name AS organization_name
     FROM payments p
     INNER JOIN loan l ON p.loan_id = l.id
-    INNER JOIN startups st ON l.client_id = st.startup_id AND l.organisation_id IS NULL
+    INNER JOIN startups st ON " . loan_startup_on($conn) . "
     WHERE {$wherePayment}
 ";
 
@@ -247,7 +242,7 @@ $openLoansSql = "
             c.phone AS client_phone,
             c.business_name AS organization_name
         FROM loan l
-        INNER JOIN customers c ON l.client_id = c.user_id AND l.organisation_id IS NULL
+        INNER JOIN customers c ON l.client_id = c.user_id AND " . loan_person_on($conn) . "
         INNER JOIN user u ON c.user_id = u.id
         WHERE l.status IN ('OUTSTANDING','OVERDUE','ACTIVE','APPROVED')
         AND COALESCE(l.loan_balance,0) > 0{$openScope}
@@ -266,7 +261,7 @@ $openLoansSql = "
             m.phone AS client_phone,
             m.employer AS organization_name
         FROM loan l
-        INNER JOIN members m ON l.client_id = m.user_id AND l.organisation_id IS NULL
+        INNER JOIN members m ON l.client_id = m.user_id AND " . loan_person_on($conn) . "
         INNER JOIN user u ON m.user_id = u.id
         WHERE l.status IN ('OUTSTANDING','OVERDUE','ACTIVE','APPROVED')
         AND COALESCE(l.loan_balance,0) > 0{$openScope}
@@ -285,7 +280,7 @@ $openLoansSql = "
             st.phone AS client_phone,
             st.ceo_name AS organization_name
         FROM loan l
-        INNER JOIN startups st ON l.client_id = st.startup_id AND l.organisation_id IS NULL
+        INNER JOIN startups st ON " . loan_startup_on($conn) . "
         WHERE l.status IN ('OUTSTANDING','OVERDUE','ACTIVE','APPROVED')
         AND COALESCE(l.loan_balance,0) > 0{$openScope}
     )

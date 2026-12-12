@@ -126,8 +126,8 @@ try {
     }
 
     // Who paid: organisation (loan.organisation_id, checked first: organisation
-    // ids overlap user ids), customer, member/staff or startup (startup loans
-    // store startups.startup_id).
+    // ids overlap user ids), customer, member/staff or startup (by the
+    // rule in loan_startup()).
     $organisation = $loan ? organisation_find($conn, (int)($loan['organisation_id'] ?? 0)) : null;
     if ($loan && $organisation) {
         $client = ['name' => trim((string)$organisation['company_name']) ?: 'Organisation #' . (int)$organisation['id'],
@@ -143,14 +143,15 @@ try {
             'member'   => "SELECT CONCAT_WS(' ', u.fname, u.lname) AS name, m.phone, COALESCE(NULLIF(m.work_email, ''), u.email) AS email, m.employer AS org
                            FROM members m JOIN user u ON u.id = m.user_id WHERE m.user_id = ? LIMIT 1",
             'startup'  => "SELECT COALESCE(NULLIF(st.ceo_name, ''), st.company_name) AS name, st.phone, st.email, st.company_name AS org
-                           FROM startups st WHERE st.startup_id = ? LIMIT 1",
+                           FROM loan l JOIN startups st ON " . loan_startup_on($conn) . " WHERE l.id = ? LIMIT 1",
         ];
         $isOrganisationLoan = (int)($loan['organisation_id'] ?? 0) > 0;
         $order = $isOrganisationLoan ? [] : (isset($lookups[$type]) ? [$type] : array_keys($lookups));
         foreach ($order as $t) {
             try {
                 $s = $conn->prepare($lookups[$t]);
-                $s->bind_param('i', $clientId);
+                $key = $t === 'startup' ? $loanId : $clientId;
+                $s->bind_param('i', $key);
                 $s->execute();
                 $row = $s->get_result()->fetch_assoc();
                 $s->close();

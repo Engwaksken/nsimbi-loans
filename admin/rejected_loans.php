@@ -145,7 +145,7 @@ $customerSql = "
         c.amount_last AS assess_amount_last,
         c.amount_this AS assess_amount_this
     FROM loan l
-    INNER JOIN customers c ON l.client_id = c.user_id AND l.organisation_id IS NULL
+    INNER JOIN customers c ON l.client_id = c.user_id AND " . loan_person_on($conn) . "
     INNER JOIN user u ON c.user_id = u.id
     WHERE {$whereStatus}
     {$searchCustomer}
@@ -165,7 +165,7 @@ $memberSql = "
         NULL AS assess_amount_last,
         NULL AS assess_amount_this
     FROM loan l
-    INNER JOIN members m ON l.client_id = m.user_id AND l.organisation_id IS NULL
+    INNER JOIN members m ON l.client_id = m.user_id AND " . loan_person_on($conn) . "
     INNER JOIN user u ON m.user_id = u.id
     WHERE {$whereStatus}
     {$searchMember}
@@ -185,7 +185,7 @@ $startupSql = "
         NULL AS assess_amount_last,
         NULL AS assess_amount_this
     FROM loan l
-    INNER JOIN startups st ON l.client_id = st.id AND l.organisation_id IS NULL
+    INNER JOIN startups st ON " . loan_startup_on($conn) . "
     WHERE {$whereStatus}
     {$searchStartup}
 ";

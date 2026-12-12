@@ -112,6 +112,12 @@ $result = $stmt->get_result();
 
 $requests = [];
 while ($row = $result->fetch_assoc()) {
+    if (strtolower(trim((string)($row['client_type'] ?? ''))) === 'startup' && empty($row['organisation_id'])) {
+        // A startup's client_id is not a user id.
+        $borrower = loan_borrower($conn, $row);
+        $row['fname'] = $borrower['name'];
+        $row['lname'] = '';
+    }
     $requests[] = $row;
 }
 $stmt->close();

@@ -184,7 +184,7 @@ $customerSql = "
         c.location AS client_location,
         c.district AS client_district
     FROM loan l
-    INNER JOIN customers c ON l.client_id = c.user_id AND l.organisation_id IS NULL
+    INNER JOIN customers c ON l.client_id = c.user_id AND " . loan_person_on($conn) . "
     INNER JOIN user u ON c.user_id = u.id
     WHERE {$whereStatus}
     {$searchCustomer}
@@ -203,7 +203,7 @@ $memberSql = "
         m.department AS client_location,
         m.home_address AS client_district
     FROM loan l
-    INNER JOIN members m ON l.client_id = m.user_id AND l.organisation_id IS NULL
+    INNER JOIN members m ON l.client_id = m.user_id AND " . loan_person_on($conn) . "
     INNER JOIN user u ON m.user_id = u.id
     WHERE {$whereStatus}
     {$searchMember}
@@ -222,7 +222,7 @@ $startupSql = "
         st.company_location AS client_location,
         st.status AS client_district
     FROM loan l
-    INNER JOIN startups st ON l.client_id = st.id AND l.organisation_id IS NULL
+    INNER JOIN startups st ON " . loan_startup_on($conn) . "
     WHERE {$whereStatus}
     {$searchStartup}
 ";

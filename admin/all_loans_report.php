@@ -19,24 +19,6 @@ use Dompdf\Options;
 
 date_default_timezone_set('Africa/Nairobi');
 
-/*
- * Different installations use either startups.id or startups.startup_id.
- * Detect the available primary key so the report cannot fail with
- * "Unknown column 'st.id'" and return HTTP 500.
- */
-$startupIdColumn = 'startup_id';
-try {
-    $startupIdCheck = $conn->query("SHOW COLUMNS FROM startups LIKE 'startup_id'");
-    if ($startupIdCheck instanceof mysqli_result) {
-        if ($startupIdCheck->num_rows === 0) {
-            $startupIdColumn = 'id';
-        }
-        $startupIdCheck->free();
-    }
-} catch (Throwable $e) {
-    $startupIdColumn = 'startup_id';
-}
-
 /* ============================================================
    SAFE HELPERS
 ============================================================ */
@@ -300,7 +282,7 @@ $selCustomer = "
         COALESCE(p.report_total_paid, 0) AS report_total_paid,
         COALESCE(p.report_payment_count, 0) AS report_payment_count
     FROM loan l
-    INNER JOIN customers c ON l.client_id = c.user_id AND l.organisation_id IS NULL
+    INNER JOIN customers c ON l.client_id = c.user_id AND " . loan_person_on($conn) . "
     INNER JOIN user u ON c.user_id = u.id
     LEFT JOIN ($paymentSubquery) p ON p.loan_id = l.id
     {$cw['sql']}
@@ -323,7 +305,7 @@ $selStaff = "
         COALESCE(p.report_total_paid, 0) AS report_total_paid,
         COALESCE(p.report_payment_count, 0) AS report_payment_count
     FROM loan l
-    INNER JOIN members m ON l.client_id = m.user_id AND l.organisation_id IS NULL
+    INNER JOIN members m ON l.client_id = m.user_id AND " . loan_person_on($conn) . "
     INNER JOIN user u ON m.user_id = u.id
     LEFT JOIN ($paymentSubquery) p ON p.loan_id = l.id
     {$mw['sql']}
@@ -346,7 +328,7 @@ $selStartup = "
         COALESCE(p.report_total_paid, 0) AS report_total_paid,
         COALESCE(p.report_payment_count, 0) AS report_payment_count
     FROM loan l
-    INNER JOIN startups st ON l.client_id = st.{$startupIdColumn} AND l.organisation_id IS NULL
+    INNER JOIN startups st ON " . loan_startup_on($conn) . "
     LEFT JOIN ($paymentSubquery) p ON p.loan_id = l.id
     {$sw['sql']}
 ";
