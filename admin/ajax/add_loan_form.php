@@ -1207,7 +1207,7 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
                 class="form-label"
                 for="loan_notes"
             >
-                Reason for the Loan
+                Reason for the Loan <span class="text-danger">*</span>
             </label>
 
             <textarea
@@ -1217,6 +1217,7 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
                 rows="3"
                 maxlength="1000"
                 placeholder="Enter the purpose of the loan"
+                required
             ></textarea>
         </div>
 
@@ -1228,7 +1229,7 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
                 class="form-label"
                 for="loan_expected_impact"
             >
-                Expected Growth or Impact
+                Expected Growth or Impact <span class="text-danger">*</span>
             </label>
 
             <textarea
@@ -1238,6 +1239,7 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
                 rows="3"
                 maxlength="1000"
                 placeholder="If the loan is approved, what does the applicant expect to achieve with it?"
+                required
             ></textarea>
         </div>
     </div>

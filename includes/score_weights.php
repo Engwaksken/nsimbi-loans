@@ -17,7 +17,7 @@ require_once __DIR__ . '/loan_assessment.php'; // also loads credit_scoring.php
 /** Plain-language description of each component, for the admin page. */
 const SCORE_WEIGHT_HELP = [
     'sectorRisk'              => 'The business-type score (System > Manage Sectors).',
-    'esoRecommendation'       => 'Not collected yet; counts at the business-type score.',
+    'esoRecommendation'       => 'Not collected yet: left out, and its weight is shared among the others.',
     'mobileMoneyTransactions' => 'Approved mobile money statement; 6 months for the top score.',
     'personalRecords'         => 'Water or electricity bills, 6 months in a row on the same account.',
     'businessRecords'         => 'URSB registration, trading licence, TIN, permits, sales records.',

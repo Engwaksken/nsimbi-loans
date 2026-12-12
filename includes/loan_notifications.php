@@ -12,6 +12,11 @@ declare(strict_types=1);
  *                            loan officer, Esther Kayondo.
  *  - Approved / rejected  -> Esther Kayondo, the assigned loan officer and
  *                            every active accountant (role 6).
+ *  - Ready to disburse    -> every active accountant, when a client accepts an
+ *                            offer (loan_notify_ready_to_disburse()) or a top-up
+ *                            is approved (loan_notify_topup_approved()).
+ *  Accountants get approval and ready-to-disburse emails even if they turned
+ *  email notifications off: they have to send the money.
  *  - More info requested  -> the assigned loan officer, with what is needed.
  *  - New registration     -> Esther Kayondo, the officer for the registrant's
  *                            district (e.g. Ruth Musiimenta for Mbarara), plus
@@ -238,7 +243,7 @@ function loan_notify_decision(mysqli $conn, int $loanId, string $action, array $
                 . loan_notify_table($rows)
                 . loan_notify_note('Reviewer comments', $comments);
 
-            $recipients = loan_notify_decision_recipients($conn, $officer);
+            $recipients = loan_notify_decision_recipients($conn, $officer, true);
             $html = loan_notify_layout('Loan approved', $body, 'Open the loan', $url);
             $bell = ['type' => 'loan_approved', 'title' => 'Loan Approved',
                 'message' => "Loan #{$loanId} for {$client} was approved" . ($offer > 0 ? ' (' . loan_notify_money($offer) . ')' : '')
@@ -285,10 +290,83 @@ function loan_notify_decision(mysqli $conn, int $loanId, string $action, array $
     });
 }
 
-/** Approval / rejection: Esther Kayondo, the loan's own officer and every accountant. */
-function loan_notify_decision_recipients(mysqli $conn, ?array $officer): array
+/** Active accountants, marked so their email goes out whatever their preferences say. */
+function loan_notify_accountants(mysqli $conn): array
 {
     $people = loan_notify_staff_by_role($conn, LOAN_NOTIFY_ROLE_ACCOUNTANT);
+    if (!$people) {
+        error_log('Loan notifications: no active accountant (role 6) with a valid email to tell about money to disburse.');
+    }
+    return array_map(static fn(array $p): array => $p + ['always_email' => true], $people);
+}
+
+/** The client accepted the offer (loan is now APPROVED): tell accountants to send the money. */
+function loan_notify_ready_to_disburse(mysqli $conn, int $loanId): void
+{
+    loan_notify_defer(static function () use ($conn, $loanId): void {
+        $loan = loan_notify_load($conn, $loanId);
+        if (!$loan || strtoupper(trim((string)($loan['status'] ?? ''))) !== 'APPROVED') {
+            return; // already disbursed, or rolled back
+        }
+        $client = $loan['_client_name'];
+        $principal = (float)($loan['offer_amount'] ?? 0) ?: (float)($loan['amount'] ?? 0);
+        $fee = (float)($loan['processing_fee'] ?? 0);
+        $net = loan_notify_money((float)($loan['net_disbursement'] ?? 0) ?: max(0.0, $principal - $fee));
+        $rows = loan_notify_summary_rows($loan) + [
+            'Amount approved' => loan_notify_money($principal),
+            'Processing fee'  => loan_notify_money($fee),
+            'Amount to send'  => $net,
+        ];
+        $html = loan_notify_layout(
+            'Loan ready to disburse',
+            '<p><strong>' . loan_notify_e($client) . '</strong> accepted the offer for loan #' . $loanId
+                . '. Please send the money and record the disbursement.</p>' . loan_notify_table($rows),
+            'Open disbursement',
+            loan_notify_admin_url('disbursement.php')
+        );
+        loan_notify_staff($conn, loan_notify_accountants($conn), "Disburse loan #{$loanId} - {$client} ({$net})", $html, [
+            'loan_id' => $loanId,
+            'type'    => 'loan_approved',
+            'title'   => 'Loan Ready to Disburse',
+            'message' => "Loan #{$loanId}: {$client} accepted the offer. Amount to send: {$net}.",
+        ]);
+    });
+}
+
+/** A top-up was approved: tell accountants to send the extra money. */
+function loan_notify_topup_approved(mysqli $conn, int $topupId, int $loanId, float $amount, string $comments = ''): void
+{
+    loan_notify_defer(static function () use ($conn, $topupId, $loanId, $amount, $comments): void {
+        $loan = loan_notify_load($conn, $loanId);
+        if (!$loan) {
+            return;
+        }
+        $client = $loan['_client_name'];
+        $money = loan_notify_money($amount);
+        $html = loan_notify_layout(
+            'Top-up ready to disburse',
+            '<p>A top-up on loan #' . $loanId . ' for <strong>' . loan_notify_e($client)
+                . '</strong> has been approved. Please send the money and record the disbursement.</p>'
+                . loan_notify_table(['Loan' => '#' . $loanId, 'Top-up request' => '#' . $topupId, 'Client' => $client, 'Top-up amount' => $money])
+                . loan_notify_note('Reviewer comments', $comments),
+            'Open disbursement',
+            loan_notify_admin_url('disbursement.php')
+        );
+        loan_notify_staff($conn, loan_notify_accountants($conn), "Disburse top-up on loan #{$loanId} - {$client} ({$money})", $html, [
+            'loan_id' => $loanId,
+            'type'    => 'topup_approved',
+            'title'   => 'Top-Up Ready to Disburse',
+            'message' => "Top-up of {$money} on loan #{$loanId} for {$client} was approved.",
+        ]);
+    });
+}
+
+/** Approval / rejection: Esther Kayondo, the loan's own officer and every accountant. */
+function loan_notify_decision_recipients(mysqli $conn, ?array $officer, bool $approved = false): array
+{
+    $people = $approved
+        ? loan_notify_accountants($conn)
+        : loan_notify_staff_by_role($conn, LOAN_NOTIFY_ROLE_ACCOUNTANT);
     if ($lead = loan_notify_lead_officer($conn)) {
         $people[] = $lead;
     }
@@ -392,7 +470,7 @@ function loan_notify_staff(mysqli $conn, array $people, string $subject, string 
         if ($bell !== null && notification_inapp_allowed($conn, (int)$person['id'])) {
             loan_notify_bell($conn, $person['id'], (int)($bell['loan_id'] ?? 0), (string)$bell['type'], (string)$bell['title'], (string)$bell['message'], (string)($bell['link'] ?? ''));
         }
-        if (notification_email_allowed($conn, (int)$person['id'])) {
+        if (!empty($person['always_email']) || notification_email_allowed($conn, (int)$person['id'])) {
             loan_notify_send($person['email'], $subject, $html);
         }
     }

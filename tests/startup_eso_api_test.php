@@ -221,16 +221,17 @@ check("a client cannot pay a startup loan with the client's id (422)", $r['code'
 $db->query("DELETE FROM loan WHERE id = {$startupLoanForClientId}");
 
 echo "Startup: applying\n";
-$r = call($apiUrl, 'startup_request_loan', ['amount' => 200000, 'months' => 3, 'loan_type' => 'standard'], $tok['A']);
+$r = call($apiUrl, 'startup_request_loan', ['amount' => 200000, 'months' => 3, 'loan_type' => 'standard', 'notes' => 'Stock', 'expected_impact' => 'More sales'], $tok['A']);
 check('cannot apply while a loan is open (422, says which)', $r['code'] === 422 && str_contains((string)($r['body']['message'] ?? ''), '#' . $openLoan), $r);
-$r = call($apiUrl, 'startup_request_loan', ['amount' => 200000, 'months' => 3, 'loan_type' => 'standard'], $tok['B']);
+$r = call($apiUrl, 'startup_request_loan', ['amount' => 200000, 'months' => 3, 'loan_type' => 'standard', 'notes' => 'Stock', 'expected_impact' => 'More sales'], $tok['B']);
 check('a startup not yet approved cannot apply (422)', $r['code'] === 422 && str_contains((string)($r['body']['message'] ?? ''), 'approved'), $r);
 $db->query("UPDATE loan SET status = 'CLEARED', loan_balance = 0 WHERE id = {$openLoan}");
 $r = call($apiUrl, 'startup_request_loan', ['amount' => 500, 'months' => 40, 'loan_type' => 'grant'], $tok['A']);
 check('amount, months and type are checked (422)', $r['code'] === 422 && isset($r['body']['errors']['amount'], $r['body']['errors']['months'], $r['body']['errors']['loan_type']), $r);
-$r = call($apiUrl, 'startup_request_loan', ['amount' => 200000, 'months' => 3, 'loan_type' => 'lpo'], $tok['A']);
+check('the reason and expected impact are required (422)', $r['code'] === 422 && isset($r['body']['errors']['notes'], $r['body']['errors']['expected_impact']), $r);
+$r = call($apiUrl, 'startup_request_loan', ['amount' => 200000, 'months' => 3, 'loan_type' => 'lpo', 'notes' => 'Stock', 'expected_impact' => 'More sales'], $tok['A']);
 check('LPO financing needs the LPO attached (422)', $r['code'] === 422 && isset($r['body']['errors']['attachments']), $r);
-$r = call($apiUrl, 'startup_request_loan', ['amount' => 200000, 'months' => 3, 'loan_type' => 'lpo', 'attachments' => [['file_base64' => base64_encode('plain text'), 'file_name' => 'lpo.txt']]], $tok['A']);
+$r = call($apiUrl, 'startup_request_loan', ['amount' => 200000, 'months' => 3, 'loan_type' => 'lpo', 'notes' => 'Stock', 'expected_impact' => 'More sales', 'attachments' => [['file_base64' => base64_encode('plain text'), 'file_name' => 'lpo.txt']]], $tok['A']);
 check('an attachment that is not an image or PDF is refused (422)', $r['code'] === 422 && isset($r['body']['errors']['attachments']), $r);
 $r = call($apiUrl, 'startup_request_loan', ['amount' => '1,200,000', 'months' => 12, 'loan_type' => 'lpo', 'financing_party' => 'Buyer Ltd', 'notes' => 'Order of 40 chairs',
     'expected_impact' => 'Deliver the order and win a second buyer', 'attachments' => [['file_base64' => $png, 'file_name' => 'lpo.png']], 'client_id' => $startupB], $tok['A']);

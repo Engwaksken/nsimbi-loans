@@ -389,6 +389,9 @@ try {
 
     $conn->commit();
 
+    // Score them with the photos and licence just uploaded.
+    credit_refresh_new_client($conn, (int)$user_id);
+
     // Tell the lead loan officer (Esther Kayondo) after the response is sent.
     require_once dirname(__DIR__) . '/includes/loan_notifications.php';
     loan_notify_registration(

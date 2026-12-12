@@ -17,6 +17,8 @@ declare(strict_types=1);
  *     application-received message (loan_notify_client_received()).
  *   - admin/disbursement_action.php and admin/disbursement_topup_action.php:
  *     client disbursement emails.
+ * Accountants' approval and ready-to-disburse emails are always sent, whatever
+ * they chose.
  * Not yet honoured (client emails sent without checking preferences):
  * loan info requests, loan offers, loan and top-up review decisions
  * (review_loan_action.php, review_topup_action.php), topup_notify.php and
@@ -128,6 +130,9 @@ function notification_prefs_form(mysqli $conn, bool $isClient = false): string
         $inappField = '';
     } else {
         $emailCopy = 'Email me about loan requests, decisions and new registrations';
+        if ((int)($_SESSION['role'] ?? 0) === 6) {
+            $emailCopy .= ' (emails about approved loans and top-ups to disburse are always sent)';
+        }
         $inappField = '<input type="hidden" name="notify_inapp_shown" value="1">'
             . '<label class="d-block mb-3"><input type="checkbox" name="notify_inapp" value="1"' . $inappChecked . '> '
             . 'Show notifications in the app</label>';

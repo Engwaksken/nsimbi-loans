@@ -99,7 +99,7 @@ function aiExplanationHtml(array $a): string
                     <td><?= h($c['label']) ?>
                         <?php if ((string)$c['note'] !== ''): ?><div class="fs-xs text-muted"><?= h($c['note']) ?></div><?php endif; ?>
                     </td>
-                    <td class="text-end"><?= h($fmt($c['score'])) ?>/10</td>
+                    <td class="text-end"><?= $c['counted'] ? h($fmt($c['score'])) . '/10' : 'Not counted' ?></td>
                     <td class="text-end"><?= h($fmt($c['weight'] * 100)) ?>%</td>
                     <td class="text-end"><?= h($fmt($c['score'] * $c['weight'])) ?></td>
                 </tr>
@@ -107,7 +107,7 @@ function aiExplanationHtml(array $a): string
             <tr class="ai-total"><td colspan="3">Credit score</td><td class="text-end"><?= h($fmt($score)) ?></td></tr>
             </tbody>
         </table>
-        <p class="ai-p fs-xs text-muted">Factors with no document yet count as the business sector score.
+        <p class="ai-p fs-xs text-muted">Factors with no document or repayment record yet count as 0. The ESO recommendation is not collected yet, so its weight is shared among the others.
             <?php if ((int)($p['overdue_days'] ?? 0) > 30): ?>The score is capped because a loan is <?= (int)$p['overdue_days'] ?> days overdue.<?php endif; ?></p>
     <?php else: ?>
         <p class="ai-p">Based on the business type <strong><?= h($a['business_type'] !== '' ? $a['business_type'] : 'not given') ?></strong><?php if (!empty($a['matched_type']) && strcasecmp((string)$a['matched_type'], (string)$a['business_type']) !== 0): ?> (scored as "<?= h($a['matched_type']) ?>")<?php endif; ?>.

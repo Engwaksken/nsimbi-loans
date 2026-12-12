@@ -478,6 +478,13 @@ function loan_offer_respond(mysqli $conn, int $clientId, int $loanId, string $de
             'You accepted a loan of ' . loan_money($principal) . '. After the processing fee of '
             . loan_money($fee) . ', ' . loan_money($net) . ' will be sent to you.'
         );
+        // The money can go out now: email the accountants after the response.
+        try {
+            require_once __DIR__ . '/loan_notifications.php';
+            loan_notify_ready_to_disburse($conn, $loanId);
+        } catch (Throwable $e) {
+            error_log("Loan #{$loanId} accountant notification failed: " . $e->getMessage());
+        }
         return [
             'ok' => true,
             'code' => 200,

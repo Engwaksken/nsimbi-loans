@@ -242,8 +242,9 @@ if ($clientId <= 0) {
 
 $amount     = loanPostFloat('amount');
 $loanPeriod = loanPostInt('loan_period');
-$notes      = loanPostString('notes');
-$expectedImpact = mb_substr(loanPostString('expected_impact'), 0, 1000, 'UTF-8');
+$applicationText = loan_application_text($_POST['notes'] ?? '', $_POST['expected_impact'] ?? '');
+$notes      = $applicationText['reason'];
+$expectedImpact = $applicationText['impact'];
 $productId  = loanPostInt('product_id');
 $loanType   = loanPostString('loan_type', 'standard');
 $financingParty = mb_substr(loanPostString('financing_party'), 0, 190, 'UTF-8');
@@ -290,6 +291,14 @@ if ($amount <= 0) {
         false,
         'The loan amount must be greater than zero.'
     );
+}
+
+if ($notes === '') {
+    loanRespond(false, 'Please enter the reason for the loan.');
+}
+
+if ($expectedImpact === '') {
+    loanRespond(false, 'Please enter the growth or impact the applicant expects from the loan.');
 }
 
 // Loan officers may only issue loans to their own clients.

@@ -13,10 +13,10 @@ function formatPhone(string $phone): string
 
 function creditScore(string $type): float
 {
-    // One scoring table for website, admin, import and the loan pages.
-    // Business types not in the table get the default score of 3.
+    // Starting score from the business type alone; documents and repayment
+    // history add to it once the client is saved (credit_refresh_new_client()).
     require_once dirname(__DIR__) . '/includes/loan_assessment.php';
-    return (float)loan_assessment_business_score($type)[0];
+    return (float)loan_assessment_limit($type, '', '')['score'];
 }
 
 function parseAmountRange(string $str): float

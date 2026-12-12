@@ -312,6 +312,12 @@ function importClientRow(mysqli $conn, array $data, array $requiredCols): string
 
         $conn->commit();
 
+        // Score them with any files imported; a limit given in the file stays.
+        if ($scored = credit_refresh_new_client($conn, $user_id, $manualLoan !== '')) {
+            $credit_score = $scored['score'];
+            if ($manualLoan === '' && $scored['has_turnover']) $loan_limit = $scored['limit'];
+        }
+
         $extras = [];
         if ($generatedUsername) $extras[] = "username: {$username}";
         if ($generatedPassword) $extras[] = "temp password: {$password}";

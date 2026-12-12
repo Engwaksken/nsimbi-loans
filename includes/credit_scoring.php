@@ -29,7 +29,8 @@ declare(strict_types=1);
  *
  * Components (weights from System > Manage Score Weights, scaled to 1.00):
  *   sectorRisk               business-type score (includes/loan_assessment.php)
- *   esoRecommendation        not collected yet, counts as the business-type score
+ *   esoRecommendation        not collected yet, so it is left out and its weight is
+ *                            shared among the other components
  *   mobileMoneyTransactions  latest approved mobile money statement; needs 6 months
  *                            for the top scores (under 3 months: at most 5)
  *   personalRecords          approved water / electricity bills. Bills are grouped
@@ -48,11 +49,10 @@ declare(strict_types=1);
  *                            ID front 2, ID back 2, business photo 2, trading
  *                            licence 2, photo 1, signature 1
  *
- *   Document components (statement, bills, business records, documents on file)
- *   can only raise the score: a weak or missing document counts as the
- *   business-type score. Repayment history counts as it is, so late payment
- *   lowers the score. A loan overdue more than 30 days caps the score at 4,
- *   more than 90 days at 2.
+ *   The score is earned: a component with nothing to show (no statement, no
+ *   bills, no business records, no repaid loan, no files) counts as 0, and a
+ *   weak document counts at its own low score. A loan overdue more than 30 days
+ *   caps the score at 4, more than 90 days at 2.
  *
  * Loan limit: average monthly income + average x (score / 10), where the
  * income is the verified income from approved statements/records when there is
@@ -86,7 +86,7 @@ class CreditDuplicateException extends DomainException
 
 const CREDIT_COMPONENTS = [
     'sectorRisk'              => ['label' => 'Business sector', 'doc' => null, 'kind' => 'base'],
-    'esoRecommendation'       => ['label' => 'ESO recommendation', 'doc' => null, 'kind' => 'base'],
+    'esoRecommendation'       => ['label' => 'ESO recommendation', 'doc' => null, 'kind' => 'uncollected'],
     'mobileMoneyTransactions' => ['label' => 'Mobile money statement', 'doc' => 'mobile_money', 'kind' => 'document'],
     'personalRecords'         => ['label' => 'Water / electricity bills', 'doc' => 'utility_bill', 'kind' => 'document'],
     'businessRecords'         => ['label' => 'Business records and licences', 'doc' => 'business_records', 'kind' => 'document'],
@@ -460,6 +460,25 @@ function credit_weights(mysqli $conn): array
         }
     }
     return $cache = $weights;
+}
+
+/**
+ * The weights the score uses: components that are not collected yet get 0 and
+ * the rest are scaled up to total 1.00, so nobody loses points for something
+ * they cannot provide. No usable weights: shared equally.
+ *
+ * @param array<string, float> $weights
+ * @return array<string, float>
+ */
+function credit_counted_weights(array $weights): array
+{
+    $counted = array_filter(CREDIT_COMPONENTS, static fn($m) => $m['kind'] !== 'uncollected');
+    $total = array_sum(array_intersect_key($weights, $counted));
+    $out = array_fill_keys(array_keys(CREDIT_COMPONENTS), 0.0);
+    foreach ($counted as $key => $meta) {
+        $out[$key] = $total > 0 ? (float)($weights[$key] ?? 0) / $total : 1 / count($counted);
+    }
+    return $out;
 }
 
 /* ---------------- Evidence lookups ---------------- */
@@ -1023,13 +1042,15 @@ function credit_repayment_assess(mysqli $conn, int $userId): array
 /* ---------------- The score ---------------- */
 
 /**
- * Credit score and limit for a client.
+ * Credit score and limit for a client. Components without evidence count as 0;
+ * components nobody can have yet (ESO recommendation) are left out.
  *
+ * @param ?mysqli $conn     null when there is no database: equal weights, no history
  * @param array[] $evidence approved evidence rows (newest first)
  * @param int     $userId   client, for repayment history and documents on file (0 = skip)
  * @return array{score: float, limit: float, base_score: int, components: array, verified_income: float, declared_income: float, income_used: float, has_turnover: bool, overdue_days: int}
  */
-function credit_profile_compute(mysqli $conn, string $businessType, $amountLast, $amountThis, array $evidence, int $userId = 0): array
+function credit_profile_compute(?mysqli $conn, string $businessType, $amountLast, $amountThis, array $evidence, int $userId = 0): array
 {
     [$base] = loan_assessment_business_score($businessType);
     [$last] = loan_assessment_parse_turnover((string)$amountLast);
@@ -1057,7 +1078,7 @@ function credit_profile_compute(mysqli $conn, string $businessType, $amountLast,
     $assessed['businessRecords'] = [$biz['score'], $biz['note']];
 
     $overdue = 0;
-    if ($userId > 0) {
+    if ($conn !== null && $userId > 0) {
         $rep = credit_repayment_assess($conn, $userId);
         $assessed['repaymentHistory'] = [$rep['score'], $rep['note']];
         $overdue = $rep['overdue_days'];
@@ -1065,26 +1086,28 @@ function credit_profile_compute(mysqli $conn, string $businessType, $amountLast,
         $assessed['documentation'] = [$doc['score'], $doc['note']];
     }
 
-    $weights = credit_weights($conn);
+    $weights = credit_counted_weights($conn !== null ? credit_weights($conn) : []);
+    $missingNotes = [
+        'repaymentHistory' => 'No repaid loans yet',
+        'documentation'    => 'No files on record yet',
+    ];
     $components = [];
     $weighted = 0.0;
     foreach (CREDIT_COMPONENTS as $key => $meta) {
-        [$found, $note] = $assessed[$key] ?? [null, ''];
-        $value = (float)$base;
-        $sourced = $key === 'sectorRisk';
+        [$found, $note] = $assessed[$key] ?? [null, $missingNotes[$key] ?? ''];
         if ($key === 'sectorRisk') {
+            $found = (float)$base;
             $note = $businessType !== '' ? $businessType : 'Business type not set';
-        } elseif ($key === 'esoRecommendation') {
-            $note = 'Not collected yet; counts as the business sector score';
-        } elseif ($found !== null) {
-            $sourced = true;
-            // Documents only raise the score; repayment history counts as it is.
-            $value = $meta['kind'] === 'repayment' ? (float)$found : max((float)$base, (float)$found);
+        } elseif ($meta['kind'] === 'uncollected') {
+            $note = 'Not collected yet, so it is left out of the score';
         }
+        // Nothing to show earns nothing; it never borrows the sector score.
+        $sourced = $found !== null;
+        $value = (float)($found ?? 0);
         $value = max(0.0, min(10.0, $value));
         $components[$key] = [
             'label' => $meta['label'], 'score' => round($value, 1), 'weight' => $weights[$key],
-            'from_evidence' => $sourced, 'found' => $found, 'note' => $note,
+            'counted' => $meta['kind'] !== 'uncollected', 'from_evidence' => $sourced, 'found' => $found, 'note' => $note,
         ];
         $weighted += $weights[$key] * $value;
     }
@@ -1163,8 +1186,23 @@ function credit_profile_for_user(mysqli $conn, int $userId, ?array $extraEvidenc
     return credit_profile_compute($conn, (string)$c['business_type'], $c['amount_last'], $c['amount_this'], $evidence, $userId);
 }
 
+/**
+ * After a sign-up or import is committed: score the client with the files they
+ * gave. Never throws, because the client is already registered. $keepLimit
+ * leaves a loan limit typed in by staff alone.
+ */
+function credit_refresh_new_client(mysqli $conn, int $userId, bool $keepLimit = false): ?array
+{
+    try {
+        return credit_refresh_customer($conn, $userId, $keepLimit);
+    } catch (Throwable $e) {
+        error_log("Credit score for new client #{$userId}: " . $e->getMessage());
+        return null;
+    }
+}
+
 /** Store the current score (and limit, when income is known) on the customer. */
-function credit_refresh_customer(mysqli $conn, int $userId): ?array
+function credit_refresh_customer(mysqli $conn, int $userId, bool $keepLimit = false): ?array
 {
     credit_cache_reset();
     $profile = credit_profile_for_user($conn, $userId);
@@ -1172,7 +1210,7 @@ function credit_refresh_customer(mysqli $conn, int $userId): ?array
         return null;
     }
     $score = (float)$profile['score'];
-    if ($profile['has_turnover']) {
+    if ($profile['has_turnover'] && !$keepLimit) {
         $limit = (float)$profile['limit'];
         $stmt = $conn->prepare('UPDATE customers SET credit_score = ?, loan_limit = ? WHERE user_id = ?');
         $stmt->bind_param('ddi', $score, $limit, $userId);

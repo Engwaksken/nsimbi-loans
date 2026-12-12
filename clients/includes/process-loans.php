@@ -453,18 +453,14 @@ if ($action === 'update_pending_loan') {
     }
     $info_note = trim((string)($_POST['info_note'] ?? ''));
 
-    // The reason and expected impact. A page opened before these fields
-    // existed does not send them: keep what the loan already has.
-    $application_text_columns = [];
-    if (array_key_exists('loan_reason', $_POST) || array_key_exists('expected_impact', $_POST)) {
-        $application_text = loan_application_text($_POST['loan_reason'] ?? '', $_POST['expected_impact'] ?? '');
-        $application_text_error = loan_application_text_error($application_text);
-        if ($application_text_error !== '') {
-            json_response(false, $application_text_error);
-        }
-        loan_offers_ensure_schema($conn);
-        $application_text_columns = loan_application_text_columns($application_text);
+    // The reason and expected impact are required, as on a new application.
+    $application_text = loan_application_text($_POST['loan_reason'] ?? '', $_POST['expected_impact'] ?? '');
+    $application_text_error = loan_application_text_error($application_text);
+    if ($application_text_error !== '') {
+        json_response(false, $application_text_error);
     }
+    loan_offers_ensure_schema($conn);
+    $application_text_columns = loan_application_text_columns($application_text);
 
     loan_info_ensure_schema($conn);
     $check = $conn->prepare("

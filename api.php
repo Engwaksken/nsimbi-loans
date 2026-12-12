@@ -789,6 +789,12 @@ function addClient(mysqli $conn, array $input): void
 
         $conn->commit();
 
+        // Score them with the photos and licence just uploaded.
+        if ($scored = credit_refresh_new_client($conn, $user_id)) {
+            $credit_score = $scored["score"];
+            $loan_limit = $scored["has_turnover"] ? $scored["limit"] : $loan_limit;
+        }
+
         // Tell the lead loan officer (Esther Kayondo) after the response is sent.
         require_once __DIR__ . '/includes/loan_notifications.php';
         loan_notify_registration(
@@ -1188,7 +1194,7 @@ function updateClient(mysqli $conn, array $user, array $input): void
         }
 
         $stmt->bind_param(
-            "ssssssssddsssssiii",
+            "ssssssssddsssssddi",
             $gender,
             $dob,
             $phone,
@@ -1453,7 +1459,7 @@ function requestLoan(mysqli $conn, array $user, array $input): void
     $bank_name = clean($input["bank_name"] ?? "");
     $bank_account = clean($input["bank_account"] ?? "");
     $phone = clean($input["phone"] ?? "");
-    // Optional here so older app versions keep working; the web forms require them.
+    // Both answers are required, as on the web forms.
     $application_text = loan_application_text(
         $input["loan_reason"] ?? $input["reason"] ?? $input["purpose"] ?? "",
         $input["expected_impact"] ?? ""
@@ -1464,6 +1470,14 @@ function requestLoan(mysqli $conn, array $user, array $input): void
     }
     if ($amount < 10000) {
         respond(["status" => "error", "message" => "The smallest loan is UGX 10,000"], 422);
+    }
+    $textError = loan_application_text_error($application_text);
+    if ($textError !== "") {
+        // Older app versions have no boxes for these answers.
+        if (!array_key_exists("expected_impact", $input)) {
+            $textError = "Please update the app, or apply on our website: we now need the reason for the loan and the growth or impact you expect.";
+        }
+        respond(["status" => "error", "message" => $textError], 422);
     }
     // The product sets the period, interest, fee and penalty. Older app versions
     // send only a period: use the active product with that period.

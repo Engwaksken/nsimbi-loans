@@ -147,7 +147,7 @@ if ($state['missing']) {
     <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
             <h5 class="mb-0">Score components</h5>
-            <small class="text-muted">Document components only raise a score: without a document they count at the business-type score. A loan overdue more than 30 days caps the score at 4 (more than 90 days at 2).</small>
+            <small class="text-muted">Scores are earned: a component with no document, or no repaid loan, counts as 0. The ESO recommendation is not collected yet, so it is left out and its weight is shared among the others. A loan overdue more than 30 days caps the score at 4 (more than 90 days at 2).</small>
         </div>
         <button type="button" class="btn btn-sm btn-outline-success" onclick="downloadWeightsCSV()"><i class="fas fa-file-csv me-1"></i> CSV</button>
     </div>

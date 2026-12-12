@@ -188,7 +188,7 @@ function startup_get(mysqli $conn, array $input): void
 /**
  * New PENDING loan request, as startups/new-application.php.
  * Input: amount, months, loan_type, financing_party, notes (reason for the loan),
- * expected_impact (optional for older app versions),
+ * expected_impact (both required),
  * attachments: [{file_base64, file_name}] (up to 5; needed for LPO and asset financing).
  */
 function startup_request_loan(mysqli $conn, array $input): void
@@ -212,6 +212,13 @@ function startup_request_loan(mysqli $conn, array $input): void
         }
         if (!isset(loan_financing_types()[$type])) {
             $errors['loan_type'] = 'Choose the type of loan.';
+        }
+        $text = loan_application_text($input['notes'] ?? '', $input['expected_impact'] ?? '');
+        if ($text['reason'] === '') {
+            $errors['notes'] = 'Please tell us the reason for the loan.';
+        }
+        if ($text['impact'] === '') {
+            $errors['expected_impact'] = 'Please tell us the growth or impact you expect from the loan.';
         }
         $raw = is_array($input['attachments'] ?? null) ? $input['attachments'] : [];
         if (count($raw) > LOAN_ATTACHMENT_MAX_FILES) {
@@ -241,9 +248,9 @@ function startup_request_loan(mysqli $conn, array $input): void
             $months,
             $type,
             mb_substr(trim((string)($input['financing_party'] ?? '')), 0, 190, 'UTF-8'),
-            mb_substr(trim((string)($input['notes'] ?? '')), 0, 1000, 'UTF-8'),
+            $text['reason'],
             $files,
-            mb_substr(trim(is_scalar($input['expected_impact'] ?? null) ? (string)$input['expected_impact'] : ''), 0, 1000, 'UTF-8')
+            $text['impact']
         );
         respond(['status' => 'success', 'message' => 'Your application was sent. We will review it and contact you.', 'data' => ['loan_id' => $loanId]], 201);
     });

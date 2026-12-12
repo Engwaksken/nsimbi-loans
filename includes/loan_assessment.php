@@ -8,7 +8,12 @@ declare(strict_types=1);
  * (business type + turnover), using the same formula the sign-up flows use:
  *
  *   average   = (turnover last month + turnover this month) / 2
- *   limit     = average + average × (business score ÷ 10)
+ *   limit     = average + average × (credit score ÷ 10)
+ *
+ * The credit score is earned from evidence (includes/credit_scoring.php):
+ * sector, statements, bills, business records, files on record and repayment
+ * history, weighted. Anything missing counts as 0, so a client with no
+ * documents and no loans repaid scores low whatever their business type.
  *
  * This is the ONE formula for every path: app sign-up and profile update
  * (api.php), website sign-up (clients/added_client.php), admin add client and
@@ -213,51 +218,39 @@ if (!function_exists('loan_assessment')) {
     /**
      * THE loan limit formula, shared by every sign-up path and the loan pages:
      *
-     *   score   = business-type score (1-10, unknown types score 3)
+     *   score   = credit score (0-10) from includes/credit_scoring.php
      *   average = (turnover last month + turnover this month) / 2
      *   limit   = average + average * (score / 10)
      *
      * Turnover may be a number, "200k", a range ("100,000 - 500,000") etc.
      *
-     * @return array{score:int, limit:float, last:float, this:float, has_turnover:bool}
+     * @return array{score:float, limit:float, last:float, this:float, has_turnover:bool}
      */
     function loan_assessment_limit(string $businessType, $amountLast, $amountThis, ?int $userId = null): array
     {
-        // With a client ID, approved credit documents (statements, bills,
-        // licences), documents on file and repayment history also count:
-        // see includes/credit_scoring.php.
+        // The score needs evidence: approved credit documents (statements,
+        // bills, licences), files on record and repayment history. Without a
+        // client ID (sign-up, before the record exists) only the business type
+        // is known, so the score starts low. See includes/credit_scoring.php.
         // 'profile' carries the score breakdown for admin screens only; the
         // app endpoints read just score and limit.
-        $p = null;
-        if ($userId !== null && $userId > 0 && function_exists('credit_profile_compute') && ($db = credit_db()) !== null) {
-            $p = credit_profile_compute($db, $businessType, $amountLast, $amountThis, credit_approved_evidence($db, $userId), $userId);
-            if ($p['verified_income'] > 0 || abs($p['score'] - $p['base_score']) >= 0.05 || $p['repayment_factor'] < 1) {
-                return [
-                    'score'        => $p['score'],
-                    'limit'        => $p['limit'],
-                    'limit_note'   => $p['limit_note'],
-                    'last'         => $p['income_used'],
-                    'this'         => $p['income_used'],
-                    'has_turnover' => $p['has_turnover'],
-                    'profile'      => $p,
-                    'source'       => 'profile',
-                ];
-            }
-        }
+        $db = credit_db();
+        $userId = $db !== null ? max(0, (int)$userId) : 0;
+        $evidence = $userId > 0 ? credit_approved_evidence($db, $userId) : [];
+        $p = credit_profile_compute($db, $businessType, $amountLast, $amountThis, $evidence, $userId);
 
-        [$score] = loan_assessment_business_score($businessType);
         [$last] = loan_assessment_parse_turnover((string)$amountLast);
         [$this_] = loan_assessment_parse_turnover((string)$amountThis);
-        $has = $last > 0 || $this_ > 0;
-        $avg = ($last + $this_) / 2;
+        $verified = $p['verified_income'] > 0;
         return [
-            'score'        => $score,
-            'limit'        => $has ? round($avg + $avg * $score / 10) : 0.0,
-            'last'         => $last,
-            'this'         => $this_,
-            'has_turnover' => $has,
+            'score'        => $p['score'],
+            'limit'        => $p['limit'],
+            'limit_note'   => $p['limit_note'],
+            'last'         => $verified ? $p['income_used'] : $last,
+            'this'         => $verified ? $p['income_used'] : $this_,
+            'has_turnover' => $p['has_turnover'],
             'profile'      => $p,
-            'source'       => 'formula',
+            'source'       => 'profile',
         ];
     }
 
@@ -323,14 +316,14 @@ if (!function_exists('loan_assessment')) {
         $warnings = [];
         if ($matchedType === null) {
             $warnings[] = 'Business type "' . ($businessType !== '' ? $businessType : 'not given')
-                . '" is not in the scoring table, so the lowest score (' . LOAN_ASSESSMENT_DEFAULT_SCORE . ') was used.';
+                . '" is not in the scoring table, so the default sector score (' . LOAN_ASSESSMENT_DEFAULT_SCORE . ') was used.';
         }
         if ($savedScore === null || $savedScore <= 0) {
             $warnings[] = 'Saved credit score is missing or 0 - it was never set or was cleared.';
         } elseif ($savedScore > 10) {
             $warnings[] = 'Saved credit score (' . loan_assessment_num($savedScore) . ') is on a different scale and was entered by hand.';
         } elseif (abs($savedScore - $score) >= 0.5) {
-            $warnings[] = 'Saved credit score (' . loan_assessment_num($savedScore) . '/10) does not match the business-type score (' . $score . '/10).';
+            $warnings[] = 'Saved credit score (' . loan_assessment_num($savedScore) . '/10) does not match the calculated score (' . loan_assessment_num((float)$score) . '/10).';
         }
         if ($hasTurnover && $savedLimit > 0) {
             $diff = $savedLimit - $formulaLimit;

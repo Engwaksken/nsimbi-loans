@@ -46,7 +46,7 @@ $csrf = $_SESSION['limit_recalc_csrf'];
 const RL_TABS = [
     'higher'     => ['Limit too high', 'fa-arrow-up', 'Saved limit is above the formula. These clients can borrow more than their turnover supports.'],
     'lower'      => ['Limit too low', 'fa-arrow-down', 'Saved limit is below the formula. Some may be deliberate, so check before updating.'],
-    'score'      => ['Score only', 'fa-star-half-alt', 'Limit is right but the saved score is missing, 0 or on a different scale.'],
+    'score'      => ['Score only', 'fa-star-half-alt', 'Limit is right but the saved score is missing, out of date or on a different scale.'],
     'noturnover' => ['No turnover', 'fa-ban', 'These clients have a limit but no turnover on file, so the formula cannot be applied. Add their turnover on the client profile first.'],
 ];
 const RL_PER_PAGE = [10, 25, 50, 100];
@@ -105,7 +105,7 @@ function rl_tab(array $r): ?string
     if ($formula - $r['saved_limit'] > $tolerance) {
         return 'lower';
     }
-    if ($r['saved_score'] === null || abs($r['saved_score'] - $r['calc']['score']) >= 0.5) {
+    if ($r['saved_score'] === null || abs($r['saved_score'] - $r['calc']['score']) >= 0.1) {
         return 'score';
     }
     return null;
@@ -281,8 +281,8 @@ require "nav-head.php";
     <div class="rl-card">
         <h5><i class="fas fa-calculator text-primary me-2"></i>Recalculate Loan Limits</h5>
         <p class="text-muted mb-0">
-            One formula for app, website and admin: average turnover + average &times; (business score &divide; 10).
-            Business types not in the scoring table score 3.
+            One formula for app, website and admin: average monthly income + average &times; (credit score &divide; 10).
+            The credit score is earned from the business sector, approved documents, files on record and repayment history; anything missing counts as 0.
         </p>
     </div>
 
@@ -379,7 +379,7 @@ require "nav-head.php";
                                 </td>
                                 <td><?= h(($r['business_type'] ?? '') !== '' ? $r['business_type'] : 'Not given') ?></td>
                                 <td><?= h(loan_assessment_turnover((string)$r['amount_last'])) ?><br><?= h(loan_assessment_turnover((string)$r['amount_this'])) ?></td>
-                                <td><?= $r['saved_score'] !== null ? h(loan_assessment_num($r['saved_score'])) : 'None' ?> / <?= (int)$r['calc']['score'] ?></td>
+                                <td><?= $r['saved_score'] !== null ? h(loan_assessment_num($r['saved_score'])) : 'None' ?> / <?= h(loan_assessment_num((float)$r['calc']['score'])) ?></td>
                                 <td class="<?= $tab === 'higher' ? 'rl-up' : ($tab === 'lower' ? 'rl-down' : '') ?>"><?= rl_money($r['saved_limit']) ?></td>
                                 <?php if ($tab !== 'noturnover'): ?>
                                     <td class="rl-new"><?= rl_money((float)$r['calc']['limit']) ?>

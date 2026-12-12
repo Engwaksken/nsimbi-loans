@@ -7,6 +7,7 @@ session_start();
 require "db.php";
 require_once __DIR__ . "/loan_audit.php";
 require_once __DIR__ . '/../php/mail-function.php';
+require_once __DIR__ . '/../includes/loan_notifications.php';
 
 if (!$conn) {
     die("Connection failed: " . mysqli_connect_error());
@@ -71,6 +72,9 @@ function approveTopupRequest(mysqli $conn, array $topup, int $actorId, int $role
 
     logTopupAudit($conn, $loanId, $topupId, $actorId, $role, 'topup_approved',
         $comments !== '' ? $comments : null, null, $oldStatus, $newStatus);
+
+    // Accountants send the money: always emailed, after the response.
+    loan_notify_topup_approved($conn, $topupId, $loanId, (float)$topup['amount'], $comments);
 
     try {
         $clientId = (int)$topup['client_id'];
