@@ -19,8 +19,9 @@ function loan_table_has_column(mysqli $conn, string $table, string $column): boo
 
     $key = strtolower($table . '.' . $column);
 
-    if (array_key_exists($key, $cache)) {
-        return $cache[$key];
+    // Only "yes" is remembered: a missing column may be added later in the request.
+    if (isset($cache[$key])) {
+        return true;
     }
 
     $stmt = $conn->prepare("
@@ -33,7 +34,7 @@ function loan_table_has_column(mysqli $conn, string $table, string $column): boo
     ");
 
     if (!$stmt) {
-        return $cache[$key] = false;
+        return false;
     }
 
     $stmt->bind_param('ss', $table, $column);
@@ -41,7 +42,10 @@ function loan_table_has_column(mysqli $conn, string $table, string $column): boo
     $exists = $stmt->get_result()->num_rows > 0;
     $stmt->close();
 
-    return $cache[$key] = $exists;
+    if ($exists) {
+        $cache[$key] = true;
+    }
+    return $exists;
 }
 
 /**

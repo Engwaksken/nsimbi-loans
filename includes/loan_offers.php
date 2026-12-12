@@ -79,6 +79,8 @@ function loan_offers_ensure_schema(mysqli $conn): void
         'notes'             => 'ADD COLUMN notes TEXT NULL',
         'expected_impact'   => 'ADD COLUMN expected_impact TEXT NULL',
     ];
+    // Who the loan is for: customer, member, startup or organisation.
+    $loanColumns['client_type'] = 'ADD COLUMN client_type VARCHAR(20) NULL';
     foreach ($loanColumns as $col => $ddl) {
         loan_offers_add_column($conn, 'loan', $col, $ddl);
     }
@@ -93,6 +95,8 @@ function loan_offers_ensure_schema(mysqli $conn): void
         loan_offers_add_column($conn, 'customers', $col, $ddl);
     }
 
+    loan_client_types_fill_once($conn);
+
     // New statuses (OFFERED, DECLINED) must fit. Older databases may still
     // have loan.status as an ENUM; widen it to a VARCHAR once.
     try {
@@ -103,6 +107,53 @@ function loan_offers_ensure_schema(mysqli $conn): void
         }
     } catch (Throwable $e) {
         error_log('loan status widen failed: ' . $e->getMessage());
+    }
+}
+
+/**
+ * Record the client type on older loans that have none. Runs once.
+ *
+ * client_id can be a user id or a startup id and the numbers overlap, so a type
+ * is set only when it can mean one thing. Loans that could belong to either a
+ * person or a startup stay blank, and their number is logged.
+ */
+function loan_client_types_fill_once(mysqli $conn): void
+{
+    try {
+        $done = $conn->query("SELECT 1 FROM app_settings WHERE setting_key = 'loan_client_types_filled'");
+        if ($done && $done->num_rows > 0) {
+            return;
+        }
+        require_once __DIR__ . '/loan_workflow.php';
+        $has = static fn(string $table, string $column): bool => loan_table_has_column($conn, $table, $column);
+        if (!$has('loan', 'client_type')) {
+            return;
+        }
+        $person = static fn(string $table): string => $has($table, 'user_id')
+            ? "EXISTS (SELECT 1 FROM {$table} x WHERE x.user_id = l.client_id)" : '0';
+        $customer = $person('customers');
+        $member = $person('members');
+        $links = array_filter(['id', 'startup_id'], static fn(string $col): bool => $has('startups', $col));
+        $startup = $links
+            ? 'EXISTS (SELECT 1 FROM startups x WHERE ' . implode(' OR ', array_map(static fn($col) => "x.{$col} = l.client_id", $links)) . ')'
+            : '0';
+        // Startups and organisations never borrow on a loan product.
+        $notStartup = $has('loan', 'loan_product_id') ? "(COALESCE(l.loan_product_id, 0) > 0 OR NOT {$startup})" : "NOT {$startup}";
+        $blank = "LOWER(TRIM(COALESCE(l.client_type, ''))) IN ('', 'unknown')";
+        if ($has('loan', 'organisation_id')) {
+            $conn->query("UPDATE loan l SET l.client_type = 'organisation' WHERE {$blank} AND l.organisation_id > 0");
+        }
+        $conn->query("UPDATE loan l SET l.client_type = 'customer' WHERE {$blank} AND {$customer} AND NOT {$member} AND {$notStartup}");
+        $conn->query("UPDATE loan l SET l.client_type = 'member' WHERE {$blank} AND {$member} AND NOT {$customer} AND {$notStartup}");
+        $conn->query("UPDATE loan l SET l.client_type = 'startup' WHERE {$blank} AND {$startup} AND NOT {$customer} AND NOT {$member}");
+
+        $left = (int)$conn->query("SELECT COUNT(*) FROM loan l WHERE {$blank}")->fetch_row()[0];
+        if ($left > 0) {
+            error_log("loan.client_type: {$left} loan(s) could not be matched to exactly one kind of client and were left blank.");
+        }
+        $conn->query("INSERT IGNORE INTO app_settings (setting_key, setting_value) VALUES ('loan_client_types_filled', '{$left}')");
+    } catch (Throwable $e) {
+        error_log('loan.client_type fill failed: ' . $e->getMessage());
     }
 }
 
