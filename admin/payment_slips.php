@@ -268,6 +268,13 @@ require "nav-head.php";
 .ps-modal-slip .ps-noslip { display:flex; min-height:160px; align-items:center; justify-content:center; flex-direction:column; gap:.3rem; color:#6b7280; font-size:.85rem; }
 .ps-kv { display:flex; justify-content:space-between; gap:.5rem; font-size:.84rem; padding:.2rem 0; border-bottom:1px dashed var(--border-light); }
 .ps-kv span:first-child { color:var(--text-muted); }
+.ps-review-grid { display:grid; grid-template-columns:1fr 1fr; gap:1.1rem; }
+.ps-approve-fields { display:grid; grid-template-columns:1fr 1fr; gap:.8rem 1.1rem; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border); }
+.ps-modal [hidden] { display:none !important; }
+#psRejectModal .modal-body { min-height:0; }
+.ps-modal .modal-footer .ps-left { margin-right:auto; }
+.ps-actions { display:inline-flex; gap:.35rem; }
+@media (max-width:700px) { .ps-review-grid, .ps-approve-fields { grid-template-columns:1fr; } .ps-modal .modal-footer { flex-wrap:wrap; } }
 </style>
 
 <div class="page-header">
@@ -444,7 +451,7 @@ require "nav-head.php";
                     </td>
                     <td class="text-end">
                         <?php if ($rowStatus === 'PENDING'): ?>
-                            <button type="button" class="btn btn-primary btn-sm mb-0 ps-review"
+                            <div class="ps-actions" data-payment
                                 data-id="<?= $id ?>"
                                 data-client="<?= h($clientName) ?>"
                                 data-phone="<?= h($p['client_phone'] ?? '') ?>"
@@ -459,8 +466,9 @@ require "nav-head.php";
                                 data-sent="<?= h($psDate($p['datetime'] ?? null)) ?>"
                                 data-slip="<?= $hasSlip ? ($isImage ? 'image' : 'file') : '' ?>"
                                 data-warn="<?= (float)$p['pending_before'] > 0 ? h('Another payment of ' . loan_money((float)$p['pending_before']) . ' on this loan is also waiting. Check they are not the same slip.') : '' ?>">
-                                <i class="fas fa-search"></i> Review
-                            </button>
+                                <button type="button" class="btn btn-primary btn-sm mb-0" data-ps-review><i class="fas fa-search"></i> Review</button>
+                                <button type="button" class="btn btn-danger btn-sm mb-0" data-ps-reject><i class="fas fa-times"></i> Reject</button>
+                            </div>
                         <?php elseif ($hasSlip): ?>
                             <a class="btn btn-outline-secondary btn-sm mb-0" href="payment_slip_file.php?id=<?= $id ?>" target="_blank" rel="noopener">View slip</a>
                         <?php endif; ?>
@@ -490,21 +498,25 @@ require "nav-head.php";
     <?php endif; ?>
 </div>
 
-<!-- Review a waiting payment: slip preview, approve or reject. -->
-<div class="modal fade" id="psReviewModal" tabindex="-1" aria-labelledby="psReviewTitle" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content">
+<!-- Review a waiting payment: slip preview and details, then approve. -->
+<div class="modal-overlay ps-modal" id="psReviewModal" aria-hidden="true">
+    <div class="modal-box lg" role="dialog" aria-modal="true" aria-labelledby="psReviewTitle">
+        <form method="POST" action="<?= h(ps_url()) ?>" onsubmit="return confirm('Approve this payment and reduce the loan balance?')">
             <div class="modal-header">
-                <h5 class="modal-title" id="psReviewTitle">Review payment</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <div class="modal-title"><div class="modal-ico"><i class="fas fa-receipt"></i></div>
+                    <span class="modal-title-text" id="psReviewTitle">Review payment</span></div>
+                <button type="button" class="modal-close" data-ps-close aria-label="Close"><i class="fas fa-times"></i></button>
             </div>
             <div class="modal-body">
-                <div class="row g-3">
-                    <div class="col-md-6">
+                <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+                <input type="hidden" name="payment_id" class="ps-pid">
+                <input type="hidden" name="decision" value="approve">
+                <div class="ps-review-grid">
+                    <div>
                         <a class="ps-modal-slip" id="psSlipLink" target="_blank" rel="noopener"></a>
-                        <div class="fs-xs text-muted mt-1">Click the slip to open it full size.</div>
+                        <div class="fs-xs text-muted mt-1" id="psSlipHint">Click the slip to open it full size.</div>
                     </div>
-                    <div class="col-md-6">
+                    <div>
                         <div class="ps-kv"><span>Client</span><strong id="psClient"></strong></div>
                         <div class="ps-kv"><span>Phone</span><span id="psPhone"></span></div>
                         <div class="ps-kv"><span>Loan</span><a id="psLoan" href="#"></a></div>
@@ -514,75 +526,136 @@ require "nav-head.php";
                         <div class="ps-kv"><span>Sent</span><span id="psSent"></span></div>
                         <div class="ps-kv"><span>Loan balance now</span><span id="psBalance"></span></div>
                         <div class="ps-kv"><span>After approval</span><strong id="psAfter"></strong></div>
-                        <div class="alert alert-warning py-2 px-3 mt-2 mb-0 fs-sm" id="psWarn" hidden></div>
+                        <div class="alert alert-warning mt-2 mb-0 fs-sm" id="psWarn" hidden></div>
                     </div>
                 </div>
-                <hr>
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <form method="POST" action="<?= h(ps_url()) ?>" onsubmit="return confirm('Approve this payment and reduce the loan balance?')">
-                            <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
-                            <input type="hidden" name="payment_id" class="ps-pid">
-                            <input type="hidden" name="decision" value="approve">
-                            <label class="fs-xs text-muted" for="psApprovedAmount">Amount on the slip (change it if it differs)</label>
-                            <input type="number" name="approved_amount" id="psApprovedAmount" class="form-control form-control-sm mb-2" min="1" step="1" required>
-                            <input type="text" name="note" class="form-control form-control-sm mb-2" maxlength="500" placeholder="Note (optional)">
-                            <button type="submit" class="btn btn-success btn-sm w-100 mb-0"><i class="fas fa-check"></i> Approve payment</button>
-                        </form>
+                <div class="ps-approve-fields">
+                    <div>
+                        <label class="form-label" for="psApprovedAmount">Amount on the slip</label>
+                        <input type="number" name="approved_amount" id="psApprovedAmount" class="form-control" min="1" step="1" required>
+                        <div class="fs-xs text-muted mt-1">Change it if the slip shows a different amount.</div>
                     </div>
-                    <div class="col-md-6">
-                        <form method="POST" action="<?= h(ps_url()) ?>">
-                            <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
-                            <input type="hidden" name="payment_id" class="ps-pid">
-                            <input type="hidden" name="decision" value="reject">
-                            <label class="fs-xs text-muted" for="psRejectNote">Reason for rejecting (sent to the client)</label>
-                            <textarea name="note" id="psRejectNote" class="form-control form-control-sm mb-2" rows="3" maxlength="500" required></textarea>
-                            <button type="submit" class="btn btn-outline-danger btn-sm w-100 mb-0"><i class="fas fa-times"></i> Reject payment</button>
-                        </form>
+                    <div>
+                        <label class="form-label" for="psApproveNote">Note (optional)</label>
+                        <input type="text" name="note" id="psApproveNote" class="form-control" maxlength="500">
                     </div>
                 </div>
             </div>
-        </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-danger ps-left" data-ps-to-reject><i class="fas fa-times"></i> Reject payment</button>
+                <button type="button" class="btn btn-ghost" data-ps-close>Cancel</button>
+                <button type="submit" class="btn btn-success"><i class="fas fa-check"></i> Approve payment</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Reject a waiting payment, with the reason the client is sent. -->
+<div class="modal-overlay ps-modal" id="psRejectModal" aria-hidden="true">
+    <div class="modal-box sm" role="dialog" aria-modal="true" aria-labelledby="psRejectTitle">
+        <form method="POST" action="<?= h(ps_url()) ?>">
+            <div class="modal-header">
+                <div class="modal-title"><div class="modal-ico"><i class="fas fa-times-circle"></i></div>
+                    <span class="modal-title-text" id="psRejectTitle">Reject payment</span></div>
+                <button type="button" class="modal-close" data-ps-close aria-label="Close"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+                <input type="hidden" name="payment_id" class="ps-pid">
+                <input type="hidden" name="decision" value="reject">
+                <p id="psRejectText" style="margin-bottom:1rem"></p>
+                <label class="form-label" for="psRejectNote">Reason (sent to the client) <span class="text-danger">*</span></label>
+                <textarea name="note" id="psRejectNote" class="form-control" rows="4" maxlength="500" required
+                          placeholder="e.g. The amount on the slip does not match the amount you entered"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost ps-left" data-ps-to-review><i class="fas fa-arrow-left"></i> Back to review</button>
+                <button type="button" class="btn btn-ghost" data-ps-close>Cancel</button>
+                <button type="submit" class="btn btn-danger"><i class="fas fa-times"></i> Reject payment</button>
+            </div>
+        </form>
     </div>
 </div>
 
 <script>
-document.addEventListener('click', function (e) {
-    var btn = e.target.closest('.ps-review');
-    if (!btn) return;
-    var d = btn.dataset, $ = function (id) { return document.getElementById(id); };
-    var slipUrl = 'payment_slip_file.php?id=' + encodeURIComponent(d.id);
-    var link = $('psSlipLink');
-    link.innerHTML = '';
-    if (d.slip === 'image') {
-        link.href = slipUrl;
-        var img = document.createElement('img'); img.src = slipUrl; img.alt = 'Payment slip'; link.appendChild(img);
-    } else {
-        link.removeAttribute('href');
-        if (d.slip === 'file') link.href = slipUrl;
-        link.innerHTML = d.slip === 'file'
-            ? '<span class="ps-noslip"><i class="fas fa-file-pdf fa-2x"></i>Open PDF slip</span>'
-            : '<span class="ps-noslip"><i class="fas fa-exclamation-triangle fa-2x"></i>No slip attached<br>(older app version)</span>';
+(function () {
+    var $ = function (id) { return document.getElementById(id); };
+    var opener = null;
+
+    function close(m) {
+        Modal.close(m.id);
+        m.setAttribute('aria-hidden', 'true');
     }
-    $('psClient').textContent = d.client;
-    $('psPhone').textContent = d.phone || '-';
-    $('psLoan').textContent = '#' + d.loan;
-    $('psLoan').href = 'view_loan.php?id=' + encodeURIComponent(d.loan);
-    $('psAmount').textContent = d.amountText;
-    $('psMethodText').textContent = d.method;
-    $('psRef').textContent = d.ref;
-    $('psSent').textContent = d.sent;
-    $('psBalance').textContent = d.balanceText;
-    $('psAfter').textContent = d.afterText;
-    $('psWarn').textContent = d.warn || '';
-    $('psWarn').hidden = !d.warn;
-    document.querySelectorAll('#psReviewModal .ps-pid').forEach(function (i) { i.value = d.id; });
-    $('psApprovedAmount').value = d.amount;
-    $('psApprovedAmount').max = d.balance;
-    $('psRejectNote').value = '';
-    $('psReviewTitle').textContent = 'Review payment - ' + d.client;
-    bootstrap.Modal.getOrCreateInstance($('psReviewModal')).show();
-});
+    function closeAll() {
+        document.querySelectorAll('.ps-modal.open').forEach(close);
+        if (opener) opener.focus();
+    }
+    function show(id, focusId) {
+        document.querySelectorAll('.ps-modal.open').forEach(close);
+        Modal.open(id);
+        $(id).setAttribute('aria-hidden', 'false');
+        // After the opening transition: a hidden field cannot take focus.
+        setTimeout(function () { $(focusId).focus(); }, 220);
+    }
+
+    function fill(d) {
+        var slipUrl = 'payment_slip_file.php?id=' + encodeURIComponent(d.id);
+        var link = $('psSlipLink');
+        link.innerHTML = '';
+        if (d.slip) link.href = slipUrl; else link.removeAttribute('href');
+        $('psSlipHint').hidden = !d.slip;
+        if (d.slip === 'image') {
+            var img = document.createElement('img');
+            img.src = slipUrl;
+            img.alt = 'Payment slip';
+            link.appendChild(img);
+        } else {
+            link.innerHTML = d.slip === 'file'
+                ? '<span class="ps-noslip"><i class="fas fa-file-pdf fa-2x"></i>Open PDF slip</span>'
+                : '<span class="ps-noslip"><i class="fas fa-exclamation-triangle fa-2x"></i>No slip attached<br>(older app version)</span>';
+        }
+        $('psClient').textContent = d.client;
+        $('psPhone').textContent = d.phone || '-';
+        $('psLoan').textContent = '#' + d.loan;
+        $('psLoan').href = 'view_loan.php?id=' + encodeURIComponent(d.loan);
+        $('psAmount').textContent = d.amountText;
+        $('psMethodText').textContent = d.method;
+        $('psRef').textContent = d.ref;
+        $('psSent').textContent = d.sent;
+        $('psBalance').textContent = d.balanceText;
+        $('psAfter').textContent = d.afterText;
+        $('psWarn').textContent = d.warn || '';
+        $('psWarn').hidden = !d.warn;
+        document.querySelectorAll('.ps-modal .ps-pid').forEach(function (i) { i.value = d.id; });
+        $('psApprovedAmount').value = d.amount;
+        $('psApprovedAmount').max = d.balance;
+        $('psApproveNote').value = '';
+        $('psRejectNote').value = '';
+        $('psReviewTitle').textContent = 'Review payment - ' + d.client;
+        $('psRejectText').textContent = 'Reject the payment of ' + d.amountText + ' from ' + d.client
+            + ' on loan #' + d.loan + '? The loan balance will not change.';
+    }
+
+    document.addEventListener('click', function (e) {
+        var row = e.target.closest('[data-ps-review], [data-ps-reject]');
+        if (row) {
+            opener = row;
+            fill(row.closest('[data-payment]').dataset);
+            if (row.hasAttribute('data-ps-reject')) show('psRejectModal', 'psRejectNote');
+            else show('psReviewModal', 'psApprovedAmount');
+        } else if (e.target.closest('[data-ps-to-reject]')) {
+            show('psRejectModal', 'psRejectNote');
+        } else if (e.target.closest('[data-ps-to-review]')) {
+            show('psReviewModal', 'psApprovedAmount');
+        } else if (e.target.closest('[data-ps-close]') || e.target.classList.contains('ps-modal')) {
+            closeAll();
+        }
+    });
+    document.addEventListener('keydown', function (e) {
+        // The approve confirmation handles its own Escape.
+        if (e.key === 'Escape' && !document.querySelector('.ns-pop-overlay') && document.querySelector('.ps-modal.open')) closeAll();
+    });
+})();
 </script>
 
 <?php require "footer.php"; ?>
