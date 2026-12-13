@@ -110,10 +110,33 @@ $self = 'payout_check.php?' . http_build_query(['show' => $show, 'page' => $page
 <?php if ($flashMsg !== ''): ?><div class="alert alert-<?= h($flashType) ?>" role="status"><?= h($flashMsg) ?></div><?php endif; ?>
 <?php if (!$canAnswer): ?><div class="alert alert-info">You can view this list. Only accountants can record the answer.</div><?php endif; ?>
 
-<div class="stats-grid g3 stats-compact mb-3">
-    <div class="stat-card c-orange"><div class="stat-value"><?= number_format((int)$stats['count']) ?></div><div class="stat-label">Loans to check</div></div>
-    <div class="stat-card c-red"><div class="stat-value">UGX <?= number_format((float)$stats['balance']) ?></div><div class="stat-label">Balance not confirmed</div></div>
-    <div class="stat-card c-green"><div class="stat-value"><?= number_format((int)$stats['with_payments']) ?></div><div class="stat-label">Have repayments (probably paid out)</div></div>
+<div class="stats-grid g3 stats-compact mb-4">
+    <div class="stat-card c-orange">
+        <div class="stat-head">
+            <div class="stat-ico c-orange"><i class="fas fa-search-dollar"></i></div>
+        </div>
+        <div class="stat-value"><?= number_format((int)$stats['count']) ?></div>
+        <div class="stat-label">Loans to Check</div>
+        <div class="stat-foot"><i class="fas fa-clock"></i> No payout recorded</div>
+    </div>
+
+    <div class="stat-card c-red">
+        <div class="stat-head">
+            <div class="stat-ico c-red"><i class="fas fa-balance-scale"></i></div>
+        </div>
+        <div class="stat-value">UGX <?= number_format((float)$stats['balance']) ?></div>
+        <div class="stat-label">Balance Not Confirmed</div>
+        <div class="stat-foot"><i class="fas fa-exclamation-circle"></i> Counted in outstanding and overdue totals</div>
+    </div>
+
+    <div class="stat-card c-green">
+        <div class="stat-head">
+            <div class="stat-ico c-green"><i class="fas fa-receipt"></i></div>
+        </div>
+        <div class="stat-value"><?= number_format((int)$stats['with_payments']) ?></div>
+        <div class="stat-label">Have Repayments</div>
+        <div class="stat-foot"><i class="fas fa-check-circle"></i> Probably paid out</div>
+    </div>
 </div>
 
 <div class="pills mb-3">
