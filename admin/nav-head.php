@@ -111,6 +111,26 @@ function asset_url(string $relative): string {
 <html lang="en">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <script>
+  // Searching reloads the page: keep keys pressed before the search box is back (assets/js/auto-filter.js).
+  (function () {
+    try {
+      var saved = JSON.parse(sessionStorage.getItem('autoFilterFocus:' + location.pathname) || 'null');
+      var searched = saved && new URLSearchParams(location.search).get(saved.name);
+      if (!saved || searched === null || searched.trim() !== saved.sent.trim()) return;
+    } catch (e) { return; }
+    var keys = [];
+    function keep(e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.key.length !== 1 && e.key !== 'Backspace')) return;
+      keys.push(e.key);
+      e.preventDefault();
+    }
+    function stop() { document.removeEventListener('keydown', keep, true); return keys; }
+    document.addEventListener('keydown', keep, true);
+    window.addEventListener('load', stop);
+    window.autoFilterEarlyKeys = { stop: stop };
+  })();
+  </script>
   <title><?= htmlspecialchars($phead ?? 'Admin') ?> - <?= htmlspecialchars($brand['site_name']) ?></title>
   <?= site_favicon_tags() ?>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet">
