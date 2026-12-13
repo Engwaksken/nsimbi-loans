@@ -90,13 +90,13 @@ $self = 'payout_check.php?' . http_build_query(['show' => $show, 'page' => $page
 ?>
 
 <style>
-.pc-loan { border: 1px solid #e5e7eb; border-left: 5px solid #d97706; border-radius: 14px; background: #fff; padding: 1rem; margin-bottom: .9rem; }
-.pc-top { display: flex; flex-wrap: wrap; gap: 1rem 2rem; justify-content: space-between; align-items: center; }
-.pc-facts { display: flex; flex-wrap: wrap; gap: .6rem 1.6rem; }
-.pc-facts small { display: block; color: #64748b; }
-.pc-answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: .8rem; margin-top: .9rem; }
-.pc-answers details { border: 1px solid #e5e7eb; border-radius: 10px; padding: .7rem .9rem; }
-.pc-answers summary { font-weight: 700; cursor: pointer; }
+.pc-scroll { width: 100%; overflow-x: auto; }
+.pc-scroll table { min-width: 1050px; margin-bottom: 0; }
+.pc-scroll th, .pc-scroll td { vertical-align: middle; white-space: nowrap; }
+.pc-scroll td.pc-client { white-space: normal; min-width: 180px; }
+.pc-scroll .pc-answer-row > td { background: #f8fafc; white-space: normal; }
+.pc-answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: .8rem; max-width: 900px; }
+.pc-answers form { border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; padding: .8rem 1rem; }
 .pc-answers label { display: block; font-size: .82rem; font-weight: 600; margin: .6rem 0 .2rem; }
 </style>
 
@@ -124,8 +124,16 @@ $self = 'payout_check.php?' . http_build_query(['show' => $show, 'page' => $page
 
 <?php if (!$loans): ?>
     <div class="card"><div class="card-body"><div class="empty-state"><i class="fas fa-check-circle"></i><h3>Nothing to check</h3><p>Every loan in this list has a payout recorded.</p></div></div></div>
-<?php endif; ?>
-
+<?php else: ?>
+<div class="card mb-3"><div class="card-body no-pad"><div class="pc-scroll">
+<table class="table">
+    <thead>
+        <tr>
+            <th>Loan</th><th>Client</th><th>Amount</th><th>Balance</th><th>Repaid</th><th>Requested</th><th>Approved</th><th>Due</th><th>Status</th>
+            <?php if ($canAnswer): ?><th>Action</th><?php endif; ?>
+        </tr>
+    </thead>
+    <tbody>
 <?php foreach ($loans as $loan):
     $id = (int)$loan['id'];
     $approved = null;
@@ -133,27 +141,26 @@ $self = 'payout_check.php?' . http_build_query(['show' => $show, 'page' => $page
         if ($entry['action'] === 'approved') { $approved = $entry; break; }
     }
     ?>
-    <div class="pc-loan" id="loan-<?= $id ?>">
-        <div class="pc-top">
-            <div>
-                <strong><?= h(loan_borrower($conn, $loan)['name']) ?></strong>
-                <span class="badge <?= strtoupper((string)$loan['status']) === 'OUTSTANDING' ? 'badge-warning' : 'badge-danger' ?>"><?= h($loan['status']) ?></span><br>
-                <a href="view_loan.php?id=<?= $id ?>">Loan #<?= $id ?></a>
-            </div>
-            <div class="pc-facts">
-                <div><small>Amount</small>UGX <?= number_format((float)$loan['amount']) ?></div>
-                <div><small>Balance</small>UGX <?= number_format((float)$loan['loan_balance']) ?></div>
-                <div><small>Repaid</small>UGX <?= number_format((float)$loan['repaid']) ?></div>
-                <div><small>Requested</small><?= h($day($loan['datetime'] ?? null)) ?></div>
-                <div><small>Approved</small><?= h($day($approved['created_at'] ?? null)) ?></div>
-                <div><small>Due</small><?= h($day($loan['due_date'] ?? null)) ?></div>
-            </div>
-        </div>
+        <tr id="loan-<?= $id ?>">
+            <td><a href="view_loan.php?id=<?= $id ?>">#<?= $id ?></a></td>
+            <td class="pc-client td-dark"><?= h(loan_borrower($conn, $loan)['name']) ?></td>
+            <td>UGX <?= number_format((float)$loan['amount']) ?></td>
+            <td>UGX <?= number_format((float)$loan['loan_balance']) ?></td>
+            <td>UGX <?= number_format((float)$loan['repaid']) ?></td>
+            <td><?= h($day($loan['datetime'] ?? null)) ?></td>
+            <td><?= h($day($approved['created_at'] ?? null)) ?></td>
+            <td><?= h($day($loan['due_date'] ?? null)) ?></td>
+            <td><span class="badge <?= strtoupper((string)$loan['status']) === 'OUTSTANDING' ? 'badge-warning' : 'badge-danger' ?>"><?= h($loan['status']) ?></span></td>
+            <?php if ($canAnswer): ?>
+                <td><button type="button" class="btn btn-primary btn-sm" data-answer="answer-<?= $id ?>" aria-controls="answer-<?= $id ?>" aria-expanded="false">Answer</button></td>
+            <?php endif; ?>
+        </tr>
         <?php if ($canAnswer): ?>
+        <tr class="pc-answer-row" id="answer-<?= $id ?>" hidden>
+            <td colspan="10">
             <div class="pc-answers">
-                <details>
-                    <summary>The money was sent</summary>
                     <form method="post" action="<?= h($self) ?>">
+                        <strong>The money was sent</strong>
                         <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
                         <input type="hidden" name="action" value="confirm">
                         <input type="hidden" name="loan_id" value="<?= $id ?>">
@@ -171,11 +178,9 @@ $self = 'payout_check.php?' . http_build_query(['show' => $show, 'page' => $page
                         <p class="text-muted fs-sm mt-2">The balance and due date stay the same. The client is not emailed.</p>
                         <button class="btn btn-success btn-sm" type="submit">Record payout</button>
                     </form>
-                </details>
                 <?php if ((int)$loan['has_payment'] === 0): ?>
-                <details>
-                    <summary>The money was not sent</summary>
                     <form method="post" action="<?= h($self) ?>">
+                        <strong>The money was not sent</strong>
                         <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
                         <input type="hidden" name="action" value="move_back">
                         <input type="hidden" name="loan_id" value="<?= $id ?>">
@@ -184,12 +189,16 @@ $self = 'payout_check.php?' . http_build_query(['show' => $show, 'page' => $page
                         <p class="text-muted fs-sm mt-2">The loan goes back to Approved - Pending Disbursement, late penalties are removed, and it can be paid out from the Disbursement page.</p>
                         <button class="btn btn-warning btn-sm" type="submit">Move back</button>
                     </form>
-                </details>
                 <?php endif; ?>
             </div>
+            </td>
+        </tr>
         <?php endif; ?>
-    </div>
 <?php endforeach; ?>
+    </tbody>
+</table>
+</div></div></div>
+<?php endif; ?>
 
 <?php if ($pages > 1): ?>
     <div class="d-flex gap-2 align-center">
@@ -198,5 +207,16 @@ $self = 'payout_check.php?' . http_build_query(['show' => $show, 'page' => $page
         <?php if ($page < $pages): ?><a class="btn btn-ghost btn-sm" href="?show=<?= $show ?>&amp;page=<?= $page + 1 ?>">Next</a><?php endif; ?>
     </div>
 <?php endif; ?>
+
+<script>
+document.querySelectorAll('[data-answer]').forEach(function (button) {
+    button.addEventListener('click', function () {
+        var row = document.getElementById(button.dataset.answer);
+        row.hidden = !row.hidden;
+        button.setAttribute('aria-expanded', String(!row.hidden));
+        button.textContent = row.hidden ? 'Answer' : 'Close';
+    });
+});
+</script>
 
 <?php require 'footer.php'; ?>
