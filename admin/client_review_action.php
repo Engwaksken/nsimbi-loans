@@ -1,6 +1,7 @@
 <?php
 /**
  * Staff review of client submissions (Documents tab on view_client.php):
+ *   doc_upload                   - add a document for the client (saved as approved)
  *   doc_approve / doc_reject     - decide on an uploaded document
  *   limit_approve / limit_decline - decide on a loan limit review request
  * The client is emailed each decision.
@@ -48,6 +49,36 @@ $portal = app_base_url() . '/clients/profile.php#documents';
 
 try {
     client_docs_ensure_schema($conn);
+
+    if ($action === 'doc_upload') {
+        $stmt = $conn->prepare("SELECT 1 FROM customers WHERE user_id = ? LIMIT 1");
+        $stmt->bind_param('i', $client_id);
+        $stmt->execute();
+        $isClient = (bool)$stmt->get_result()->fetch_row();
+        $stmt->close();
+        if (!$isClient) {
+            throw new DomainException('Client not found.');
+        }
+
+        $stmt = $conn->prepare("SELECT TRIM(CONCAT(COALESCE(fname, ''), ' ', COALESCE(lname, ''))) FROM user WHERE id = ? LIMIT 1");
+        $stmt->bind_param('i', $staff_id);
+        $stmt->execute();
+        $staffName = (string)($stmt->get_result()->fetch_row()[0] ?? '');
+        $stmt->close();
+
+        $addedBy = 'Added by ' . ($staffName !== '' ? $staffName : 'staff');
+        client_docs_store_upload(
+            $conn,
+            $client_id,
+            (string)($_POST['doc_type'] ?? ''),
+            (string)($_POST['title'] ?? ''),
+            $_FILES['document'] ?? [],
+            $staff_id,
+            $note !== '' ? $addedBy . ': ' . $note : $addedBy
+        );
+
+        review_back($client_id, 'Document added to the client\'s profile.');
+    }
 
     if ($action === 'doc_approve' || $action === 'doc_reject') {
         $doc = client_docs_find($conn, (int)($_POST['doc_id'] ?? 0));

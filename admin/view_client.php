@@ -511,8 +511,45 @@ $docTypes = client_doc_types();
                     <?php endif; ?>
 
                     <div class="profile-section-title" style="margin-top:1.6rem">
-                        <h4>Submitted by the client</h4>
-                        <p>Documents the client uploaded from their portal. Approve or reject each one; the client is emailed your decision.</p>
+                        <h4>Upload for the client</h4>
+                        <p>If the client could not upload a document, add it here. It is saved as approved and the client sees it in their portal.</p>
+                    </div>
+
+                    <form method="post" action="client_review_action.php" enctype="multipart/form-data" class="rv-upload"
+                          onsubmit="var b=this.querySelector('button[type=submit]');b.disabled=true;b.innerHTML='<i class=&quot;fas fa-spinner fa-spin&quot;></i> Uploading...';">
+                        <input type="hidden" name="csrf" value="<?= h($reviewCsrf) ?>">
+                        <input type="hidden" name="user_id" value="<?= (int)$user_id ?>">
+                        <input type="hidden" name="action" value="doc_upload">
+                        <div>
+                            <label class="form-label" for="up_type">Document type</label>
+                            <select class="form-control" id="up_type" name="doc_type" required
+                                    onchange="document.getElementById('up_title').required = this.value === 'other';">
+                                <?php foreach ($docTypes as $typeKey => $typeMeta): ?>
+                                    <option value="<?= h($typeKey) ?>"><?= h($typeMeta['label']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="up_title">Title</label>
+                            <input type="text" class="form-control" id="up_title" name="title" maxlength="150" placeholder="e.g. Bank statement March (needed for Other)">
+                        </div>
+                        <div>
+                            <label class="form-label" for="up_file">File (JPG, PNG, WebP or PDF, max 5 MB)</label>
+                            <input type="file" class="form-control" id="up_file" name="document" required
+                                   accept="image/jpeg,image/png,image/webp,application/pdf">
+                        </div>
+                        <div>
+                            <label class="form-label" for="up_note">Note (optional)</label>
+                            <input type="text" class="form-control" id="up_note" name="note" maxlength="200" placeholder="e.g. Brought to the office on 12 Dec">
+                        </div>
+                        <div class="rv-upload-actions">
+                            <button type="submit" class="btn btn-primary"><i class="fas fa-upload"></i> Upload document</button>
+                        </div>
+                    </form>
+
+                    <div class="profile-section-title" style="margin-top:1.6rem">
+                        <h4>Submitted documents</h4>
+                        <p>Documents the client uploaded from their portal, and any added by staff. Approve or reject the client's uploads; the client is emailed your decision.</p>
                     </div>
 
                     <?php if ($submissionsError): ?>
@@ -603,6 +640,9 @@ $docTypes = client_doc_types();
                         .rv-title{font-weight:700;font-size:.88rem;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
                         .rv-meta{font-size:.74rem;color:var(--text-muted)}
                         .rv-reject .form-control{width:200px;padding:.35rem .6rem;font-size:.8rem}
+                        .rv-upload{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.8rem;align-items:end;padding:1rem;border:1px solid var(--border);border-radius:12px;background:#fff}
+                        .rv-upload .form-label{margin:0 0 .3rem}
+                        .rv-upload-actions{display:flex;align-items:flex-end}
                     </style>
                 </section>
 

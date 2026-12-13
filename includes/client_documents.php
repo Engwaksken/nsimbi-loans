@@ -195,8 +195,11 @@ function client_docs_missing_required(array $summary): array
 /**
  * Validate and store an uploaded file. Throws DomainException with a message
  * that is safe to show the client.
+ *
+ * With $staffId (a staff member adding the file for the client), the document
+ * is saved as already approved by that staff member, with $staffNote as its note.
  */
-function client_docs_store_upload(mysqli $conn, int $userId, string $type, string $title, array $file): int
+function client_docs_store_upload(mysqli $conn, int $userId, string $type, string $title, array $file, ?int $staffId = null, string $staffNote = ''): int
 {
     client_docs_ensure_schema($conn);
 
@@ -243,11 +246,20 @@ function client_docs_store_upload(mysqli $conn, int $userId, string $type, strin
     $size = (int)$file['size'];
 
     try {
-        $stmt = $conn->prepare("
-            INSERT INTO client_documents (user_id, doc_type, title, file_path, original_name, mime_type, file_size, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
-        ");
-        $stmt->bind_param('isssssi', $userId, $type, $title, $relative, $original, $mime, $size);
+        if ($staffId !== null) {
+            $note = function_exists('mb_substr') ? mb_substr($staffNote, 0, 255) : substr($staffNote, 0, 255);
+            $stmt = $conn->prepare("
+                INSERT INTO client_documents (user_id, doc_type, title, file_path, original_name, mime_type, file_size, status, review_note, reviewed_by, reviewed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, NOW())
+            ");
+            $stmt->bind_param('isssssisi', $userId, $type, $title, $relative, $original, $mime, $size, $note, $staffId);
+        } else {
+            $stmt = $conn->prepare("
+                INSERT INTO client_documents (user_id, doc_type, title, file_path, original_name, mime_type, file_size, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
+            ");
+            $stmt->bind_param('isssssi', $userId, $type, $title, $relative, $original, $mime, $size);
+        }
         $stmt->execute();
         $id = (int)$stmt->insert_id;
         $stmt->close();
