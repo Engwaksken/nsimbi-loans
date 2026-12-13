@@ -5,6 +5,7 @@ declare(strict_types=1);
 // so a problem with it can never blank the normal view page.
 require_once __DIR__ . '/db.php';
 require_once dirname(__DIR__) . '/includes/loan_assessment.php';
+require_once dirname(__DIR__) . '/includes/loan_workflow.php';
 require_once dirname(__DIR__) . '/includes/credit_scoring.php';
 require_once dirname(__DIR__) . '/includes/file_links.php';
 require_once dirname(__DIR__) . '/includes/loan_financing.php';
@@ -299,7 +300,7 @@ $status = strtoupper((string)($loan['status'] ?? 'PENDING'));
 $statusClass = match ($status) {
     'CLEARED' => 'success',
     'ACTIVE' => 'primary',
-    'APPROVED' => 'success',
+    'APPROVED' => 'info',
     'PENDING' => 'warning',
     'DEFAULTED', 'OVERDUE', 'OUTSTANDING' => 'danger',
     default => 'secondary',
@@ -480,7 +481,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
         <tr><td>Total Due</td><td><?= money($total_due) ?></td></tr>
         <tr><td>Total Paid</td><td><?= money($total_paid) ?></td></tr>
         <tr><td>Balance</td><td><?= money($loan_balance) ?></td></tr>
-        <tr><td>Status</td><td><?= h($status) ?></td></tr>
+        <tr><td>Status</td><td><?= h(loan_status_label($status)) ?></td></tr>
         <tr><td>Issued Date</td><td><?= h(safeDate($issueDate)) ?></td></tr>
         <tr><td>Due Date</td><td><?= h(safeDate($dueDate)) ?></td></tr>
     </table>
@@ -882,14 +883,14 @@ $openDiscussions = $discussionKind !== '' ? discussion_open_count($conn, $discus
             <div class="col-lg-8">
                 <h4 class="loan-hero-title">Loan #<?= h($loan_id) ?></h4>
                 <p class="loan-hero-subtitle">
-                    <?= h($displayTitle) ?> | <?= h($clientType) ?> | <?= h($status) ?>
+                    <?= h($displayTitle) ?> | <?= h($clientType) ?> | <?= h(loan_status_label($status)) ?>
                 </p>
             </div>
 
             <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
                 <span class="loan-status-pill me-2">
                     <i class="fas fa-circle" style="font-size:.5rem"></i>
-                    <?= h($status) ?>
+                    <?= h(loan_status_label($status)) ?>
                 </span>
 
                 <a id="btn-export-pdf"
@@ -972,7 +973,7 @@ $openDiscussions = $discussionKind !== '' ? discussion_open_count($conn, $discus
                 </button>
             </li>
 
-            <?php if ($status !== 'CLEARED'): ?>
+            <?php if ($status !== 'CLEARED' && loan_is_disbursed($status)): ?>
                 <li class="nav-item" role="presentation">
                     <button class="nav-link"
                             id="add-payment-tab"
@@ -1020,7 +1021,7 @@ $openDiscussions = $discussionKind !== '' ? discussion_open_count($conn, $discus
                     </div>
 
                     <span class="badge badge-soft-<?= h($statusClass) ?> px-3 py-2">
-                        <?= h($status) ?>
+                        <?= h(loan_status_label($status)) ?>
                     </span>
                 </div>
 
@@ -1346,7 +1347,7 @@ $openDiscussions = $discussionKind !== '' ? discussion_open_count($conn, $discus
 
                     <div class="info-item">
                         <span class="info-label">Status</span>
-                        <span class="info-value"><?= h($status) ?></span>
+                        <span class="info-value"><?= h(loan_status_label($status)) ?></span>
                     </div>
 
                     <div class="info-item">
@@ -1501,7 +1502,7 @@ $openDiscussions = $discussionKind !== '' ? discussion_open_count($conn, $discus
             </div>
         <?php endif; ?>
 
-        <?php if ($status !== 'CLEARED'): ?>
+        <?php if ($status !== 'CLEARED' && loan_is_disbursed($status)): ?>
             <div class="tab-pane fade"
                  id="add-payment"
                  role="tabpanel"

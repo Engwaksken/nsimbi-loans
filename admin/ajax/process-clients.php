@@ -147,7 +147,7 @@ function action_view(mysqli $conn): never {
     /* -- Loan summary -- */
     $ls = $conn->prepare("
         SELECT COUNT(*) AS cnt,
-               COALESCE(SUM(CASE WHEN status NOT IN ('CLEARED','PENDING') THEN loan_balance ELSE 0 END), 0) AS bal,
+               COALESCE(SUM(CASE WHEN status <> 'CLEARED' AND " . loan_disbursed_sql('status') . " THEN loan_balance ELSE 0 END), 0) AS bal,
                COALESCE(SUM(principal), 0) AS total_borrowed
         FROM loan WHERE client_id = ?
     ");

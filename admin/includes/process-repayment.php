@@ -152,6 +152,11 @@ try {
         throw new RuntimeException('Loan not found.');
     }
 
+    // A repayment would make the loan OUTSTANDING without any payout recorded.
+    if (!loan_is_disbursed((string)$loan['status'])) {
+        throw new RuntimeException('This loan has not been disbursed yet, so it cannot take repayments.');
+    }
+
     $oldBalance = (float)($loan['loan_balance'] ?? 0);
 
     if ($oldBalance <= 0 || strtoupper((string)$loan['status']) === 'CLEARED') {

@@ -374,7 +374,7 @@ foreach ($pendingTopups as $topup) {
         }
         ?>
 
-        <div class="disb-card">
+        <div class="disb-card" id="loan-<?= $loanId ?>">
             <div class="disb-card-top">
                 <div class="d-flex align-center gap-3">
                     <div class="cell-av"><?= h($initials ?: 'U') ?></div>
@@ -382,7 +382,7 @@ foreach ($pendingTopups as $topup) {
                         <div style="font-weight:700"><?= h($clientName) ?></div>
                         <div class="fs-sm text-muted">Loan #<?= $loanId ?> | Applied <?= h($appliedDate) ?></div>
                         <div class="mt-1">
-                            <span class="badge badge-teal">APPROVED</span>
+                            <span class="badge badge-teal">APPROVED - PENDING DISBURSEMENT</span>
                             <span class="badge badge-secondary">Interest: <?= h((string)($loan['interest_rate'] ?? '')) ?>%</span>
                         </div>
                     </div>

@@ -18,6 +18,7 @@ if (!officer_may_access_loan($conn, (int)$lid)) {
     http_response_code(403);
     echo json_encode(['success'=>false,'message'=>'This loan is assigned to another loan officer.']); exit;
 }
+if (!loan_is_disbursed((string)$loan['status'])) { echo json_encode(['success'=>false,'message'=>'This loan has not been disbursed yet, so it cannot take repayments.']); exit; }
 if ($amount>$loan['loan_balance']) { echo json_encode(['success'=>false,'message'=>'Amount exceeds balance.']); exit; }
 $conn->begin_transaction();
 try {

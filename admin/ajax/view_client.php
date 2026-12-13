@@ -8,7 +8,7 @@ $id=(int)($_GET['id']??0);
 officer_require_client($conn, 'customer', $id);
 $c=$conn->query("SELECT u.*,c.* FROM customers c INNER JOIN user u ON c.user_id=u.id WHERE u.id=$id LIMIT 1")->fetch_assoc();
 if (!$c) { echo '<div class="alert alert-danger">Client not found.</div>'; exit; }
-$ls=$conn->query("SELECT COUNT(*) AS tot,COALESCE(SUM(amount),0) AS amt,COALESCE(SUM(loan_balance),0) AS bal,SUM(status='CLEARED') AS clr,SUM(status='OUTSTANDING') AS out,SUM(status='OVERDUE') AS ovr FROM loan WHERE client_id=$id AND status!='PENDING'")->fetch_assoc();
+$ls=$conn->query("SELECT COUNT(*) AS tot,COALESCE(SUM(amount),0) AS amt,COALESCE(SUM(CASE WHEN ".loan_disbursed_sql('status')." THEN loan_balance ELSE 0 END),0) AS bal,SUM(status='CLEARED') AS clr,SUM(status='OUTSTANDING') AS out,SUM(status='OVERDUE') AS ovr FROM loan WHERE client_id=$id AND status!='PENDING'")->fetch_assoc();
 $in=strtoupper(substr($c['fname'],0,1).substr($c['lname'],0,1));
 ?>
 <div class="d-flex align-center gap-3 mb-5">

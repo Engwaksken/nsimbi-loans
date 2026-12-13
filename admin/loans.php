@@ -27,13 +27,13 @@ function lbadge($s): string
         'OUTSTANDING' => 'badge-warning',
         'OVERDUE'     => 'badge-danger',
         'ACTIVE'      => 'badge-primary',
-        'APPROVED'    => 'badge-success',
+        'APPROVED'    => 'badge-info',
         'PENDING'     => 'badge-muted',
         'DEFAULTED'   => 'badge-danger',
         'REJECTED'    => 'badge-danger',
     ];
 
-    return '<span class="badge ' . ($m[$s] ?? 'badge-muted') . '">' . e($s ?: 'N/A') . '</span>';
+    return '<span class="badge ' . ($m[$s] ?? 'badge-muted') . '">' . e(loan_status_label($s) ?: 'N/A') . '</span>';
 }
 
 function typeBadge(string $type): string
@@ -51,6 +51,7 @@ $filter = $_GET['filter'] ?? 'all';
 
 $allowedFilters = [
     'all',
+    'approved',
     'cleared',
     'outstanding',
     'overdue',
@@ -77,7 +78,9 @@ $page = max(1, (int)($_GET['page'] ?? 1));
 
 $whereParts = ["l.status != 'PENDING'"];
 
-if ($filter === 'cleared') {
+if ($filter === 'approved') {
+    $whereParts[] = "l.status = 'APPROVED'";
+} elseif ($filter === 'cleared') {
     $whereParts[] = "l.status = 'CLEARED'";
 } elseif ($filter === 'outstanding') {
     $whereParts[] = "l.status = 'OUTSTANDING'";
@@ -245,6 +248,8 @@ if ($districtFilter !== '') {
 $totalLoans = count($allLoans);
 
 /* ---- Stats computed over the FULL filtered/searched set ---- */
+// Only loans paid out to the borrower count as disbursed, interest or balance.
+$approvedAmount = 0;
 $sumAmount = 0;
 $sumInterest = 0;
 $sumBalance = 0;
@@ -257,6 +262,7 @@ $typeStats = [
 ];
 
 $statusStats = [
+    'APPROVED' => 0,
     'CLEARED' => 0,
     'ACTIVE' => 0,
     'OUTSTANDING' => 0,
@@ -271,15 +277,26 @@ foreach ($allLoans as $loan) {
     $typeKey = (string)($loan['client_type'] ?? 'unknown');
     $statusKey = strtoupper((string)($loan['status'] ?? ''));
 
-    $sumAmount += $amount;
-    $sumInterest += $interest;
-    $sumBalance += $balance;
+    $disbursed = loan_is_disbursed($statusKey);
+
+    if ($disbursed) {
+        $sumAmount += $amount;
+        $sumInterest += $interest;
+        $sumBalance += $balance;
+    } elseif ($statusKey === 'APPROVED') {
+        $approvedAmount += $amount;
+    }
 
     if (isset($typeStats[$typeKey])) {
         $typeStats[$typeKey]['count']++;
-        $typeStats[$typeKey]['amount'] += $amount;
-        $typeStats[$typeKey]['interest'] += $interest;
-        $typeStats[$typeKey]['balance'] += $balance;
+        // The approved list shows approved amounts; everywhere else, money paid out.
+        if ($disbursed || $filter === 'approved') {
+            $typeStats[$typeKey]['amount'] += $amount;
+        }
+        if ($disbursed) {
+            $typeStats[$typeKey]['interest'] += $interest;
+            $typeStats[$typeKey]['balance'] += $balance;
+        }
     }
 
     if (isset($statusStats[$statusKey])) {
@@ -517,8 +534,8 @@ function pageUrl(int $p, string $filter, string $search): string
 
 <div class="page-header">
     <div>
-        <div class="title">All Loans</div>
-        <div class="sub"><?= number_format($totalLoans) ?> record(s)</div>
+        <div class="title"><?= $filter === 'approved' ? 'Approved - Pending Disbursement' : 'All Loans' ?></div>
+        <div class="sub"><?= number_format($totalLoans) ?> record(s)<?= $filter === 'approved' ? '. An accountant records each payout; the loan then becomes Outstanding.' : '' ?></div>
     </div>
 
     <div class="d-flex gap-2 flex-wrap">
@@ -532,7 +549,16 @@ function pageUrl(int $p, string $filter, string $search): string
     </div>
 </div>
 
-<div class="stats-grid stats-compact mb-3">
+<div class="stats-grid stats-compact mb-3" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))">
+    <a href="loans.php?filter=approved" class="stat-card c-teal">
+        <div class="stat-head">
+            <div class="stat-ico c-teal"><i class="fas fa-hourglass-end"></i></div>
+            <span class="stat-badge flat"><?= number_format($statusStats['APPROVED']) ?> loans</span>
+        </div>
+        <div class="stat-value"><?= money($approvedAmount) ?></div>
+        <div class="stat-label">Approved - Pending Disbursement</div>
+    </a>
+
     <div class="stat-card c-blue">
         <div class="stat-head">
             <div class="stat-ico c-blue"><i class="fas fa-file-invoice-dollar"></i></div>
@@ -620,6 +646,7 @@ function pageUrl(int $p, string $filter, string $search): string
             'startup'     => 'Startups',
             'organisation' => 'Organisations',
           
+            'approved'    => 'Approved - Pending Disbursement',
             'cleared'     => 'Cleared',
             'outstanding' => 'Outstanding',
             'overdue'     => 'Overdue'
@@ -711,7 +738,7 @@ function pageUrl(int $p, string $filter, string $search): string
                     $issuedDate = !empty($loan['datetime']) ? strtotime((string)$loan['datetime']) : false;
 
                     $loanStatus = strtoupper((string)($loan['status'] ?? ''));
-                    $overdue = $loanStatus !== 'CLEARED' && $dueDate && $dueDate < time();
+                    $overdue = $loanStatus !== 'CLEARED' && loan_is_disbursed($loanStatus) && $dueDate && $dueDate < time();
 
                     $fname = $loan['fname'] ?? '';
                     $lname = $loan['lname'] ?? '';
@@ -792,7 +819,13 @@ function pageUrl(int $p, string $filter, string $search): string
                                     <i class="fas fa-eye"></i>
                                 </a>
 
-                                <?php if (in_array($loanStatus, ['OUTSTANDING', 'OVERDUE', 'ACTIVE', 'APPROVED'], true)): ?>
+                                <?php if ($loanStatus === 'APPROVED' && (int)($_SESSION['role'] ?? 0) === 6): ?>
+                                    <a href="disbursement.php#loan-<?= (int)$loan['id'] ?>" class="btn btn-primary btn-sm" title="Record the payout">
+                                        <i class="fas fa-hand-holding-usd"></i> Disburse
+                                    </a>
+                                <?php endif; ?>
+
+                                <?php if (in_array($loanStatus, ['OUTSTANDING', 'OVERDUE', 'ACTIVE'], true)): ?>
                                     <button class="btn btn-success btn-icon-sm" onclick="addPaymentModal(<?= (int)$loan['id'] ?>)" title="Payment">
                                         <i class="fas fa-money-bill"></i>
                                     </button>
@@ -800,9 +833,11 @@ function pageUrl(int $p, string $filter, string $search): string
 
                               
 
+                                <?php if (loan_is_disbursed($loanStatus)): ?>
                                 <a href="repayment_schedule.php?id=<?= (int)$loan['id'] ?>" class="btn btn-ghost btn-icon-sm" title="Schedule">
                                     <i class="fas fa-calendar-alt"></i>
                                 </a>
+                                <?php endif; ?>
                             </div>
                         </td>
                     </tr>

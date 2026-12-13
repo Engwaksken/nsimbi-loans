@@ -68,7 +68,7 @@ $lget = mysqli_query($conn, "
                       elseif ($lfect['status'] == 'OVERDUE') echo 'danger'; 
                       else echo 'secondary'; 
                     ?>">
-                      <?php echo $lfect['status']; ?>
+                      <?php echo htmlspecialchars(loan_status_label($lfect['status'])); ?>
                     </span>
                   </td>
 

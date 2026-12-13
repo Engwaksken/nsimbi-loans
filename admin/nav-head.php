@@ -72,7 +72,17 @@ try {
     // Older databases without the top-up table or officer column.
 }
 
+// Approved loans whose money has not been sent yet; officers count their own.
+$count_approved = 0;
+try {
+    $aq = $conn->query("SELECT COUNT(*) AS c FROM loan l WHERE l.status = 'APPROVED'" . officer_loan_sql('l'));
+    if ($aq) $count_approved = (int)($aq->fetch_assoc()['c'] ?? 0);
+} catch (Throwable $ignored) {
+}
+
 $cp = basename($_SERVER['PHP_SELF']);
+// The approved loans list is a filter of All Loans with its own menu entry.
+if ($cp === 'loans.php' && ($_GET['filter'] ?? '') === 'approved') $cp = 'loans.php?filter=approved';
 function nav_cls($p, $c) { return $p === $c ? ' active' : ''; }
 
 /**
@@ -182,6 +192,7 @@ $navSections = [
   'loans' => ['Loans', [
     ['loans.php', 'fa-file-invoice-dollar', 'All Loans'],
     ['pending_loans.php', 'fa-hourglass-half', 'Pending', (int)$count_pending, 'red'],
+    ['loans.php?filter=approved', 'fa-hourglass-end', 'Approved - Pending Disbursement', $count_approved, 'red'],
     ['discussions.php', 'fa-comments', 'Discussions', $discussion_badge, 'red', ['discussion.php']],
     ...((int)$role === 1 ? [['pending_topups.php', 'fa-plus-circle', 'Pending Top-Ups', $count_topups_admin, 'red']] : []),
     ...((int)$role === 2 ? [['officer_topup_requests.php', 'fa-plus-circle', 'Top-Up Reviews', $count_topups_officer, 'red']] : []),
@@ -248,7 +259,7 @@ foreach ($navSections as $key => [$groupLabel, $links]):
       <div class="nav-items" id="nav-<?= $key ?>"><div>
 <?php foreach ($links as $link):
   $active = $cp === $link[0] || in_array($cp, $link[5] ?? [], true); ?>
-        <a href="<?= substr($link[0], 0, -4) ?>" class="nav-link<?= $active ? ' active' : '' ?>"<?= $isOpen ? '' : ' tabindex="-1"' ?>><span class="ni"><i class="fas <?= $link[1] ?>"></i></span><?= htmlspecialchars($link[2]) ?>
+        <a href="<?= str_replace('.php', '', $link[0]) ?>" class="nav-link<?= $active ? ' active' : '' ?>"<?= $isOpen ? '' : ' tabindex="-1"' ?>><span class="ni"><i class="fas <?= $link[1] ?>"></i></span><?= htmlspecialchars($link[2]) ?>
           <?php if (!empty($link[3])): ?><span class="nav-pill <?= $link[4] ?? '' ?>"><?= (int)$link[3] ?></span><?php endif; ?>
         </a>
 <?php endforeach; ?>

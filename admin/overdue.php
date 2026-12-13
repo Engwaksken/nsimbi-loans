@@ -91,7 +91,8 @@ $offset = ($page - 1) * $limit;
 | Overdue condition
 |--------------------------------------------------------------------------
 | Fix:
-| - Excludes REJECTED / DECLINED / CANCELLED / DENIED loans completely.
+| - Only loans paid out to the borrower (loan_disbursed_sql): applications,
+|   rejected loans and approved loans awaiting disbursement are never overdue.
 | - Applies exclusion to table, pagination count, and stats because all queries
 |   are built from this same condition.
 */
@@ -99,7 +100,8 @@ $offset = ($page - 1) * $limit;
 // loans with an unknown / NULL balance still show.
 $overdueCondition = "
     (
-        UPPER(COALESCE(l.status, '')) NOT IN ('REJECTED', 'DECLINED', 'CANCELLED', 'DENIED', 'CLEARED')
+        " . loan_disbursed_sql('l.status') . "
+        AND UPPER(COALESCE(l.status, '')) <> 'CLEARED'
         AND NOT (l.loan_balance IS NOT NULL AND l.loan_balance < 1)
         AND (
             UPPER(COALESCE(l.status, '')) IN ('OVERDUE', 'DEFAULTED')

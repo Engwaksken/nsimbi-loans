@@ -235,7 +235,10 @@ while ($loan = $loanResult->fetch_assoc()) {
     $totalLoans++;
     $totalAmount += ($amount + $interest);
     $totalPaid += $paid;
-    $totalBalance += $balance;
+    // Money is owed only once the loan has been paid out.
+    if (loan_is_disbursed($loan['status'] ?? '')) {
+        $totalBalance += $balance;
+    }
 }
 
 $loanStmt->close();
@@ -663,7 +666,7 @@ $docTypes = client_doc_types();
                                             <td><?= money($loan['interest'] ?? 0) ?></td>
                                             <td class="text-success fw-700"><?= money($loan['amount_paid'] ?? 0) ?></td>
                                             <td class="text-danger fw-700"><?= money($loanBalance) ?></td>
-                                            <td><span class="badge badge-primary"><?= h($loan['status'] ?? 'N/A') ?></span></td>
+                                            <td><span class="badge badge-primary"><?= h(loan_status_label($loan['status'] ?? '') ?: 'N/A') ?></span></td>
                                             <td><?= h($loan['datetime'] ?? '') ?></td>
                                             <td><?= h($loan['due_date'] ?? '') ?></td>
                                             <td>

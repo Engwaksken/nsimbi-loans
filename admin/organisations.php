@@ -167,7 +167,7 @@ unset($_SESSION['org_flash']);
 $orgLoanCols = "
     (SELECT COUNT(*) FROM loan l WHERE l.organisation_id = o.id AND UPPER(COALESCE(l.status, '')) <> 'PENDING') AS active_loans,
     (SELECT COALESCE(SUM(l.loan_balance), 0) FROM loan l WHERE l.organisation_id = o.id
-        AND UPPER(COALESCE(l.status, '')) NOT IN ('PENDING', 'CLEARED', 'REJECTED', 'DELETED')) AS outstanding,
+        AND UPPER(COALESCE(l.status, '')) <> 'CLEARED' AND " . loan_disbursed_sql('l.status') . ") AS outstanding,
     TRIM(CONCAT(COALESCE(ou.fname, ''), ' ', COALESCE(ou.lname, ''))) AS officer_name";
 $orgFrom = "FROM organisations o LEFT JOIN user ou ON ou.id = o.assigned_officer_id
     WHERE 1 = 1" . officer_client_sql('o', 'organisation') . "

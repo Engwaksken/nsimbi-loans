@@ -221,7 +221,7 @@ $sql = "
             FROM loan 
             WHERE client_id = u.id 
             AND status != 'CLEARED' 
-            AND status != 'PENDING'
+            AND " . loan_disbursed_sql('status') . "
         ) AS bal
     FROM customers c
     INNER JOIN user u ON c.user_id = u.id
@@ -259,7 +259,7 @@ $statsSql = "
             COUNT(CASE WHEN status != 'PENDING' THEN 1 END) AS loan_count,
             COALESCE(SUM(
                 CASE 
-                    WHEN status != 'CLEARED' AND status != 'PENDING' 
+                    WHEN status != 'CLEARED' AND " . loan_disbursed_sql('status') . " 
                     THEN loan_balance 
                     ELSE 0 
                 END

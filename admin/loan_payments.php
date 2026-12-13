@@ -244,7 +244,7 @@ $openLoansSql = "
         FROM loan l
         INNER JOIN customers c ON l.client_id = c.user_id AND " . loan_person_on($conn) . "
         INNER JOIN user u ON c.user_id = u.id
-        WHERE l.status IN ('OUTSTANDING','OVERDUE','ACTIVE','APPROVED')
+        WHERE l.status IN ('OUTSTANDING','OVERDUE','ACTIVE')
         AND COALESCE(l.loan_balance,0) > 0{$openScope}
     )
     UNION ALL
@@ -263,7 +263,7 @@ $openLoansSql = "
         FROM loan l
         INNER JOIN members m ON l.client_id = m.user_id AND " . loan_person_on($conn) . "
         INNER JOIN user u ON m.user_id = u.id
-        WHERE l.status IN ('OUTSTANDING','OVERDUE','ACTIVE','APPROVED')
+        WHERE l.status IN ('OUTSTANDING','OVERDUE','ACTIVE')
         AND COALESCE(l.loan_balance,0) > 0{$openScope}
     )
     UNION ALL
@@ -281,7 +281,7 @@ $openLoansSql = "
             st.ceo_name AS organization_name
         FROM loan l
         INNER JOIN startups st ON " . loan_startup_on($conn) . "
-        WHERE l.status IN ('OUTSTANDING','OVERDUE','ACTIVE','APPROVED')
+        WHERE l.status IN ('OUTSTANDING','OVERDUE','ACTIVE')
         AND COALESCE(l.loan_balance,0) > 0{$openScope}
     )
     UNION ALL
@@ -299,7 +299,7 @@ $openLoansSql = "
             org.ceo_name AS organization_name
         FROM loan l
         INNER JOIN organisations org ON l.organisation_id = org.id
-        WHERE l.status IN ('OUTSTANDING','OVERDUE','ACTIVE','APPROVED')
+        WHERE l.status IN ('OUTSTANDING','OVERDUE','ACTIVE')
         AND COALESCE(l.loan_balance,0) > 0{$openScope}
     )
     ORDER BY loan_id DESC

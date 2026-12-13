@@ -34,7 +34,7 @@ while ($p=$pr->fetch_assoc()) { $pays[]=$p; $paid+=$p['amount']; }
 $prog = $loan['amount']>0 ? min(100,round(($paid/$loan['amount'])*100)) : 0;
 $pfc  = $loan['status']==='CLEARED'?'green':($loan['status']==='OVERDUE'?'red':'blue');
 $m=['CLEARED'=>'badge-success','OUTSTANDING'=>'badge-warning','OVERDUE'=>'badge-danger','ACTIVE'=>'badge-primary','PENDING'=>'badge-muted'];
-$badge='<span class="badge '.($m[$loan['status']]??'badge-muted').'">'.htmlspecialchars($loan['status']).'</span>';
+$badge='<span class="badge '.($m[$loan['status']]??'badge-muted').'">'.htmlspecialchars(loan_status_label($loan['status'])).'</span>';
 ?>
 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.2rem">
   <div>
@@ -62,7 +62,7 @@ $badge='<span class="badge '.($m[$loan['status']]??'badge-muted').'">'.htmlspeci
   <div class="detail-item"><div class="lbl">Interest</div><div class="val">UGX <?= number_format($loan['interest']) ?></div></div>
   <div class="detail-item"><div class="lbl">Issued</div><div class="val"><?= date('M j, Y',strtotime($loan['datetime'])) ?></div></div>
   <div class="detail-item"><div class="lbl">Due Date</div>
-    <div class="val <?= strtotime($loan['due_date'])<time()&&$loan['status']!=='CLEARED'?'text-danger':'' ?>"><?= date('M j, Y',strtotime($loan['due_date'])) ?></div>
+    <div class="val <?= strtotime($loan['due_date'])<time()&&$loan['status']!=='CLEARED'&&loan_is_disbursed($loan['status'])?'text-danger':'' ?>"><?= date('M j, Y',strtotime($loan['due_date'])) ?></div>
   </div>
   <!--<div class="detail-item"><div class="lbl">Duration</div><div class="val"><?= $loan['duration'] ?> <?= $loan['duration_type']??'months' ?></div></div>-->
   <div class="detail-item"><div class="lbl">Rate</div><div class="val"><?= $loan['interest_rate']??'N/A' ?>%</div></div>
@@ -88,7 +88,7 @@ $badge='<span class="badge '.($m[$loan['status']]??'badge-muted').'">'.htmlspeci
 
 <!-- Actions -->
 <div class="d-flex gap-2 flex-wrap mt-5">
-  <?php if ($loan['status']!=='CLEARED'): ?>
+  <?php if ($loan['status']!=='CLEARED' && loan_is_disbursed($loan['status'])): ?>
     <button class="btn btn-secondary" onclick="Modal.close('m-view-loan');addPaymentModal(<?= $id ?>)"><i class="fas fa-money-bill-wave"></i> Add Payment</button>
   <?php endif; ?>
   <a href="view_loan.php?id=<?= $id ?>&export=pdf" class="btn btn-ghost" target="_blank"><i class="fas fa-file-pdf"></i> PDF</a>

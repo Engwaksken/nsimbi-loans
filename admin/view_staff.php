@@ -105,7 +105,9 @@ while ($row = $loanResult->fetch_assoc()) {
     $totalLoans++;
     $totalBorrowed += (float)($row['amount'] ?? 0);
     $totalPaid += (float)($row['amount_paid'] ?? 0);
-    $totalOutstanding += (float)($row['outstanding_balance'] ?? 0);
+    if (loan_is_disbursed($row['status'] ?? '')) {
+        $totalOutstanding += (float)($row['outstanding_balance'] ?? 0);
+    }
 }
 
 $statusText = ((int)$staffData['account_status'] === 1) ? 'Active' : 'Blocked';
@@ -185,7 +187,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
                            
                             <td><?= money($loan['amount_paid'] ?? 0) ?></td>
                             <td><?= money($loan['outstanding_balance'] ?? 0) ?></td>
-                            <td><?= h($loan['status'] ?? '') ?></td>
+                            <td><?= h(loan_status_label($loan['status'] ?? '')) ?></td>
                             <td><?= h($loan['created_at'] ?? '') ?></td>
                         </tr>
                     <?php endforeach; ?>
@@ -454,7 +456,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
                                                     <td><?= money($loan['outstanding_balance'] ?? 0) ?></td>
                                                     <td>
                                                         <span class="badge bg-gradient-info">
-                                                            <?= h($loan['status'] ?? '') ?>
+                                                            <?= h(loan_status_label($loan['status'] ?? '')) ?>
                                                         </span>
                                                     </td>
                                                     <td><?= h($loan['created_at'] ?? '') ?></td>

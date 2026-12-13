@@ -77,7 +77,8 @@ $employmentOptions = $distinctOptions($conn, 'employment_status', $scope);
 
 // Loans that count: anything past the application stage.
 $loanLive = "UPPER(COALESCE(loan.status, '')) NOT IN ('', 'PENDING', 'REJECTED', 'CANCELLED', 'DELETED')";
-$loanOpen = "UPPER(COALESCE(loan.status, '')) NOT IN ('', 'PENDING', 'REJECTED', 'CANCELLED', 'DELETED', 'CLEARED')";
+// Loans with money owed: paid out and not cleared.
+$loanOpen = loan_disbursed_sql('loan.status') . " AND UPPER(COALESCE(loan.status, '')) NOT IN ('', 'CLEARED')";
 
 // ---- Filters (shared by the list, the count and the stat cards) ----
 $where = "WHERE 1 = 1" . $scope;

@@ -286,6 +286,36 @@ function loan_assign_officer(mysqli $conn, int $loanId): int
     return (int)($existing['assigned_officer_id'] ?? 0);
 }
 
+/**
+ * Statuses of loans whose money has not been sent to the borrower. They are
+ * never part of the disbursed, outstanding or overdue figures. An APPROVED loan
+ * is "Approved - Pending Disbursement" until the payout is recorded on the
+ * Disbursement page, which makes it OUTSTANDING.
+ */
+const LOAN_NOT_DISBURSED_STATUSES = [
+    'PENDING', 'INFO_REQUESTED', 'INFO_PROVIDED', 'OFFERED', 'APPROVED',
+    'DECLINED', 'DENIED', 'REJECTED', 'CANCELLED', 'DELETED',
+];
+
+/** SQL condition: the loan was paid out to the borrower. $column is the status column, e.g. 'l.status'. */
+function loan_disbursed_sql(string $column = 'status'): string
+{
+    return "UPPER(TRIM(COALESCE({$column}, ''))) NOT IN ('" . implode("','", LOAN_NOT_DISBURSED_STATUSES) . "')";
+}
+
+/** Same rule as loan_disbursed_sql() for a status already read. */
+function loan_is_disbursed(?string $status): bool
+{
+    return !in_array(strtoupper(trim((string)$status)), LOAN_NOT_DISBURSED_STATUSES, true);
+}
+
+/** Status as staff read it: APPROVED is shown as waiting for its payout. */
+function loan_status_label(?string $status): string
+{
+    $status = strtoupper(trim((string)$status));
+    return $status === 'APPROVED' ? 'APPROVED - PENDING DISBURSEMENT' : $status;
+}
+
 /** A balance under this (UGX) is a rounding remainder: the loan is paid. */
 const LOAN_PAID_BELOW = 1;
 

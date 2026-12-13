@@ -395,13 +395,16 @@ switch ($type) {
    QUERY DATA
 ============================================================ */
 try {
+    // Approved loans still waiting for their payout are listed but not counted as money lent.
+    $paidOut = loan_disbursed_sql('status');
     $statsRes = runQuery($conn, "
         SELECT
             COUNT(*) AS total_loans,
-            COALESCE(SUM(amount), 0) AS total_disbursed,
-            COALESCE(SUM(interest), 0) AS total_interest,
+            SUM(CASE WHEN {$paidOut} THEN 1 ELSE 0 END) AS disbursed_loans,
+            COALESCE(SUM(CASE WHEN {$paidOut} THEN amount ELSE 0 END), 0) AS total_disbursed,
+            COALESCE(SUM(CASE WHEN {$paidOut} THEN interest ELSE 0 END), 0) AS total_interest,
             COALESCE(SUM(report_total_paid), 0) AS total_collected,
-            COALESCE(SUM(loan_balance), 0) AS total_outstanding
+            COALESCE(SUM(CASE WHEN {$paidOut} THEN loan_balance ELSE 0 END), 0) AS total_outstanding
         FROM ($baseSql) t
     ", $bindT, $bindP);
 
@@ -412,16 +415,17 @@ try {
     $totalInterest    = (float)($stats['total_interest'] ?? 0);
     $totalCollected   = (float)($stats['total_collected'] ?? 0);
     $totalOutstanding = (float)($stats['total_outstanding'] ?? 0);
-    $avgLoan          = $totalLoans > 0 ? $totalDisbursed / $totalLoans : 0;
+    $disbursedLoans   = (int)($stats['disbursed_loans'] ?? 0);
+    $avgLoan          = $disbursedLoans > 0 ? $totalDisbursed / $disbursedLoans : 0;
 
     $typeStatsRes = runQuery($conn, "
         SELECT
             report_client_type,
             COUNT(*) AS loan_count,
-            COALESCE(SUM(amount), 0) AS disbursed,
+            COALESCE(SUM(CASE WHEN {$paidOut} THEN amount ELSE 0 END), 0) AS disbursed,
             COALESCE(SUM(report_total_paid), 0) AS collected,
-            COALESCE(SUM(loan_balance), 0) AS outstanding,
-            COALESCE(SUM(interest), 0) AS interest_earned
+            COALESCE(SUM(CASE WHEN {$paidOut} THEN loan_balance ELSE 0 END), 0) AS outstanding,
+            COALESCE(SUM(CASE WHEN {$paidOut} THEN interest ELSE 0 END), 0) AS interest_earned
         FROM ($baseSql) t
         GROUP BY report_client_type
     ", $bindT, $bindP);
@@ -612,7 +616,7 @@ if ($export === 'pdf') {
                     <td><?= mfmt($loan['interest'] ?? 0) ?></td>
                     <td><?= mfmt($loan['report_total_paid'] ?? 0) ?></td>
                     <td><?= mfmt($loan['loan_balance'] ?? 0) ?></td>
-                    <td><?= e($loan['status'] ?? '-') ?></td>
+                    <td><?= e(loan_status_label($loan['status'] ?? '') ?: '-') ?></td>
                     <td><?= e($dt ? date('d/m/Y', strtotime($dt)) : '-') ?></td>
                     <td><?= e($due ? date('d/m/Y', strtotime($due)) : '-') ?></td>
                 </tr>
@@ -1001,7 +1005,7 @@ require 'nav-head.php';
                         <select name="status" class="form-select">
                             <?php foreach ($allowedStatuses as $s): ?>
                                 <option value="<?= e($s) ?>" <?= $status === $s ? 'selected' : '' ?>>
-                                    <?= $s === 'all' ? 'All Statuses' : e($s) ?>
+                                    <?= $s === 'all' ? 'All Statuses' : e(loan_status_label($s)) ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
@@ -1115,7 +1119,7 @@ require 'nav-head.php';
 
                                 <td>
                                     <span class="badge <?= statusBadge($st) ?>">
-                                        <?= e($st ?: '-') ?>
+                                        <?= e(loan_status_label($st) ?: '-') ?>
                                     </span>
                                 </td>
 

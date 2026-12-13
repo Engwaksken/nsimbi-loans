@@ -45,10 +45,10 @@ function sb($status): string
         'SUCCESSFUL'  => 'badge-success',
         'FAILED'      => 'badge-danger',
         'REJECTED'    => 'badge-danger',
-        'APPROVED'    => 'badge-success',
+        'APPROVED'    => 'badge-info',
     ];
 
-    return '<span class="badge ' . ($map[$status] ?? 'badge-muted') . '">' . h($status ?: 'N/A') . '</span>';
+    return '<span class="badge ' . ($map[$status] ?? 'badge-muted') . '">' . h(loan_status_label($status) ?: 'N/A') . '</span>';
 }
 
 function typeBadge(string $type): string
@@ -72,22 +72,36 @@ $paymentScope = $lScope !== '' ? " AND loan_id IN (SELECT l.id FROM loan l WHERE
 | MAIN DASHBOARD STATS
 |--------------------------------------------------------------------------
 */
+// Money counts as disbursed only once the payout is recorded.
+$disbursedSql = loan_disbursed_sql('status');
 $total_loans = scalarValue($conn, "
     SELECT COALESCE(SUM(amount), 0) AS v 
     FROM loan 
-    WHERE status != 'PENDING'{$loanScope}
+    WHERE {$disbursedSql}{$loanScope}
 ");
 
 $total_interest = scalarValue($conn, "
     SELECT COALESCE(SUM(interest), 0) AS v 
     FROM loan 
-    WHERE status != 'PENDING'{$loanScope}
+    WHERE {$disbursedSql}{$loanScope}
 ");
 
 $outstanding = scalarValue($conn, "
     SELECT COALESCE(SUM(loan_balance), 0) AS v 
     FROM loan 
     WHERE status = 'OUTSTANDING'{$loanScope}
+");
+
+$approved_amt = scalarValue($conn, "
+    SELECT COALESCE(SUM(amount), 0) AS v 
+    FROM loan 
+    WHERE status = 'APPROVED'{$loanScope}
+");
+
+$approved_count = scalarValue($conn, "
+    SELECT COUNT(*) AS v 
+    FROM loan 
+    WHERE status = 'APPROVED'{$loanScope}
 ");
 
 $cleared_amt = scalarValue($conn, "
@@ -126,10 +140,11 @@ $cleared_count = scalarValue($conn, "
     WHERE status = 'CLEARED'{$loanScope}
 ");
 
+$issuedColumn = loan_table_has_column($conn, 'loan', 'disbursed_at') ? 'disbursed_at' : 'datetime';
 $today_loans = scalarValue($conn, "
     SELECT COUNT(*) AS v 
     FROM loan 
-    WHERE DATE(datetime) = CURDATE(){$loanScope}
+    WHERE DATE({$issuedColumn}) = CURDATE() AND {$disbursedSql}{$loanScope}
 ");
 
 $today_payments = scalarValue($conn, "
@@ -584,6 +599,16 @@ if ($es) {
         <div class="stat-value sm"><?= number_format($pending_count) ?></div>
         <div class="stat-label">Pending Applications</div>
         <div class="stat-foot"><i class="fas fa-eye"></i> Awaiting approval</div>
+    </a>
+
+    <a href="loans.php?filter=approved" class="stat-card c-teal">
+        <div class="stat-head">
+            <div class="stat-ico c-teal"><i class="fas fa-hourglass-end"></i></div>
+            <span class="stat-badge flat"><?= number_format($approved_count) ?> loan(s)</span>
+        </div>
+        <div class="stat-value"><?= money($approved_amt) ?></div>
+        <div class="stat-label">Approved - Pending Disbursement</div>
+        <div class="stat-foot"><i class="fas fa-hand-holding-usd"></i> Not yet paid out</div>
     </a>
 
     <a href="loan_payments.php" class="stat-card c-teal">
