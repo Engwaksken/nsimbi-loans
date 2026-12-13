@@ -247,6 +247,7 @@ $navSections = [
     ['loan_messages.php', 'fa-envelope', 'Notifications', (int)$new_messages, ''],
     ['recalculate_limits.php', 'fa-calculator', 'Recalculate Loan Limits'],
     ['ai_settings.php', 'fa-microchip', 'AI Settings'],
+    ...((int)$role === 1 ? [['voice_settings.php', 'fa-volume-up', 'App Voices']] : []),
     ['email_settings.php', 'fa-at', 'Email'],
     ['manage-score-weights.php', 'fa-briefcase', 'Manage Score Weights'],
     ['manage-sectors.php', 'fa-industry', 'Manage Sectors'],

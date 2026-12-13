@@ -1,0 +1,362 @@
+{
+ "welcome": {
+  "en": "Welcome to Nsimbi Impact. Sign in, or tap Sign Up to create an account.",
+  "lg": "Tukwaniriza ku Nsimbi Impact. Yingira, oba nyiga ku Wewandiise okukola akawunti.",
+  "sw": "Karibu Nsimbi Impact. Tafadhali ingia, au gusa Jisajili ili kufungua akaunti."
+ },
+ "login_username": {
+  "en": "Enter your email, phone number or username.",
+  "lg": "Wandiika email yo, ennamba y’essimu oba erinnya ly’okukozesa.",
+  "sw": "Tafadhali weka barua pepe, namba ya simu au jina lako la mtumiaji."
+ },
+ "login_password": {
+  "en": "Enter your password.",
+  "lg": "Wandiika password yo.",
+  "sw": "Tafadhali weka nenosiri lako."
+ },
+ "services": {
+  "en": "Here you can apply for a loan, pay your loan, keep your books and check your credit score.",
+  "lg": "Wano osobola okusaba loan, okusasula loan yo, okukuuma ebitabo bya bizinensi yo, n’okulaba obubonero bwo obwa loan.",
+  "sw": "Hapa unaweza kuomba mkopo, kulipa mkopo wako, kuweka hesabu za biashara yako, na kuangalia alama yako ya mkopo."
+ },
+ "loan_payment": {
+  "en": "To pay your loan, enter the amount, choose how you paid and attach a photo of your payment slip.",
+  "lg": "Okusasula loan yo, wandiika ssente z’osasudde, londa engeri gy’osasuddemu, era oteekeko ekifaananyi kya lisiiti yo.",
+  "sw": "Ili kulipa mkopo wako, weka kiasi ulicholipa, chagua njia uliyotumia kulipa, kisha ambatisha picha ya stakabadhi ya malipo."
+ },
+ "consent_info": {
+  "en": "I agree to provide my personal information to this application, including but not limited to my name, email, phone number, and other required details, for the purpose of creating and managing my account. I understand that my data will be stored securely and used in accordance with the Privacy Policy of this application.",
+  "lg": "Nzikiriza okuwa ebinkwatako eri enkola eno, omuli naye nga tekikoma ku linnya lyange, email, ennamba y’essimu n’ebintu ebirala ebyetaagisa, n’ekigendererwa eky’okukola n’okuddukanya akawunti yange. Ntegedde nti obubaka obunkwatako bujja kuterekebwa mu ngeri ey’obukuumi era bukozesebwe okusinziira ku Nkola y’eby’ekyama ey’enkola eno.",
+  "sw": "Ninakubali kutoa taarifa zangu binafsi kwa programu hii, ikiwa ni pamoja na, lakini si tu, jina langu, barua pepe, namba ya simu na maelezo mengine yanayohitajika, kwa madhumuni ya kufungua na kusimamia akaunti yangu. Ninaelewa kwamba taarifa zangu zitahifadhiwa kwa usalama na kutumiwa kulingana na Sera ya Faragha ya programu hii."
+ },
+ "consent_collect": {
+  "en": "We collect your personal and business information, transaction and financial records, credit history and payment behavior, and photos of you, your National ID and your business.",
+  "lg": "Tukuŋŋaanya ebikukwatako n’ebikwata ku bizinensi yo, ssente z’ofuna n’ez’osasula, ebyafaayo bya loan zo n’engeri gy’osasulamu, n’ebifaananyi byo, ebya ndagamuntu yo n’ebya bizinensi yo.",
+  "sw": "Tunakusanya taarifa zako binafsi na za biashara, kumbukumbu za miamala na za kifedha, historia ya mikopo na jinsi unavyolipa, na picha zako, za kitambulisho chako cha taifa na za biashara yako."
+ },
+ "consent_checkbox": {
+  "en": "Tick the box to agree before you continue.",
+  "lg": "Nyiga mu kabokisi okukkiriza nga tonneeyongerayo.",
+  "sw": "Tafadhali weka alama kwenye kisanduku ili kukubali kabla ya kuendelea."
+ },
+ "consent_agree": {
+  "en": "Thank you. Now fill in the form to create your account.",
+  "lg": "Weebale. Kati jjuza foomu okukola akawunti yo.",
+  "sw": "Asante. Sasa jaza fomu ili kufungua akaunti yako."
+ },
+ "consent_cancel": {
+  "en": "You cancelled. You can sign up again at any time.",
+  "lg": "Osazizzaamu. Osobola okwewandiisa ekiseera kyonna.",
+  "sw": "Umeghairi. Unaweza kujisajili tena wakati wowote."
+ },
+ "register": {
+  "en": "Fill in this form to create your account.",
+  "lg": "Jjuza foomu eno okukola akawunti yo.",
+  "sw": "Jaza fomu hii ili kufungua akaunti yako."
+ },
+ "fname": {
+  "en": "Enter your first name.",
+  "lg": "Wandiika erinnya lyo erisooka.",
+  "sw": "Weka jina lako la kwanza."
+ },
+ "lname": {
+  "en": "Enter your last name.",
+  "lg": "Wandiika erinnya lyo ery’ekika.",
+  "sw": "Weka jina lako la mwisho."
+ },
+ "username": {
+  "en": "Choose a username. You can sign in with it.",
+  "lg": "Londa erinnya ly’okukozesa. Osobola okulikozesa okuyingira.",
+  "sw": "Chagua jina la mtumiaji. Utaweza kuingia nalo."
+ },
+ "gender": {
+  "en": "Choose your gender.",
+  "lg": "Londa ekikula kyo.",
+  "sw": "Chagua jinsia yako."
+ },
+ "dob": {
+  "en": "Choose your date of birth.",
+  "lg": "Londa olunaku lwe wazaalibwa.",
+  "sw": "Chagua tarehe yako ya kuzaliwa."
+ },
+ "phone": {
+  "en": "Enter your phone number.",
+  "lg": "Wandiika ennamba yo ey’essimu.",
+  "sw": "Weka namba yako ya simu."
+ },
+ "email": {
+  "en": "Enter your email address. This is optional.",
+  "lg": "Wandiika email yo. Si kya buwaze.",
+  "sw": "Weka anwani yako ya barua pepe. Si lazima."
+ },
+ "business_name": {
+  "en": "What is your Business Name?",
+  "lg": "Bizinensi yo bagiyita batya?",
+  "sw": "Jina la Biashara Yako ni Nini?"
+ },
+ "business_type": {
+  "en": "Choose your business sector.",
+  "lg": "Londa ekika kya bizinensi yo.",
+  "sw": "Chagua sekta ya biashara yako."
+ },
+ "location": {
+  "en": "In which village or town is your business?",
+  "lg": "Bizinensi yo esangibwa ku kyalo ki oba mu kibuga ki?",
+  "sw": "Biashara yako iko katika kijiji au mji gani?"
+ },
+ "district": {
+  "en": "Choose your district.",
+  "lg": "Londa disitulikiti yo.",
+  "sw": "Chagua wilaya yako."
+ },
+ "business_period": {
+  "en": "How long has the business run?",
+  "lg": "Bizinensi yo emaze bbanga ki ng’ekola?",
+  "sw": "Biashara yako imeendeshwa kwa muda gani?"
+ },
+ "amount_last": {
+  "en": "How much money did you make last week?",
+  "lg": "Wiiki ewedde wafunye ssente mmeka?",
+  "sw": "Je, ulipata kiasi gani wiki iliyopita?"
+ },
+ "amount_this": {
+  "en": "How much money did you make this week?",
+  "lg": "Wiiki eno wafunye ssente mmeka?",
+  "sw": "Je, ulipata kiasi gani wiki hii?"
+ },
+ "nok_name": {
+  "en": "Enter the name of your next of kin.",
+  "lg": "Wandiika erinnya ly’omuntu wo ow’okumpi.",
+  "sw": "Weka jina la ndugu yako wa karibu."
+ },
+ "nok_tel": {
+  "en": "Enter the phone number of your next of kin.",
+  "lg": "Wandiika ennamba y’essimu ey’omuntu wo ow’okumpi.",
+  "sw": "Weka namba ya simu ya ndugu yako wa karibu."
+ },
+ "nok_rel": {
+  "en": "How is your next of kin related to you?",
+  "lg": "Omuntu wo ow’okumpi akuyitako ki?",
+  "sw": "Ndugu yako wa karibu ana uhusiano gani nawe?"
+ },
+ "nin": {
+  "en": "Enter your National ID Number, as it is on your National ID.",
+  "lg": "Wandiika ennamba ya ndagamuntu yo nga bw’eri ku ndagamuntu.",
+  "sw": "Weka namba ya kitambulisho chako cha taifa, kama ilivyoandikwa kwenye kitambulisho."
+ },
+ "image_url": {
+  "en": "Take a photo of your face.",
+  "lg": "Kuba ekifaananyi ky’obwenyi bwo.",
+  "sw": "Piga picha ya uso wako."
+ },
+ "id_front": {
+  "en": "Take a photo of the front of your National ID.",
+  "lg": "Kuba ekifaananyi ky’oludda lw’omu maaso olwa ndagamuntu yo.",
+  "sw": "Piga picha ya upande wa mbele wa kitambulisho chako cha taifa."
+ },
+ "id_back": {
+  "en": "Take a photo of the back of your National ID.",
+  "lg": "Kuba ekifaananyi ky’oludda lw’emabega olwa ndagamuntu yo.",
+  "sw": "Piga picha ya upande wa nyuma wa kitambulisho chako cha taifa."
+ },
+ "business_front": {
+  "en": "Take a photo of yourself in front of your business.",
+  "lg": "Kuba ekifaananyi kyo ng’oyimiridde mu maaso ga bizinensi yo.",
+  "sw": "Piga picha yako ukiwa mbele ya biashara yako."
+ },
+ "business_inside": {
+  "en": "Take a photo inside your business.",
+  "lg": "Kuba ekifaananyi ky’omunda mu bizinensi yo.",
+  "sw": "Piga picha ya ndani ya biashara yako."
+ },
+ "license": {
+  "en": "Add a photo of your trading licence, if you have one.",
+  "lg": "Teekako ekifaananyi kya layisinsi ya bizinensi yo, bw’oba ogirina.",
+  "sw": "Ongeza picha ya leseni yako ya biashara, kama unayo."
+ },
+ "password": {
+  "en": "Create a password of at least 8 characters.",
+  "lg": "Kola password erimu ennukuta ezitakka wansi wa munaana.",
+  "sw": "Tengeneza nenosiri lenye angalau herufi nane."
+ },
+ "confirm": {
+  "en": "Type the same password again.",
+  "lg": "Ddamu owandiike password y’emu.",
+  "sw": "Andika nenosiri hilo hilo tena."
+ },
+ "apply": {
+  "en": "Choose a loan and enter the amount. Then tell us the reason for the loan and the growth or impact you expect.",
+  "lg": "Londa loan era owandiike ssente z’oyagala. Oluvannyuma tubuulire ensonga lwaki weetaaga loan n’enkulaakulana gy’osuubira.",
+  "sw": "Chagua mkopo na uweke kiasi. Kisha tueleze sababu ya mkopo na ukuaji au matokeo unayotarajia."
+ },
+ "loan_amount": {
+  "en": "How much do you want to borrow?",
+  "lg": "Oyagala kwewola ssente mmeka?",
+  "sw": "Unataka kukopa kiasi gani?"
+ },
+ "loan_reason": {
+  "en": "Tell us the reason for the loan.",
+  "lg": "Tubuulire ensonga lwaki weetaaga loan.",
+  "sw": "Tueleze sababu ya mkopo."
+ },
+ "expected_impact": {
+  "en": "Tell us the growth or impact you expect from the loan.",
+  "lg": "Tubuulire enkulaakulana gy’osuubira okuva mu loan.",
+  "sw": "Tueleze ukuaji au matokeo unayotarajia kutokana na mkopo."
+ },
+ "login": {
+  "en": "Sign in with your email, phone number or username, and your password. If you have no account, tap Sign Up.",
+  "lg": "Yingira n’email yo, ennamba y’essimu oba erinnya ly’okukozesa, ne password yo. Bw’oba tolina akawunti, nyiga ku Wewandiise.",
+  "sw": "Ingia kwa barua pepe, namba ya simu au jina la mtumiaji, na nenosiri lako. Kama huna akaunti, gusa Jisajili."
+ },
+ "change_password": {
+  "en": "Enter your current password, then type the new password two times.",
+  "lg": "Wandiika password gy’olina kati, oluvannyuma owandiike empya emirundi ebiri.",
+  "sw": "Weka nenosiri lako la sasa, kisha andika nenosiri jipya mara mbili."
+ },
+ "back_office": {
+  "en": "Your work is done on the Nsimbi website. This app is for officers, clients, startups and ESOs.",
+  "lg": "Omulimu gwo gukolebwa ku mukutu gwa Nsimbi ogwa yintaneeti. App eno ya ba ofiisa, bakasitoma, bizinensi ento n’ebitongole ebiziyamba.",
+  "sw": "Kazi yako inafanyika kwenye tovuti ya Nsimbi. Programu hii ni ya maafisa, wateja, biashara changa na mashirika ya usaidizi."
+ },
+ "pay_amount": {
+  "en": "Enter the amount you paid.",
+  "lg": "Wandiika ssente z’osasudde.",
+  "sw": "Weka kiasi ulicholipa."
+ },
+ "pay_reference": {
+  "en": "Enter the transaction ID from the payment message or bank slip. This is optional.",
+  "lg": "Wandiika ennamba y’okusasula eri mu bubaka bw’okusasula oba ku lisiiti ya bbanka. Si kya buwaze.",
+  "sw": "Weka namba ya muamala kutoka kwenye ujumbe wa malipo au stakabadhi ya benki. Si lazima."
+ },
+ "pay_slip": {
+  "en": "Add a clear photo of your payment slip or payment message.",
+  "lg": "Teekako ekifaananyi ekirabika obulungi ekya lisiiti oba eky’obubaka bw’okusasula.",
+  "sw": "Ongeza picha inayoonekana vizuri ya stakabadhi au ujumbe wa malipo."
+ },
+ "done": {
+  "en": "Thank you. It was sent. Read the message on the screen, then tap Done.",
+  "lg": "Weebale. Kisindikiddwa. Soma obubaka obuli ku ssimu, oluvannyuma onyige ku Maliriza.",
+  "sw": "Asante. Imetumwa. Tafadhali soma ujumbe kwenye skrini, kisha gusa Maliza."
+ },
+ "loan_history": {
+  "en": "These are your loans. Tap a loan to see its details.",
+  "lg": "Zino ze loan zo. Nyiga ku loan okulaba ebigikwatako.",
+  "sw": "Hii ni mikopo yako. Gusa mkopo kuona maelezo yake."
+ },
+ "loan_details": {
+  "en": "These are the details of your loan: the amount, what you have paid and what is left to pay.",
+  "lg": "Bino bye bikwata ku loan yo: ssente ze wewola, z’osasudde, n’ezisigaddeyo okusasula.",
+  "sw": "Haya ni maelezo ya mkopo wako: kiasi, ulicholipa na kilichobaki kulipwa."
+ },
+ "my_loan": {
+  "en": "This shows how much you can borrow and where your loan has reached.",
+  "lg": "Wano olaba ssente z’osobola okwewola n’awo loan yo w’etuuse.",
+  "sw": "Hapa unaona kiasi unachoweza kukopa na hatua ambayo mkopo wako umefikia."
+ },
+ "offer": {
+  "en": "This is your loan offer. Check the amount, the fees and what you will pay back. Then accept it or decline it.",
+  "lg": "Eno ye loan gye tukuwa. Kebera ssente, ebisale, ne ssente z’ojja okusasula. Oluvannyuma gikkirize oba gigaane.",
+  "sw": "Hii ni ofa yako ya mkopo. Angalia kiasi cha mkopo, ada, na jumla utakayorudisha. Kisha kubali au kataa ofa."
+ },
+ "books": {
+  "en": "Keep your books here. Type or say what you sold and what you spent today.",
+  "lg": "Wano w’okuumira ebitabo bya bizinensi yo. Wandiika oba yogera by’otunze ne by’osaasaanyizza leero.",
+  "sw": "Weka hesabu zako hapa. Andika au sema ulichouza na ulichotumia leo."
+ },
+ "books_check": {
+  "en": "Check that each amount is right before you save.",
+  "lg": "Kebera oba nga ssente zonna ntuufu nga tonnatereka.",
+  "sw": "Hakikisha kila kiasi ni sahihi kabla ya kuhifadhi."
+ },
+ "reports": {
+  "en": "This report shows your sales, your expenses and your profit.",
+  "lg": "Lipoota eno eraga by’otunze, by’osaasaanyizza n’amagoba go.",
+  "sw": "Ripoti hii inaonyesha mauzo yako, matumizi yako na faida yako."
+ },
+ "credit": {
+  "en": "This is your credit score. Upload documents and pay on time to improve it.",
+  "lg": "Buno bwe bubonero bwo obwa loan. Teekako ebiwandiiko era osasule mu budde okubwongera.",
+  "sw": "Hii ni alama yako ya mkopo. Pakia hati na ulipe kwa wakati ili kuiboresha."
+ },
+ "credit_upload": {
+  "en": "Take a clear photo of the document, then send it.",
+  "lg": "Kuba ekifaananyi ky’ekiwandiiko ekirabika obulungi, oluvannyuma okisindike.",
+  "sw": "Piga picha inayoonekana vizuri ya hati, kisha uitume."
+ },
+ "help": {
+  "en": "Do you need help? Tap a phone number to call us, or copy our email address.",
+  "lg": "Weetaaga obuyambi? Nyiga ku nnamba y’essimu okutukubira, oba koppa email yaffe.",
+  "sw": "Unahitaji msaada? Gusa namba ya simu kutupigia, au nakili barua pepe yetu."
+ },
+ "profile": {
+  "en": "These are your details. Tap Edit to change your contacts or your next of kin.",
+  "lg": "Bino bye bikukwatako. Nyiga ku Kyusa okukyusa ennamba zo oba omuntu wo ow’okumpi.",
+  "sw": "Haya ni maelezo yako. Gusa Hariri ili kubadilisha mawasiliano yako au ya ndugu yako wa karibu."
+ },
+ "profile_edit": {
+  "en": "Change your contact details or your next of kin, then save.",
+  "lg": "Kyusa ennamba zo oba omuntu wo ow’okumpi, oluvannyuma otereke.",
+  "sw": "Badilisha mawasiliano yako au ya ndugu yako wa karibu, kisha hifadhi."
+ },
+ "startup_home": {
+  "en": "Here you can see your startup's loans, pay a loan or apply for financing.",
+  "lg": "Wano osobola okulaba loan za bizinensi yo, okusasula loan oba okusaba ssente.",
+  "sw": "Hapa unaweza kuona mikopo ya biashara yako, kulipa mkopo au kuomba ufadhili."
+ },
+ "startup_contact": {
+  "en": "Check your startup's contact details. Change what is wrong, then save.",
+  "lg": "Kebera ennamba n’ebirala ebikwata ku bizinensi yo. Kyusa ebikyamu, oluvannyuma otereke.",
+  "sw": "Angalia mawasiliano ya biashara yako. Badilisha yasiyo sahihi, kisha hifadhi."
+ },
+ "eso_home": {
+  "en": "These are the startups you support. Tap Register a startup to add one.",
+  "lg": "Zino ze bizinensi ento z’oyamba. Nyiga ku Wandiisa bizinensi ento okwongerako endala.",
+  "sw": "Hizi ni biashara changa unazosaidia. Gusa Sajili biashara changa ili kuongeza nyingine."
+ },
+ "eso_add": {
+  "en": "Fill in the startup's details and add its documents, then send.",
+  "lg": "Jjuza ebikwata ku bizinensi era oteekeko ebiwandiiko byayo, oluvannyuma osindike.",
+  "sw": "Jaza maelezo ya biashara changa na uongeze hati zake, kisha tuma."
+ },
+ "staff_home": {
+  "en": "Here you can log a trip, plan your week and see your clients and your trips.",
+  "lg": "Wano osobola okuwandiika olugendo, okuteekateeka wiiki yo, n’okulaba bakasitoma bo n’eŋŋendo zo.",
+  "sw": "Hapa unaweza kurekodi safari, kupanga wiki yako na kuona wateja na safari zako."
+ },
+ "my_clients": {
+  "en": "These are your clients. Those who are late to pay come first.",
+  "lg": "Bano be bakasitoma bo. Abaluddewo okusasula be basooka.",
+  "sw": "Hawa ni wateja wako. Waliochelewa kulipa wako mwanzo."
+ },
+ "plan": {
+  "en": "This is your plan for the week: where you will go and who you will see.",
+  "lg": "Eno ye nteekateeka yo eya wiiki: gy’onoogenda n’abantu b’onoolaba.",
+  "sw": "Huu ni mpango wako wa wiki: utakakoenda na utakaoonana nao."
+ },
+ "plan_edit": {
+  "en": "Add each place you will visit and who you will see, then save the plan.",
+  "lg": "Yongerako buli kifo ky’onookyalira n’abantu b’onoolaba, oluvannyuma otereke enteekateeka.",
+  "sw": "Ongeza kila mahali utakapotembelea na utakaoonana nao, kisha hifadhi mpango."
+ },
+ "my_trips": {
+  "en": "These are the trips you logged and the money you spent this month.",
+  "lg": "Zino ze ŋŋendo ze wawandiika ne ssente ze wasaasaanya omwezi guno.",
+  "sw": "Hizi ni safari ulizorekodi na pesa ulizotumia mwezi huu."
+ },
+ "trip_form": {
+  "en": "Fill in where you went, who you saw and what the trip cost, then save.",
+  "lg": "Jjuza gye wagenda, gwe walaba ne ssente ze wasaasaanya, oluvannyuma otereke.",
+  "sw": "Jaza ulikokwenda, uliyeonana naye na gharama ya safari, kisha hifadhi."
+ },
+ "trip_saved": {
+  "en": "Your trip is saved.",
+  "lg": "Olugendo lwo luterekeddwa.",
+  "sw": "Safari yako imehifadhiwa."
+ },
+ "trip_waiting": {
+  "en": "Your trip is kept on this phone. It will be sent when you are online.",
+  "lg": "Olugendo lwo lukuumiddwa ku ssimu eno. Lujja kusindikibwa ng’ofunye yintaneeti.",
+  "sw": "Safari yako imehifadhiwa kwenye simu hii. Itatumwa utakapopata mtandao."
+ }
+}

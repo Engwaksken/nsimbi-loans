@@ -13,6 +13,8 @@ uploads/
 storage/client_documents/
 storage/staff_documents/
 storage/signup/
+# Voice recordings made under admin System > App Voices (served via voice_guide.php)
+storage/voice_guide/
 
 # Quarantined legacy/malicious PHP artifacts found under static-content paths
 **/cgi-bin/

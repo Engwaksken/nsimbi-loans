@@ -1,0 +1,423 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * System > App Voices: save the Sunbird AI access token, choose the woman's
+ * voice for Luganda and Kiswahili, record the mobile app's voice guide and
+ * switch the recordings on for phones. Admins (role 1) only. The token is
+ * stored encrypted and never shown again after saving.
+ */
+
+$phead = 'App Voices';
+require_once __DIR__ . '/db.php';
+require_once dirname(__DIR__) . '/includes/voice_guide.php';
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+if (!isset($_SESSION['logged_in']) || (int)($_SESSION['role'] ?? 0) !== 1) {
+    header('Location: dashboard.php');
+    exit();
+}
+
+if (!function_exists('h')) {
+    function h($value): string
+    {
+        return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
+    }
+}
+
+$csrf = $_SESSION['voice_csrf'] ??= bin2hex(random_bytes(32));
+
+/* ---------- Listening ---------- */
+if (isset($_GET['play'])) {
+    session_write_close();
+    voice_send_file(is_string($_GET['play']) ? $_GET['play'] : '', 'private, max-age=3600');
+}
+
+/* ---------- Actions ---------- */
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = (string)($_POST['action'] ?? '');
+    $lang = (string)($_POST['lang'] ?? '');
+    $validCsrf = hash_equals($csrf, (string)($_POST['csrf_token'] ?? ''));
+
+    // Called by the page's script, one recording at a time.
+    if ($action === 'record' || $action === 'sample') {
+        session_write_close(); // other admin pages must not wait for Sunbird
+        set_time_limit(240);
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            if (!$validCsrf) {
+                throw new VoiceTokenException('Your session expired. Reload the page and try again.');
+            }
+            $made = $action === 'sample'
+                ? ['file' => voice_sample($conn, $lang, (string)($_POST['voice'] ?? ''))]
+                : voice_record($conn, $lang, (string)($_POST['prompt'] ?? ''));
+            echo json_encode(['ok' => true] + $made);
+        } catch (Throwable $e) {
+            $known = $e instanceof RuntimeException && !($e instanceof mysqli_sql_exception);
+            if (!$known) {
+                error_log('voice_settings.php: ' . $e->getMessage());
+            }
+            echo json_encode([
+                'ok' => false,
+                'message' => $known ? $e->getMessage() : 'Something went wrong on the server. See the error log.',
+                'retry' => $e instanceof AiBusyException,
+                'stop' => $e instanceof VoiceTokenException,
+            ]);
+        }
+        exit;
+    }
+
+    $flash = ['Saved.', 'success'];
+    try {
+        if (!$validCsrf) {
+            throw new RuntimeException('Your session expired. Please try again.');
+        }
+        switch ($action) {
+            case 'token_save':
+                voice_token_save($conn, (string)($_POST['token'] ?? ''));
+                $flash[0] = 'Sunbird accepted the token and it is saved. Now listen to the voices and choose one.';
+                break;
+            case 'token_test':
+                voice_token_check(voice_token($conn));
+                $flash[0] = 'The token works.';
+                break;
+            case 'token_delete':
+                voice_token_delete($conn);
+                $flash[0] = 'Token removed. Recordings already made still work.';
+                break;
+            case 'choose':
+                voice_choose($conn, $lang, (string)($_POST['voice'] ?? ''));
+                $flash[0] = VOICE_LANGUAGES[$lang]['label'] . ' voice chosen. Earlier recordings stay in use until you record again.';
+                break;
+            case 'live':
+                $on = ($_POST['on'] ?? '') === '1';
+                voice_setting_set($conn, 'live', $on ? '1' : '0');
+                $flash[0] = $on
+                    ? 'Phones now use these recordings. They pick them up when the app is next opened.'
+                    : 'Switched off. Phones go back to their own voice when the app is next opened.';
+                break;
+            default:
+                throw new RuntimeException('Unknown action.');
+        }
+    } catch (Throwable $e) {
+        $flash = [$e->getMessage(), 'error'];
+    }
+    $_SESSION['voice_flash'] = $flash;
+    header('Location: voice_settings.php');
+    exit;
+}
+
+/* ---------- View ---------- */
+[$flashMsg, $flashType] = $_SESSION['voice_flash'] ?? ['', ''];
+unset($_SESSION['voice_flash']);
+
+$pageError = '';
+$last4 = '';
+$expiry = null;
+$live = false;
+$recordings = $missing = $chosen = [];
+try {
+    $last4 = voice_setting($conn, 'token_last4');
+    if ($last4 !== '') {
+        try {
+            $expiry = voice_token_expiry(voice_token($conn));
+        } catch (VoiceTokenException $e) {
+            $pageError = $e->getMessage();
+        }
+    }
+    $live = voice_is_live($conn);
+    $recordings = voice_recordings($conn);
+    foreach (array_keys(VOICE_LANGUAGES) as $lang) {
+        $chosen[$lang] = voice_chosen($conn, $lang);
+        $missing[$lang] = voice_missing($conn, $lang);
+    }
+} catch (Throwable $e) {
+    $pageError = 'Could not load the voice settings: ' . $e->getMessage();
+}
+$secretMissing = (string)(getenv('APP_KEY') ?: getenv('JWT_SECRET') ?: '') === '';
+$prompts = voice_prompts();
+
+require "nav-head.php";
+?>
+
+<style>
+.vg-page { padding: 1rem; }
+.vg-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 1.1rem; margin-bottom: 1rem; }
+.vg-card h5 { font-weight: 800; margin: 0 0 .25rem; }
+.vg-note { border-radius: 10px; padding: .7rem 1rem; margin-bottom: 1rem; border: 1px solid; }
+.vg-note.success { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
+.vg-note.error { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
+.vg-note.warn { background: #fffbeb; color: #92400e; border-color: #fde68a; }
+.vg-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }
+.vg-row form { margin: 0; }
+.vg-field { flex: 1 1 260px; }
+.vg-field label { font-weight: 700; font-size: .85rem; display: block; margin-bottom: .25rem; }
+.vg-field input { width: 100%; border: 1px solid #d1d5db; border-radius: 10px; padding: .55rem .7rem; }
+.vg-voices { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .8rem; margin: .8rem 0; }
+.vg-voice { border: 1px solid #e5e7eb; border-radius: 12px; padding: .8rem; display: flex; flex-direction: column; gap: .5rem; }
+.vg-voice.on { border-color: #16a34a; box-shadow: 0 0 0 2px rgba(22,163,74,.15); }
+.vg-voice form { margin: 0; }
+.vg-bar { height: 10px; border-radius: 999px; background: #e5e7eb; overflow: hidden; margin: .5rem 0; }
+.vg-bar span { display: block; height: 100%; background: #16a34a; transition: width .3s; }
+.vg-badge { font-size: .72rem; font-weight: 700; border-radius: 999px; padding: .15rem .6rem; white-space: nowrap; background: #f1f5f9; color: #475569; }
+.vg-badge.ok { background: #dcfce7; color: #166534; }
+.vg-badge.listen { background: #fef3c7; color: #92400e; }
+.vg-scroll { max-height: 480px; overflow: auto; margin-top: .8rem; }
+.vg-scroll td { vertical-align: middle; }
+.vg-scroll small { color: #64748b; display: block; }
+</style>
+
+<div class="container-fluid vg-page">
+    <?php if ($flashMsg !== ''): ?><div class="vg-note <?= h($flashType) ?>" role="status"><?= h($flashMsg) ?></div><?php endif; ?>
+    <?php if ($pageError !== ''): ?><div class="vg-note error"><?= h($pageError) ?></div><?php endif; ?>
+    <?php if ($secretMissing): ?>
+        <div class="vg-note warn">Add <code>APP_KEY=</code> with a long random value to the server <code>.env</code> file before saving the token. It is used to encrypt it.</div>
+    <?php endif; ?>
+    <div class="vg-note error" id="vgError" role="alert" hidden></div>
+
+    <div class="vg-card">
+        <h5><i class="fas fa-key text-primary me-2"></i>1. Sunbird access token</h5>
+        <p class="text-muted">
+            Sunbird AI makes the Luganda and Kiswahili voices. Create an account and an access token at
+            <a href="https://api.sunbird.ai/keys" target="_blank" rel="noopener">api.sunbird.ai/keys</a>, then paste it here.
+            It is stored encrypted on this server and is never sent to phones.
+        </p>
+        <div class="vg-row">
+            <form method="post" class="vg-row" style="flex:1 1 420px">
+                <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+                <input type="hidden" name="action" value="token_save">
+                <div class="vg-field">
+                    <label for="vgToken">Access token</label>
+                    <input id="vgToken" name="token" type="password" autocomplete="new-password" required
+                           placeholder="<?= $last4 !== '' ? 'Saved, ends in ' . h($last4) . '. Paste a new one to replace it' : '' ?>">
+                </div>
+                <button class="btn btn-primary" type="submit"><i class="fas fa-save me-1"></i>Check and save</button>
+            </form>
+            <?php if ($last4 !== ''): ?>
+                <form method="post">
+                    <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+                    <button class="btn btn-outline-primary" name="action" value="token_test" type="submit"><i class="fas fa-plug me-1"></i>Test</button>
+                </form>
+                <form method="post" onsubmit="return confirm('Remove the saved token? Recordings already made still work.');">
+                    <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+                    <button class="btn btn-outline-danger" name="action" value="token_delete" type="submit"><i class="fas fa-trash me-1"></i>Remove</button>
+                </form>
+            <?php endif; ?>
+        </div>
+        <?php if ($expiry !== null): ?>
+            <small class="text-muted d-block mt-2">
+                <?= $expiry < time() ? 'This token stopped working on ' : 'This token works until ' ?><?= h(date('d M Y H:i', $expiry)) ?>.
+                It is only needed while recording.
+            </small>
+        <?php endif; ?>
+    </div>
+
+    <?php foreach (VOICE_LANGUAGES as $lang => $info): ?>
+        <?php
+        $total = count(array_filter($prompts, static fn($p) => $p[$lang] !== ''));
+        $left = $missing[$lang] ?? [];
+        $ready = $total - count($left);
+        ?>
+        <div class="vg-card" data-lang="<?= h($lang) ?>" data-total="<?= $total ?>" data-missing="<?= h(json_encode($left)) ?>">
+            <h5><i class="fas fa-microphone text-primary me-2"></i><?= $lang === 'lg' ? 2 : 3 ?>. <?= h($info['label']) ?></h5>
+            <p class="text-muted mb-0">Listen first (the first time can take a minute), choose the voice, then record. Keep this page open while it records.</p>
+            <div class="vg-voices">
+                <?php foreach ($info['voices'] as $voice): ?>
+                    <?php $on = ($chosen[$lang] ?? '') === $voice; ?>
+                    <div class="vg-voice<?= $on ? ' on' : '' ?>">
+                        <div class="d-flex justify-content-between"><strong><?= h($voice) ?></strong><?php if ($on): ?><span class="vg-badge ok">Chosen</span><?php endif; ?></div>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary" data-sample="<?= h($voice) ?>" <?= $last4 === '' ? 'disabled' : '' ?>><i class="fas fa-play me-1"></i>Listen</button>
+                            <?php if (!$on): ?>
+                                <form method="post">
+                                    <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+                                    <input type="hidden" name="action" value="choose">
+                                    <input type="hidden" name="lang" value="<?= h($lang) ?>">
+                                    <button class="btn btn-sm btn-success" name="voice" value="<?= h($voice) ?>" type="submit">Choose</button>
+                                </form>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <div class="vg-bar"><span style="width:<?= $total ? round($ready / $total * 100) : 0 ?>%"></span></div>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <span class="vg-count"><?= $ready ?> of <?= $total ?> recorded</span>
+                <button type="button" class="btn btn-sm btn-primary vg-all" <?= $last4 === '' || !$left ? 'disabled' : '' ?>><i class="fas fa-microphone me-1"></i>Record what is missing</button>
+                <button type="button" class="btn btn-sm btn-outline-danger vg-stop" hidden><i class="fas fa-stop me-1"></i>Stop</button>
+            </div>
+            <details class="mt-2">
+                <summary>Listen to each recording</summary>
+                <div class="vg-scroll">
+                    <table class="table table-sm">
+                        <thead><tr><th>Words</th><th>State</th><th></th></tr></thead>
+                        <tbody>
+                        <?php foreach ($prompts as $key => $words): ?>
+                            <?php
+                            if ($words[$lang] === '') {
+                                continue;
+                            }
+                            $r = $recordings[$lang][$key] ?? null;
+                            $stale = in_array((string)$key, $left, true);
+                            $check = $r && !$stale && (int)$r['needs_listen'] === 1;
+                            ?>
+                            <tr data-prompt="<?= h($key) ?>">
+                                <td><?= h($words[$lang]) ?><small><?= h($words['en']) ?></small></td>
+                                <td><span class="vg-badge <?= $check ? 'listen' : ($r && !$stale ? 'ok' : '') ?>"><?=
+                                    !$r ? 'Not recorded' : ($stale ? 'Old: record again' : ($check ? 'Check this one' : 'Recorded'))
+                                ?></span></td>
+                                <td class="text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-light vg-play" data-file="<?= h($r['file'] ?? '') ?>" <?= $r ? '' : 'disabled' ?> title="Listen" aria-label="Listen"><i class="fas fa-play"></i></button>
+                                    <button type="button" class="btn btn-sm btn-light vg-one" <?= $last4 === '' ? 'disabled' : '' ?> title="Record again" aria-label="Record again"><i class="fas fa-redo"></i></button>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        </div>
+    <?php endforeach; ?>
+
+    <div class="vg-card">
+        <h5><i class="fas fa-mobile-alt text-primary me-2"></i>4. Use in the app
+            <span class="vg-badge <?= $live ? 'ok' : '' ?>"><?= $live ? 'On' : 'Off' ?></span></h5>
+        <p class="text-muted">
+            When this is on, phones download and play these recordings. Anything not recorded, or whose words are different in the
+            installed app, is read by the phone's own voice. This needs version 1.0.8 of the app or later.
+        </p>
+        <?php if (!$live): ?>
+            <p class="text-muted">Before switching on, ask Sunbird to confirm that their voices may be used in a commercial app, and have the words checked by fluent speakers.</p>
+        <?php endif; ?>
+        <form method="post">
+            <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+            <input type="hidden" name="action" value="live">
+            <button class="btn <?= $live ? 'btn-outline-danger' : 'btn-success' ?>" name="on" value="<?= $live ? '0' : '1' ?>" type="submit"><?= $live ? 'Switch off' : 'Switch on for phones' ?></button>
+        </form>
+    </div>
+</div>
+
+<script>
+(function () {
+    var csrf = <?= json_encode($csrf) ?>;
+    var hasToken = <?= $last4 !== '' ? 'true' : 'false' ?>;
+    var player = new Audio();
+    var busy = false;
+    var errorBox = document.getElementById('vgError');
+
+    function fail(message) {
+        errorBox.textContent = message;
+        errorBox.hidden = !message;
+        if (message) errorBox.scrollIntoView({ block: 'nearest' });
+    }
+    function play(file) {
+        player.src = 'voice_settings.php?play=' + encodeURIComponent(file);
+        player.play().catch(function (e) {
+            // Browsers refuse sound that starts long after the click.
+            fail(e.name === 'NotAllowedError' ? 'It is ready. Press Listen again to hear it.' : 'This browser could not play the recording.');
+        });
+    }
+    function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    // Sunbird can be busy or slow to start: try a few times before giving up.
+    async function send(fields, stopped) {
+        for (var attempt = 1; ; attempt++) {
+            var data;
+            try {
+                var body = new FormData();
+                body.append('csrf_token', csrf);
+                Object.keys(fields).forEach(function (k) { body.append(k, fields[k]); });
+                var res = await fetch('voice_settings.php', { method: 'POST', body: body, credentials: 'same-origin' });
+                data = await res.json();
+            } catch (e) {
+                data = { ok: false, retry: true, message: 'No usable answer from the server. You may need to sign in again.' };
+            }
+            if (data.ok || !data.retry || attempt === 4 || (stopped && stopped())) return data;
+            await wait(attempt * 8000);
+        }
+    }
+    function setBusy(on) {
+        busy = on;
+        document.querySelectorAll('.vg-one, [data-sample]').forEach(function (b) { b.disabled = on || !hasToken; });
+        document.querySelectorAll('[data-lang]').forEach(function (card) {
+            card.querySelector('.vg-all').disabled = on || !hasToken || !JSON.parse(card.dataset.missing).length;
+        });
+    }
+    window.addEventListener('beforeunload', function (e) { if (busy) e.preventDefault(); });
+
+    document.querySelectorAll('[data-lang]').forEach(function (card) {
+        var lang = card.dataset.lang, total = +card.dataset.total, stop = false;
+        var stopBtn = card.querySelector('.vg-stop');
+
+        async function record(key) {
+            var row = card.querySelector('[data-prompt="' + key + '"]'), badge = row.querySelector('.vg-badge');
+            var before = [badge.className, badge.textContent];
+            badge.className = 'vg-badge';
+            badge.textContent = 'Recording…';
+            var d = await send({ action: 'record', lang: lang, prompt: key }, function () { return stop; });
+            if (!d.ok) {
+                badge.className = before[0];
+                badge.textContent = before[1];
+                return d;
+            }
+            badge.className = 'vg-badge ' + (d.needs_listen ? 'listen' : 'ok');
+            badge.textContent = d.needs_listen ? 'Check this one' : 'Recorded';
+            var btn = row.querySelector('.vg-play');
+            btn.dataset.file = d.file;
+            btn.disabled = false;
+            var left = JSON.parse(card.dataset.missing).filter(function (k) { return k !== key; });
+            card.dataset.missing = JSON.stringify(left);
+            card.querySelector('.vg-count').textContent = (total - left.length) + ' of ' + total + ' recorded';
+            card.querySelector('.vg-bar span').style.width = ((total - left.length) / total * 100) + '%';
+            return d;
+        }
+
+        card.querySelector('.vg-all').addEventListener('click', async function () {
+            var failed = 0, message = '';
+            stop = false;
+            fail('');
+            setBusy(true);
+            stopBtn.hidden = false;
+            stopBtn.disabled = false;
+            var keys = JSON.parse(card.dataset.missing);
+            for (var i = 0; i < keys.length && !stop; i++) {
+                var d = await record(keys[i]);
+                if (!d.ok) {
+                    failed++;
+                    message = d.message;
+                    if (d.stop || failed === 3) break; // the rest would fail the same way
+                }
+            }
+            stopBtn.hidden = true;
+            setBusy(false);
+            if (failed) fail(failed + ' could not be recorded. ' + message);
+        });
+        stopBtn.addEventListener('click', function () { stop = true; stopBtn.disabled = true; });
+
+        card.addEventListener('click', async function (e) {
+            var b = e.target.closest('button');
+            if (!b || b.disabled) return;
+            if (b.classList.contains('vg-play')) return play(b.dataset.file);
+            var one = b.classList.contains('vg-one');
+            if (!one && !b.dataset.sample) return;
+            stop = false;
+            fail('');
+            setBusy(true);
+            var d;
+            if (one) {
+                d = await record(b.closest('tr').dataset.prompt);
+            } else {
+                var label = b.innerHTML;
+                b.textContent = 'Preparing…';
+                d = await send({ action: 'sample', lang: lang, voice: b.dataset.sample });
+                b.innerHTML = label;
+            }
+            setBusy(false);
+            if (d.ok) play(d.file); else fail(d.message);
+        });
+    });
+})();
+</script>
+
+<?php require "footer.php"; ?>
