@@ -1,0 +1,92 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Checks Loans > Payouts to Check (includes/payout_check.php).
+ *
+ *   DB_HOST=127.0.0.1 DB_PORT=3399 DB_USER=root DB_NAME=payout_test php tests/payout_check_test.php
+ *
+ * It DROPS and creates tables, so it only runs when DB_NAME contains "test".
+ * Exit code 0 means every check passed.
+ */
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+$dbName = (string)(getenv('DB_NAME') ?: '');
+if (!str_contains(strtolower($dbName), 'test')) {
+    fwrite(STDERR, "Refusing to run: DB_NAME must contain \"test\".\n");
+    exit(2);
+}
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+$conn = new mysqli((string)(getenv('DB_HOST') ?: '127.0.0.1'), (string)getenv('DB_USER'), (string)(getenv('DB_PASS') ?: ''), $dbName, (int)(getenv('DB_PORT') ?: 3306));
+$conn->set_charset('utf8mb4');
+$conn->query('DROP TABLE IF EXISTS loan, payments, loan_topup_requests, loan_audit_trail');
+$conn->query('CREATE TABLE loan (id INT PRIMARY KEY, client_id INT, amount DECIMAL(14,2), loan_balance DECIMAL(14,2), outstanding_balance DECIMAL(14,2),
+    status VARCHAR(30), datetime DATETIME, due_date DATETIME, sur_charge DECIMAL(15,2) NOT NULL DEFAULT 0, penalty_periods_charged INT NOT NULL DEFAULT 0,
+    penalty_last_at DATETIME NULL, disbursed_at DATETIME NULL, disbursed_by INT NULL, disbursement_method VARCHAR(30) NULL,
+    disbursement_reference VARCHAR(60) NULL, disbursement_notes TEXT NULL) ENGINE=InnoDB');
+$conn->query('CREATE TABLE payments (id INT AUTO_INCREMENT PRIMARY KEY, loan_id INT, amount DECIMAL(14,2), status VARCHAR(20)) ENGINE=InnoDB');
+$conn->query('CREATE TABLE loan_topup_requests (id INT AUTO_INCREMENT PRIMARY KEY, loan_id INT, status VARCHAR(20)) ENGINE=InnoDB');
+$conn->query('CREATE TABLE loan_audit_trail (id INT AUTO_INCREMENT PRIMARY KEY, loan_id INT, actor_id INT, actor_role INT, action VARCHAR(50),
+    comments TEXT, reason TEXT, old_status VARCHAR(30), new_status VARCHAR(30), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB');
+$conn->query("INSERT INTO loan (id, client_id, amount, loan_balance, outstanding_balance, status, datetime, due_date, sur_charge, penalty_periods_charged, disbursed_at) VALUES
+    (1, 1, 1000, 1100, 1100, 'OUTSTANDING', '2026-10-01 09:00:00', '2026-11-01', 0, 0, NULL),
+    (2, 1, 1000, 1150, 1150, 'OVERDUE',     '2026-10-01 09:00:00', '2026-11-01', 50, 1, NULL),
+    (3, 1, 1000, 600, 600,   'OUTSTANDING', '2026-10-01 09:00:00', '2026-11-01', 0, 0, NULL),
+    (4, 1, 1000, 1100, 1100, 'OUTSTANDING', '2026-10-01 09:00:00', '2026-11-01', 0, 0, '2026-10-02'),
+    (5, 1, 1000, 1100, 1100, 'APPROVED',    '2026-10-01 09:00:00', '2026-11-01', 0, 0, NULL),
+    (6, 1, 1000, 0, 0,       'CLEARED',     '2026-10-01 09:00:00', '2026-11-01', 0, 0, NULL),
+    (7, 1, 1000, 1100, 1100, 'OUTSTANDING', '2026-10-01 09:00:00', '2026-11-01', 0, 0, NULL)");
+$conn->query("INSERT INTO payments (loan_id, amount, status) VALUES (2, 100, 'REJECTED'), (3, 500, 'SUCCESSFUL')");
+$conn->query("INSERT INTO loan_topup_requests (loan_id, status) VALUES (7, 'DISBURSED')");
+
+require dirname(__DIR__) . '/includes/payout_check.php';
+
+$failed = 0;
+function check(string $what, bool $ok, mixed $got = null): void
+{
+    global $failed;
+    echo ($ok ? '  ok   ' : '  FAIL ') . $what . ($ok ? '' : ' - got ' . json_encode($got)) . "\n";
+    $failed += $ok ? 0 : 1;
+}
+function refused(callable $f): bool
+{
+    try {
+        $f();
+        return false;
+    } catch (DomainException) {
+        return true;
+    }
+}
+$loan = static fn(int $id): array => $conn->query("SELECT * FROM loan WHERE id = {$id}")->fetch_assoc();
+$confirm = static fn(int $id, string $date, string $method = 'cash') => payout_confirm($conn, $id, 6, 6, $date, $method, '', '');
+$back = static fn(int $id, string $reason = 'Not in the bank statement') => payout_move_back($conn, $id, 6, 6, $reason);
+
+check('lists only loans being repaid with no payout', payout_unrecorded_count($conn) === 4, payout_unrecorded_count($conn));
+
+echo "Sent\n";
+check('date, method and order are checked', refused(fn() => $confirm(1, '')) && refused(fn() => $confirm(1, '2026-02-31'))
+    && refused(fn() => $confirm(1, date('Y-m-d', strtotime('+2 days')))) && refused(fn() => $confirm(1, '2026-09-30')) && refused(fn() => $confirm(1, '2026-10-02', 'magic')));
+$confirm(1, '2026-10-02');
+$l = $loan(1);
+check('payout recorded, the rest unchanged', $l['disbursed_at'] === '2026-10-02 00:00:00' && $l['disbursement_method'] === 'cash' && (int)$l['disbursed_by'] === 6
+    && $l['status'] === 'OUTSTANDING' && (float)$l['loan_balance'] === 1100.0 && str_starts_with($l['due_date'], '2026-11-01'), $l);
+check('cannot be answered twice', refused(fn() => $confirm(1, '2026-10-03')) && refused(fn() => $back(1)));
+
+echo "Not sent\n";
+check('a reason is needed', refused(fn() => $back(2, '')));
+$back(2);
+$l = $loan(2);
+check('back to approved, penalty taken off', $l['status'] === 'APPROVED' && (float)$l['loan_balance'] === 1100.0 && (float)$l['outstanding_balance'] === 1100.0
+    && (float)$l['sur_charge'] === 0.0 && (int)$l['penalty_periods_charged'] === 0, $l);
+check('refused with repayments', refused(fn() => $back(3)) && $loan(3)['status'] === 'OUTSTANDING');
+check('refused after a paid top-up', refused(fn() => $back(7)) && $loan(7)['status'] === 'OUTSTANDING');
+check('refused for approved, cleared and recorded loans', refused(fn() => $back(4)) && refused(fn() => $back(5)) && refused(fn() => $back(6)));
+
+$audit = $conn->query('SELECT loan_id, action, old_status, new_status FROM loan_audit_trail ORDER BY id')->fetch_all(MYSQLI_NUM);
+check('both answers are in the audit trail', $audit == [[1, 'payout_confirmed', 'OUTSTANDING', 'OUTSTANDING'], [2, 'payout_not_made', 'OVERDUE', 'APPROVED']], $audit);
+
+echo $failed ? "{$failed} failed\n" : "All passed\n";
+exit($failed ? 1 : 0);

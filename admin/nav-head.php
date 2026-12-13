@@ -80,6 +80,16 @@ try {
 } catch (Throwable $ignored) {
 }
 
+// Loans being repaid with no payout recorded (older approvals skipped that step).
+$count_payouts = 0;
+if (in_array((int)$role, [1, 6], true)) {
+    try {
+        require_once dirname(__DIR__) . '/includes/payout_check.php';
+        $count_payouts = payout_unrecorded_count($conn);
+    } catch (Throwable $ignored) {
+    }
+}
+
 $cp = basename($_SERVER['PHP_SELF']);
 // The approved loans list is a filter of All Loans with its own menu entry.
 if ($cp === 'loans.php' && ($_GET['filter'] ?? '') === 'approved') $cp = 'loans.php?filter=approved';
@@ -198,6 +208,7 @@ $navSections = [
     ...((int)$role === 2 ? [['officer_topup_requests.php', 'fa-plus-circle', 'Top-Up Reviews', $count_topups_officer, 'red']] : []),
     ['payment_slips.php', 'fa-receipt', 'Payment Slips', $payment_slips_pending, 'red', ['payment_slip_file.php']],
     ...((int)$role === 6 ? [['disbursement.php', 'fa-hand-holding-usd', 'Disbursement']] : []),
+    ...($count_payouts > 0 || $cp === 'payout_check.php' ? [['payout_check.php', 'fa-search-dollar', 'Payouts to Check', $count_payouts, 'red']] : []),
     ['outstanding.php', 'fa-exclamation-circle', 'Outstanding'],
     ['overdue.php', 'fa-clock', 'Overdue'],
     ['cleared.php', 'fa-check-circle', 'Cleared'],
