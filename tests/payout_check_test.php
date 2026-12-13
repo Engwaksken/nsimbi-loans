@@ -88,5 +88,16 @@ check('refused for approved, cleared and recorded loans', refused(fn() => $back(
 $audit = $conn->query('SELECT loan_id, action, old_status, new_status FROM loan_audit_trail ORDER BY id')->fetch_all(MYSQLI_NUM);
 check('both answers are in the audit trail', $audit == [[1, 'payout_confirmed', 'OUTSTANDING', 'OUTSTANDING'], [2, 'payout_not_made', 'OVERDUE', 'APPROVED']], $audit);
 
+echo "Several at once\n";
+$conn->query("INSERT INTO loan (id, client_id, amount, loan_balance, outstanding_balance, status, datetime, due_date) VALUES
+    (11, 1, 1000, 1100, 1100, 'OUTSTANDING', '2026-10-01', '2026-11-01'), (12, 1, 1000, 1100, 1100, 'OVERDUE', '2026-10-20', '2026-11-01'),
+    (13, 1, 1000, 1100, 1100, 'OUTSTANDING', '2026-10-01', '2026-11-01')");
+[$saved, $refused] = payout_answer_each([11, 12, 13], static fn(int $id) => $confirm($id, '2026-10-05'));
+check('one refused does not stop the rest', $saved === [11, 13] && array_keys($refused) === [12] && $loan(12)['disbursed_at'] === null && $loan(13)['disbursed_at'] !== null, [$saved, $refused]);
+check('each gets its own reference', $loan(11)['disbursement_reference'] === 'DISB-11-20261005' && $loan(13)['disbursement_reference'] === 'DISB-13-20261005');
+check('the summary names both', str_contains(payout_summary($saved, $refused, 'Payout recorded for'), '2 loans: #11, #13. 1 not saved: #12 - '), payout_summary($saved, $refused, 'Payout recorded for'));
+$_POST = ['loan_ids' => ['3', '3', '-1', 'x', ['9'], '7']];
+check('posted ids are cleaned', payout_posted_ids() === [3, 7], payout_posted_ids());
+
 echo $failed ? "{$failed} failed\n" : "All passed\n";
 exit($failed ? 1 : 0);

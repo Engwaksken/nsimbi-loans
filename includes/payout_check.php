@@ -140,3 +140,57 @@ function payout_move_back(mysqli $conn, int $loanId, int $actorId, int $role, st
         throw $e;
     }
 }
+
+/** Ids ticked on the page, or the one loan answered in its own row: unique, positive, at most 100. */
+function payout_posted_ids(): array
+{
+    $raw = $_POST['loan_ids'] ?? [$_POST['loan_id'] ?? 0];
+    $ids = array_filter(array_map(static fn($v): int => is_scalar($v) ? (int)$v : 0, is_array($raw) ? $raw : []), static fn(int $id): bool => $id > 0);
+    return array_slice(array_values(array_unique($ids)), 0, 100);
+}
+
+/**
+ * Gives the same answer for several loans. Each is saved on its own, so one
+ * that is refused does not stop the rest.
+ *
+ * @param callable(int): void $answer
+ * @return array{0: list<int>, 1: array<int, string>} loans saved, and why others were not
+ */
+function payout_answer_each(array $ids, callable $answer): array
+{
+    $saved = $refused = [];
+    foreach ($ids as $id) {
+        try {
+            $answer($id);
+            $saved[] = $id;
+        } catch (DomainException $e) {
+            $refused[$id] = $e->getMessage();
+        } catch (Throwable $e) {
+            error_log("Payout check, loan #{$id}: " . $e->getMessage());
+            $refused[$id] = 'It could not be saved. Please try again.';
+        }
+    }
+    return [$saved, $refused];
+}
+
+/** "Payout recorded for 3 loans: #1, #2, #5. 1 not saved: #4 - reason" */
+function payout_summary(array $saved, array $refused, string $done): string
+{
+    $parts = [];
+    if ($saved) {
+        $parts[] = $done . ' ' . (count($saved) === 1 ? 'loan' : count($saved) . ' loans:') . ' #' . implode(', #', $saved) . '.';
+    }
+    if ($refused) {
+        $reasons = array_unique($refused);
+        if (count($reasons) === 1 && !$saved) {
+            $parts[] = reset($reasons); // the same problem for all, e.g. a wrong date
+        } else {
+            $lines = [];
+            foreach ($refused as $id => $why) {
+                $lines[] = "#{$id} - {$why}";
+            }
+            $parts[] = count($refused) . ' not saved: ' . implode(' ', $lines);
+        }
+    }
+    return implode(' ', $parts);
+}

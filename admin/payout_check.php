@@ -26,7 +26,7 @@ $show = in_array($_GET['show'] ?? '', ['paid', 'unpaid'], true) ? $_GET['show'] 
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $text = static fn(string $key, int $max): string => mb_substr(trim(is_string($_POST[$key] ?? null) ? $_POST[$key] : ''), 0, $max);
-    $loanId = (int)($_POST['loan_id'] ?? 0);
+    $ids = payout_posted_ids();
     try {
         if (!$canAnswer) {
             throw new DomainException('Only accountants can answer for a payout.');
@@ -34,20 +34,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!hash_equals($csrf, $text('csrf_token', 128))) {
             throw new DomainException('Your session expired. Please try again.');
         }
+        if (!$ids) {
+            throw new DomainException('Select at least one loan.');
+        }
         if ($text('action', 20) === 'confirm') {
-            payout_confirm($conn, $loanId, $actorId, $role, $text('date', 10), $text('method', 30), $text('reference', 60), $text('notes', 500));
-            $flash = ["Payout recorded for loan #{$loanId}.", 'success'];
+            $done = 'Payout recorded for';
+            [$saved, $refused] = payout_answer_each($ids, static fn(int $id) => payout_confirm($conn, $id, $actorId, $role,
+                $text('date', 10), $text('method', 30), $text('reference', 60), $text('notes', 500)));
         } elseif ($text('action', 20) === 'move_back') {
-            payout_move_back($conn, $loanId, $actorId, $role, $text('reason', 500));
-            $flash = ["Loan #{$loanId} moved back to Approved - Pending Disbursement.", 'success'];
+            $done = 'Moved back to Approved - Pending Disbursement:';
+            [$saved, $refused] = payout_answer_each($ids, static fn(int $id) => payout_move_back($conn, $id, $actorId, $role, $text('reason', 500)));
         } else {
             throw new DomainException('Unknown action.');
         }
+        $flash = [payout_summary($saved, $refused, $done), !$refused ? 'success' : ($saved ? 'warning' : 'danger')];
     } catch (DomainException $e) {
         $flash = [$e->getMessage(), 'danger'];
-    } catch (Throwable $e) {
-        error_log('payout_check.php: ' . $e->getMessage());
-        $flash = ['It could not be saved. Please try again.', 'danger'];
     }
     $_SESSION['payout_flash'] = $flash;
     header('Location: payout_check.php?' . http_build_query(['show' => $show, 'page' => max(1, (int)($_GET['page'] ?? 1))]), true, 303);
@@ -97,6 +99,10 @@ $self = 'payout_check.php?' . http_build_query(['show' => $show, 'page' => $page
 .pc-scroll .pc-answer-row > td { background: #f8fafc; white-space: normal; }
 .pc-answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: .8rem; max-width: 900px; }
 .pc-answers form { border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; padding: .8rem 1rem; }
+.pc-bulk { border: 1px solid #bfdbfe; border-radius: 14px; background: #eff6ff; padding: .7rem 1rem; margin-bottom: 1rem; }
+.pc-answers[hidden] { display: none; }
+.pc-bulk-head { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; justify-content: space-between; }
+#pcBulkForms { margin-top: .8rem; }
 .pc-answers label { display: block; font-size: .82rem; font-weight: 600; margin: .6rem 0 .2rem; }
 </style>
 
@@ -148,10 +154,51 @@ $self = 'payout_check.php?' . http_build_query(['show' => $show, 'page' => $page
 <?php if (!$loans): ?>
     <div class="card"><div class="card-body"><div class="empty-state"><i class="fas fa-check-circle"></i><h3>Nothing to check</h3><p>Every loan in this list has a payout recorded.</p></div></div></div>
 <?php else: ?>
+<?php if ($canAnswer): ?>
+<div class="pc-bulk" id="pcBulk" hidden>
+    <div class="pc-bulk-head">
+        <span role="status"><i class="fas fa-check-square"></i> <strong id="pcCount"></strong></span>
+        <span class="d-flex gap-2">
+            <button type="button" class="btn btn-ghost btn-sm" id="pcClear">Clear</button>
+            <button type="button" class="btn btn-primary btn-sm" data-answer="pcBulkForms" data-label="Answer selected" aria-controls="pcBulkForms" aria-expanded="false">Answer selected</button>
+        </span>
+    </div>
+    <div class="pc-answers" id="pcBulkForms" hidden>
+        <form method="post" action="<?= h($self) ?>" data-bulk="Record this payout date and method for">
+            <strong>The money was sent</strong>
+            <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+            <input type="hidden" name="action" value="confirm">
+            <label for="dateAll">Date sent (the same for all selected)</label>
+            <input id="dateAll" class="form-control" type="date" name="date" required max="<?= date('Y-m-d') ?>">
+            <label for="methodAll">How it was sent</label>
+            <select id="methodAll" class="form-select" name="method" required>
+                <option value="">Select...</option>
+                <?php foreach (PAYOUT_METHODS as $key => $label): ?><option value="<?= $key ?>"><?= $label ?></option><?php endforeach; ?>
+            </select>
+            <label for="refAll">Reference (optional, only if they share one)</label>
+            <input id="refAll" class="form-control" name="reference" maxlength="60">
+            <label for="notesAll">Notes (optional)</label>
+            <input id="notesAll" class="form-control" name="notes" maxlength="500">
+            <p class="text-muted fs-sm mt-2">Balances and due dates stay the same. Clients are not emailed.</p>
+            <button class="btn btn-success btn-sm" type="submit">Record payouts</button>
+        </form>
+        <form method="post" action="<?= h($self) ?>" data-bulk="Move back to Approved - Pending Disbursement:">
+            <strong>The money was not sent</strong>
+            <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+            <input type="hidden" name="action" value="move_back">
+            <label for="reasonAll">How you know (the same for all selected)</label>
+            <input id="reasonAll" class="form-control" name="reason" required maxlength="500">
+            <p class="text-muted fs-sm mt-2">The loans go back to Approved - Pending Disbursement and late penalties are removed. Loans with repayments are skipped.</p>
+            <button class="btn btn-warning btn-sm" type="submit">Move back</button>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
 <div class="card mb-3"><div class="card-body no-pad"><div class="pc-scroll">
 <table class="table">
     <thead>
         <tr>
+            <?php if ($canAnswer): ?><th><input type="checkbox" id="pcAll" aria-label="Select all loans on this page"></th><?php endif; ?>
             <th>Loan</th><th>Client</th><th>Amount</th><th>Balance</th><th>Repaid</th><th>Requested</th><th>Approved</th><th>Due</th><th>Status</th>
             <?php if ($canAnswer): ?><th>Action</th><?php endif; ?>
         </tr>
@@ -165,6 +212,7 @@ $self = 'payout_check.php?' . http_build_query(['show' => $show, 'page' => $page
     }
     ?>
         <tr id="loan-<?= $id ?>">
+            <?php if ($canAnswer): ?><td><input type="checkbox" class="pc-pick" value="<?= $id ?>" data-balance="<?= (float)$loan['loan_balance'] ?>" aria-label="Select loan #<?= $id ?>"></td><?php endif; ?>
             <td><a href="view_loan.php?id=<?= $id ?>">#<?= $id ?></a></td>
             <td class="pc-client td-dark"><?= h(loan_borrower($conn, $loan)['name']) ?></td>
             <td>UGX <?= number_format((float)$loan['amount']) ?></td>
@@ -180,7 +228,7 @@ $self = 'payout_check.php?' . http_build_query(['show' => $show, 'page' => $page
         </tr>
         <?php if ($canAnswer): ?>
         <tr class="pc-answer-row" id="answer-<?= $id ?>" hidden>
-            <td colspan="10">
+            <td colspan="11">
             <div class="pc-answers">
                     <form method="post" action="<?= h($self) ?>">
                         <strong>The money was sent</strong>
@@ -237,9 +285,43 @@ document.querySelectorAll('[data-answer]').forEach(function (button) {
         var row = document.getElementById(button.dataset.answer);
         row.hidden = !row.hidden;
         button.setAttribute('aria-expanded', String(!row.hidden));
-        button.textContent = row.hidden ? 'Answer' : 'Close';
+        button.textContent = row.hidden ? (button.dataset.label || 'Answer') : 'Close';
     });
 });
+
+(function () {
+    var bulk = document.getElementById('pcBulk'), all = document.getElementById('pcAll');
+    if (!bulk || !all) return;
+    var boxes = Array.from(document.querySelectorAll('.pc-pick'));
+    function picked() { return boxes.filter(function (b) { return b.checked; }); }
+    function label() { var n = picked().length; return n + (n === 1 ? ' loan' : ' loans'); }
+    function refresh() {
+        var chosen = picked();
+        var balance = chosen.reduce(function (sum, b) { return sum + Number(b.dataset.balance); }, 0);
+        bulk.hidden = chosen.length === 0;
+        document.getElementById('pcCount').textContent = label() + ' selected, balance UGX ' + Math.round(balance).toLocaleString();
+        all.checked = chosen.length === boxes.length;
+        all.indeterminate = chosen.length > 0 && chosen.length < boxes.length;
+    }
+    function setAll(on) { boxes.forEach(function (b) { b.checked = on; }); refresh(); }
+    boxes.forEach(function (b) { b.addEventListener('change', refresh); });
+    all.addEventListener('change', function () { setAll(all.checked); });
+    document.getElementById('pcClear').addEventListener('click', function () { setAll(false); });
+    bulk.querySelectorAll('form').forEach(function (form) {
+        form.addEventListener('submit', function (e) {
+            if (!picked().length || !confirm(form.dataset.bulk + ' ' + label() + '?')) { e.preventDefault(); return; }
+            form.querySelectorAll('[name="loan_ids[]"]').forEach(function (i) { i.remove(); });
+            picked().forEach(function (b) {
+                var input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'loan_ids[]';
+                input.value = b.value;
+                form.appendChild(input);
+            });
+        });
+    });
+    refresh(); // the browser may restore ticks on Back
+})();
 </script>
 
 <?php require 'footer.php'; ?>
