@@ -99,5 +99,37 @@ check('the summary names both', str_contains(payout_summary($saved, $refused, 'P
 $_POST = ['loan_ids' => ['3', '3', '-1', 'x', ['9'], '7']];
 check('posted ids are cleaned', payout_posted_ids() === [3, 7], payout_posted_ids());
 
+echo "Search\n";
+$conn->query('DROP TABLE IF EXISTS user, customers, members, startups, organisations');
+$conn->query('ALTER TABLE loan ADD COLUMN IF NOT EXISTS client_type VARCHAR(20) NULL, ADD COLUMN IF NOT EXISTS organisation_id INT NULL');
+$conn->query('CREATE TABLE user (id INT, fname VARCHAR(50), lname VARCHAR(50), email VARCHAR(90))');
+$conn->query('CREATE TABLE customers (user_id INT, business_name VARCHAR(90), phone VARCHAR(30))');
+$conn->query('CREATE TABLE members (user_id INT, employer VARCHAR(90), phone VARCHAR(30))');
+$conn->query('CREATE TABLE startups (id INT, startup_id INT, company_name VARCHAR(90), ceo_name VARCHAR(90), email VARCHAR(90), phone VARCHAR(30))');
+$conn->query('CREATE TABLE organisations (id INT, company_name VARCHAR(90), ceo_name VARCHAR(90), email VARCHAR(90), phone VARCHAR(30))');
+// All three borrowers have the id 50.
+$conn->query("INSERT INTO user VALUES (50, 'Amina', 'Okello', 'amina@example.test'), (51, 'Sam', '100%', NULL)");
+$conn->query("INSERT INTO customers VALUES (50, 'Okello Stores', '+256 772-123 456')");
+$conn->query("INSERT INTO members VALUES (51, 'City School', '0701000111')");
+$conn->query("INSERT INTO startups VALUES (50, 900, 'Agri Ltd', 'Founder', NULL, '0755999888')");
+$conn->query("INSERT INTO organisations VALUES (50, 'Health Org', 'Director', NULL, '0744555666')");
+$conn->query("INSERT INTO loan (id, client_id, client_type, organisation_id, amount, loan_balance, status, datetime) VALUES
+    (101, 50, 'customer', NULL, 1, 1, 'OUTSTANDING', NOW()), (102, 50, 'startup', NULL, 1, 1, 'OUTSTANDING', NOW()),
+    (103, 50, 'organisation', 50, 1, 1, 'OUTSTANDING', NOW()), (104, 51, 'member', NULL, 1, 1, 'OUTSTANDING', NOW())");
+$find = static function (string $q) use ($conn): array {
+    [$sql, $values] = payout_search_sql($conn, $q);
+    $stmt = $conn->prepare("SELECT l.id FROM loan l WHERE l.id > 100 AND {$sql} ORDER BY l.id");
+    if ($values) {
+        $stmt->bind_param(str_repeat('s', count($values)), ...$values);
+    }
+    $stmt->execute();
+    return array_map('intval', array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'id'));
+};
+foreach (['' => [101, 102, 103, 104], '102' => [102], '#103' => [103], 'amina okello' => [101], 'OKELLO ST' => [101], 'agri' => [102],
+    'health' => [103], 'city school' => [104], '0772123456' => [101], '+256 772 123456' => [101], '0755 999 888' => [102],
+    '%' => [104], "o'brien" => [], 'nobody' => []] as $q => $expected) {
+    check('finds "' . $q . '"', $find((string)$q) === $expected, $find((string)$q));
+}
+
 echo $failed ? "{$failed} failed\n" : "All passed\n";
 exit($failed ? 1 : 0);

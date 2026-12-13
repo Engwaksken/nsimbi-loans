@@ -23,6 +23,10 @@ if (!isset($_SESSION['logged_in']) || !in_array($role, [1, 6], true)) {
 $canAnswer = $role === 6 && $actorId > 0;
 $csrf = $_SESSION['payout_csrf'] ??= bin2hex(random_bytes(32));
 $show = in_array($_GET['show'] ?? '', ['paid', 'unpaid'], true) ? $_GET['show'] : 'all';
+$search = mb_substr(trim(is_string($_GET['q'] ?? null) ? $_GET['q'] : ''), 0, 100);
+// Address of this list, keeping the filter and search.
+$listUrl = static fn(string $show, int $page = 1): string => 'payout_check.php?'
+    . http_build_query(array_filter(['show' => $show, 'q' => $search, 'page' => $page > 1 ? $page : ''], 'strlen'));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $text = static fn(string $key, int $max): string => mb_substr(trim(is_string($_POST[$key] ?? null) ? $_POST[$key] : ''), 0, $max);
@@ -52,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $flash = [$e->getMessage(), 'danger'];
     }
     $_SESSION['payout_flash'] = $flash;
-    header('Location: payout_check.php?' . http_build_query(['show' => $show, 'page' => max(1, (int)($_GET['page'] ?? 1))]), true, 303);
+    header('Location: ' . $listUrl($show, (int)($_GET['page'] ?? 1)), true, 303);
     exit;
 }
 
@@ -73,22 +77,33 @@ $loans = [];
 $stats = ['count' => 0, 'balance' => 0, 'with_payments' => 0];
 $perPage = 25;
 $page = $pages = 1;
+$rows = 0;
 if ($ready) {
     $unrecorded = payout_unrecorded_sql();
     $hasPayment = payout_has_payment_sql();
     $stats = $conn->query("SELECT COUNT(*) AS count, COALESCE(SUM(l.loan_balance), 0) AS balance,
         COALESCE(SUM({$hasPayment}), 0) AS with_payments FROM loan l WHERE {$unrecorded}")->fetch_assoc();
     $filter = ['all' => '', 'paid' => " AND {$hasPayment}", 'unpaid' => " AND NOT {$hasPayment}"][$show];
-    $rows = ['all' => (int)$stats['count'], 'paid' => (int)$stats['with_payments'], 'unpaid' => (int)$stats['count'] - (int)$stats['with_payments']][$show];
+    [$matches, $values] = payout_search_sql($conn, $search);
+    $where = "{$unrecorded}{$filter} AND {$matches}";
+    $query = static function (string $sql) use ($conn, $values): mysqli_result {
+        $stmt = $conn->prepare($sql);
+        if ($values) {
+            $stmt->bind_param(str_repeat('s', count($values)), ...$values);
+        }
+        $stmt->execute();
+        return $stmt->get_result();
+    };
+    $rows = (int)$query("SELECT COUNT(*) AS c FROM loan l WHERE {$where}")->fetch_assoc()['c'];
     $pages = max(1, (int)ceil($rows / $perPage));
     $page = min($pages, max(1, (int)($_GET['page'] ?? 1)));
-    $loans = $conn->query("SELECT l.*, {$hasPayment} AS has_payment,
+    $loans = $query("SELECT l.*, {$hasPayment} AS has_payment,
         (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.loan_id = l.id AND UPPER(TRIM(COALESCE(p.status, ''))) = 'SUCCESSFUL') AS repaid
-        FROM loan l WHERE {$unrecorded}{$filter} ORDER BY l.id LIMIT {$perPage} OFFSET " . ($page - 1) * $perPage)->fetch_all(MYSQLI_ASSOC);
+        FROM loan l WHERE {$where} ORDER BY l.id LIMIT {$perPage} OFFSET " . ($page - 1) * $perPage)->fetch_all(MYSQLI_ASSOC);
 }
 $trails = getLoanAuditTrailBulk($conn, array_column($loans, 'id'));
 $day = static fn($value): string => !empty($value) && strtotime((string)$value) > 0 ? date('M j, Y', strtotime((string)$value)) : 'N/A';
-$self = 'payout_check.php?' . http_build_query(['show' => $show, 'page' => $page]);
+$self = $listUrl($show, $page);
 ?>
 
 <style>
@@ -145,14 +160,24 @@ $self = 'payout_check.php?' . http_build_query(['show' => $show, 'page' => $page
     </div>
 </div>
 
-<div class="pills mb-3">
+<div class="d-flex align-center justify-between flex-wrap gap-3 mb-3">
+<div class="pills">
     <?php foreach (['all' => 'All', 'unpaid' => 'No repayments', 'paid' => 'Have repayments'] as $key => $label): ?>
-        <a href="?show=<?= $key ?>" class="pill <?= $show === $key ? 'active' : '' ?>"><?= $label ?></a>
+        <a href="<?= h($listUrl($key)) ?>" class="pill <?= $show === $key ? 'active' : '' ?>"><?= $label ?></a>
     <?php endforeach; ?>
 </div>
+<form data-auto-filter method="get" action="payout_check.php" class="d-flex gap-2 align-center" id="pcSearch" role="search">
+    <input type="hidden" name="show" value="<?= h($show) ?>">
+    <input type="search" name="q" class="form-control" value="<?= h($search) ?>" maxlength="100" style="min-width:260px"
+           placeholder="Loan no., name, business, phone..." aria-label="Search loans to check">
+    <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-search"></i> Search</button>
+    <?php if ($search !== ''): ?><a href="payout_check.php?show=<?= h($show) ?>" class="btn btn-ghost btn-sm"><i class="fas fa-times"></i> Clear</a><?php endif; ?>
+</form>
+</div>
+<?php if ($search !== ''): ?><p class="text-muted fs-sm"><?= number_format($rows) ?> <?= $rows === 1 ? 'loan matches' : 'loans match' ?> "<?= h($search) ?>".</p><?php endif; ?>
 
 <?php if (!$loans): ?>
-    <div class="card"><div class="card-body"><div class="empty-state"><i class="fas fa-check-circle"></i><h3>Nothing to check</h3><p>Every loan in this list has a payout recorded.</p></div></div></div>
+    <div class="card"><div class="card-body"><div class="empty-state"><i class="fas fa-check-circle"></i><h3><?= $search !== '' ? 'No loans found' : 'Nothing to check' ?></h3><p><?= $search !== '' ? 'No loan waiting for an answer matches your search. It may already have a payout recorded.' : 'Every loan in this list has a payout recorded.' ?></p></div></div></div>
 <?php else: ?>
 <?php if ($canAnswer): ?>
 <div class="pc-bulk" id="pcBulk" hidden>
@@ -273,9 +298,9 @@ $self = 'payout_check.php?' . http_build_query(['show' => $show, 'page' => $page
 
 <?php if ($pages > 1): ?>
     <div class="d-flex gap-2 align-center">
-        <?php if ($page > 1): ?><a class="btn btn-ghost btn-sm" href="?show=<?= $show ?>&amp;page=<?= $page - 1 ?>">Previous</a><?php endif; ?>
+        <?php if ($page > 1): ?><a class="btn btn-ghost btn-sm" href="<?= h($listUrl($show, $page - 1)) ?>">Previous</a><?php endif; ?>
         <span>Page <?= $page ?> of <?= $pages ?></span>
-        <?php if ($page < $pages): ?><a class="btn btn-ghost btn-sm" href="?show=<?= $show ?>&amp;page=<?= $page + 1 ?>">Next</a><?php endif; ?>
+        <?php if ($page < $pages): ?><a class="btn btn-ghost btn-sm" href="<?= h($listUrl($show, $page + 1)) ?>">Next</a><?php endif; ?>
     </div>
 <?php endif; ?>
 
@@ -288,6 +313,19 @@ document.querySelectorAll('[data-answer]').forEach(function (button) {
         button.textContent = row.hidden ? (button.dataset.label || 'Answer') : 'Close';
     });
 });
+
+// The search box in the top bar searches this list too.
+(function () {
+    var top = document.getElementById('global-search'), form = document.getElementById('pcSearch');
+    if (!top || !form) return;
+    top.value = form.elements.q.value;
+    top.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        form.elements.q.value = top.value;
+        form.requestSubmit();
+    });
+})();
 
 (function () {
     var bulk = document.getElementById('pcBulk'), all = document.getElementById('pcAll');

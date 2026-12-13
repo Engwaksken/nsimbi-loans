@@ -32,6 +32,53 @@ function payout_has_payment_sql(string $l = 'l'): string
         AND UPPER(TRIM(COALESCE(p.status, ''))) NOT IN (" . PAYOUT_FAILED_PAYMENTS . '))';
 }
 
+/**
+ * SQL condition (with its values) for finding loans by loan number, borrower
+ * name, business, email or phone. Phones match however they were written
+ * (0772..., +256 772...). Each kind of borrower is looked up only for its own
+ * loans, because their ids overlap.
+ *
+ * @return array{0: string, 1: list<string>}
+ */
+function payout_search_sql(mysqli $conn, string $search): array
+{
+    $search = trim($search);
+    if ($search === '') {
+        return ['1 = 1', []];
+    }
+    $like = '%' . addcslashes($search, '\\%_') . '%';
+    $digits = preg_replace('/\D/', '', $search);
+    $phone = strlen($digits) >= 6 && !preg_match('/[^\d\s+().-]/', $search) ? '%' . substr($digits, -9) . '%' : $like;
+
+    $person = loan_person_on($conn);
+    $sources = [
+        ['user x', "x.id = l.client_id AND {$person}", ["CONCAT_WS(' ', x.fname, x.lname)", 'x.email'], false],
+        ['customers x', "x.user_id = l.client_id AND {$person}", ['x.business_name'], true],
+        ['members x', "x.user_id = l.client_id AND {$person}", ['x.employer'], true],
+        ['startups x', loan_startup_on($conn, 'l', 'x'), ['x.company_name', 'x.ceo_name', 'x.email'], true],
+        ['organisations x', 'x.id = l.organisation_id', ['x.company_name', 'x.ceo_name', 'x.email'], true],
+    ];
+    $any = [];
+    $values = [];
+    if (preg_match('/^#?(\d{1,9})$/', $search, $m)) {
+        $any[] = 'l.id = ?';
+        $values[] = $m[1];
+    }
+    foreach ($sources as [$table, $on, $columns, $hasPhone]) {
+        $match = [];
+        foreach ($columns as $column) {
+            $match[] = "{$column} LIKE ?";
+            $values[] = $like;
+        }
+        if ($hasPhone) {
+            $match[] = "REPLACE(REPLACE(x.phone, ' ', ''), '-', '') LIKE ?";
+            $values[] = $phone;
+        }
+        $any[] = "EXISTS (SELECT 1 FROM {$table} WHERE {$on} AND (" . implode(' OR ', $match) . '))';
+    }
+    return ['(' . implode(' OR ', $any) . ')', $values];
+}
+
 function payout_unrecorded_count(mysqli $conn): int
 {
     if (!loan_table_has_column($conn, 'loan', 'disbursed_at')) {
