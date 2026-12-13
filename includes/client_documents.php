@@ -271,6 +271,87 @@ function client_docs_store_upload(mysqli $conn, int $userId, string $type, strin
     return $id;
 }
 
+/**
+ * The document positions on a client's profile (Documents tab of
+ * admin/view_client.php) that staff can fill, keyed by the column that holds
+ * the file. image_url is on the user table; the rest are on customers.
+ */
+function client_docs_staff_slots(): array
+{
+    return [
+        'id_front'            => 'National ID Front',
+        'id_back'             => 'National ID Back',
+        'license'             => 'License / Certificate',
+        'stock'               => 'Business Photo (front)',
+        'stock_inside'        => 'Business Photo (inside)',
+        'applicant_signature' => 'Applicant Signature',
+        'image_url'           => 'Profile Image',
+    ];
+}
+
+/**
+ * Save a file staff uploaded into one of the client's document positions,
+ * replacing whatever was there. Stored like "Add client" registration files:
+ * in admin/uploads/ and saved as "uploads/<file>". Throws DomainException
+ * with a message that is safe to show.
+ */
+function client_docs_store_slot(mysqli $conn, int $userId, string $slot, array $file): string
+{
+    $slots = client_docs_staff_slots();
+    if (!isset($slots[$slot])) {
+        throw new DomainException('Please choose what kind of document this is.');
+    }
+
+    if ($slot === 'image_url') {
+        require_once __DIR__ . '/profile_photo.php';
+        $error = profile_photo_save($conn, $userId, $file ?: null);
+        if ($error !== '') {
+            throw new DomainException(str_replace('Please take a selfie first.', 'Please choose a file to upload.', $error));
+        }
+        return $slots[$slot];
+    }
+
+    $error = (int)($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($error === UPLOAD_ERR_NO_FILE || empty($file['tmp_name'])) {
+        throw new DomainException('Please choose a file to upload.');
+    }
+    if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE || (int)$file['size'] > CLIENT_DOC_MAX_BYTES) {
+        throw new DomainException('The file is too large. The maximum size is 5 MB.');
+    }
+    if ($error !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+        throw new DomainException('The upload did not complete. Please try again.');
+    }
+
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']) ?: '';
+    $ext = CLIENT_DOC_MIME[$mime] ?? '';
+    if ($ext === '') {
+        throw new DomainException('Only JPG, PNG, WebP images or PDF files are accepted.');
+    }
+
+    $dir = dirname(__DIR__) . '/admin/uploads';
+    if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
+        throw new RuntimeException('Could not create admin/uploads.');
+    }
+    $name = $slot . '_' . $userId . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
+    if (!move_uploaded_file($file['tmp_name'], $dir . '/' . $name)) {
+        throw new RuntimeException('move_uploaded_file failed for ' . $name);
+    }
+
+    // $slot is one of the fixed column names above, never user text.
+    $path = 'uploads/' . $name;
+    $stmt = $conn->prepare("UPDATE customers SET `$slot` = ? WHERE user_id = ?");
+    $stmt->bind_param('si', $path, $userId);
+    $stmt->execute();
+    $updated = $stmt->affected_rows;
+    $stmt->close();
+    if ($updated < 1) {
+        @unlink($dir . '/' . $name);
+        throw new DomainException('Client not found.');
+    }
+
+    return $slots[$slot];
+}
+
 function client_docs_find(mysqli $conn, int $docId): ?array
 {
     client_docs_ensure_schema($conn);

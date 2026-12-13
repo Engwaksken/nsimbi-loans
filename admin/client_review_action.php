@@ -1,7 +1,8 @@
 <?php
 /**
  * Staff review of client submissions (Documents tab on view_client.php):
- *   doc_upload                   - add a document for the client (saved as approved)
+ *   doc_upload                   - staff add a file: into its position on the profile, or
+ *                                  as an approved "other" document
  *   doc_approve / doc_reject     - decide on an uploaded document
  *   limit_approve / limit_decline - decide on a loan limit review request
  * The client is emailed each decision.
@@ -60,6 +61,16 @@ try {
             throw new DomainException('Client not found.');
         }
 
+        $type = (string)($_POST['doc_type'] ?? '');
+        $file = $_FILES['document'] ?? [];
+
+        // A known position (ID front, licence...) replaces the file shown there.
+        if (isset(client_docs_staff_slots()[$type])) {
+            $label = client_docs_store_slot($conn, $client_id, $type, $file);
+            review_back($client_id, $label . ' saved on the client\'s profile.');
+        }
+
+        // Anything else is listed under Submitted documents, already approved.
         $stmt = $conn->prepare("SELECT TRIM(CONCAT(COALESCE(fname, ''), ' ', COALESCE(lname, ''))) FROM user WHERE id = ? LIMIT 1");
         $stmt->bind_param('i', $staff_id);
         $stmt->execute();
@@ -70,9 +81,9 @@ try {
         client_docs_store_upload(
             $conn,
             $client_id,
-            (string)($_POST['doc_type'] ?? ''),
+            'other',
             (string)($_POST['title'] ?? ''),
-            $_FILES['document'] ?? [],
+            $file,
             $staff_id,
             $note !== '' ? $addedBy . ': ' . $note : $addedBy
         );

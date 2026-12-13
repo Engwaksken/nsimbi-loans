@@ -512,7 +512,7 @@ $docTypes = client_doc_types();
 
                     <div class="profile-section-title" style="margin-top:1.6rem">
                         <h4>Upload for the client</h4>
-                        <p>If the client could not upload a document, add it here. It is saved as approved and the client sees it in their portal.</p>
+                        <p>If the client could not upload a document, add it here. It goes into its place above, replacing any file already there. "Other" documents are listed below as approved.</p>
                     </div>
 
                     <form method="post" action="client_review_action.php" enctype="multipart/form-data" class="rv-upload"
@@ -524,9 +524,10 @@ $docTypes = client_doc_types();
                             <label class="form-label" for="up_type">Document type</label>
                             <select class="form-control" id="up_type" name="doc_type" required
                                     onchange="document.getElementById('up_title').required = this.value === 'other';">
-                                <?php foreach ($docTypes as $typeKey => $typeMeta): ?>
-                                    <option value="<?= h($typeKey) ?>"><?= h($typeMeta['label']) ?></option>
+                                <?php foreach (client_docs_staff_slots() as $slotKey => $slotLabel): ?>
+                                    <option value="<?= h($slotKey) ?>"><?= h($slotLabel) ?></option>
                                 <?php endforeach; ?>
+                                <option value="other">Other document (statement, receipt...)</option>
                             </select>
                         </div>
                         <div>
@@ -539,7 +540,7 @@ $docTypes = client_doc_types();
                                    accept="image/jpeg,image/png,image/webp,application/pdf">
                         </div>
                         <div>
-                            <label class="form-label" for="up_note">Note (optional)</label>
+                            <label class="form-label" for="up_note">Note (optional, Other only)</label>
                             <input type="text" class="form-control" id="up_note" name="note" maxlength="200" placeholder="e.g. Brought to the office on 12 Dec">
                         </div>
                         <div class="rv-upload-actions">
