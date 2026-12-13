@@ -13,6 +13,11 @@ declare(strict_types=1);
  * The words come from includes/voice_prompts.json, written by the app's
  * tool/record_voice.py --export. The app plays a recording only when its words
  * match what the app shows, so re-export and record again after changing them.
+ *
+ * An admin can correct the Luganda that is spoken. The words on the app's
+ * screens are built into it and stay as they are, so each recording also keeps
+ * the app's own words, by which phones find it. A correction is dropped once the
+ * app's words for that prompt change.
  */
 
 require_once __DIR__ . '/ai_gateway.php';
@@ -23,6 +28,9 @@ const VOICE_LANGUAGES = [
 ];
 /** The prompt read in each voice so the admin can choose. */
 const VOICE_SAMPLE_PROMPT = 'services';
+/** Languages whose spoken words an admin may change. */
+const VOICE_EDITABLE = ['lg'];
+const VOICE_MAX_LETTERS = 1000;
 
 /** The token is missing, or Sunbird did not accept it. */
 class VoiceTokenException extends RuntimeException
@@ -48,6 +56,24 @@ function voice_ensure_schema(mysqli $conn): void
         seconds DECIMAL(6,1) NOT NULL,
         needs_listen TINYINT(1) NOT NULL DEFAULT 0,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (lang, prompt)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    // words: the app's own; spoken: what was said instead, if an admin changed it.
+    if ($conn->query("SHOW COLUMNS FROM voice_recordings LIKE 'spoken'")->num_rows === 0) {
+        try {
+            $conn->query('ALTER TABLE voice_recordings ADD COLUMN spoken TEXT NULL AFTER words');
+        } catch (mysqli_sql_exception $e) {
+            if ($e->getCode() !== 1060) { // another request has just added it
+                throw $e;
+            }
+        }
+    }
+    $conn->query('CREATE TABLE IF NOT EXISTS voice_words (
+        lang VARCHAR(5) NOT NULL,
+        prompt VARCHAR(60) NOT NULL,
+        app_words TEXT NOT NULL,
+        words TEXT NOT NULL,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (lang, prompt)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
     $done = true;
@@ -251,6 +277,56 @@ function voice_prompts(): array
     return $prompts ??= json_decode((string)file_get_contents(__DIR__ . '/voice_prompts.json'), true, 8, JSON_THROW_ON_ERROR);
 }
 
+/** The prompts as they are to be spoken: the app's words with the admin's changes. */
+function voice_spoken_prompts(mysqli $conn): array
+{
+    voice_ensure_schema($conn);
+    $prompts = voice_prompts();
+    foreach ($conn->query('SELECT lang, prompt, app_words, words FROM voice_words')->fetch_all(MYSQLI_ASSOC) as $e) {
+        if (in_array($e['lang'], VOICE_EDITABLE, true) && ($prompts[$e['prompt']][$e['lang']] ?? '') === $e['app_words']) {
+            $prompts[$e['prompt']][$e['lang']] = $e['words'];
+        }
+    }
+    return $prompts;
+}
+
+/**
+ * Changes what is said for a prompt. Empty, or the app's own words, undoes the
+ * change. Phones keep the earlier recording until it is recorded again.
+ *
+ * @return array{words: string, edited: bool, missing: bool}
+ */
+function voice_words_save(mysqli $conn, string $lang, string $prompt, string $words): array
+{
+    $app = in_array($lang, VOICE_EDITABLE, true) ? (voice_prompts()[$prompt][$lang] ?? '') : '';
+    if ($app === '') {
+        throw new RuntimeException('These words cannot be changed here.');
+    }
+    $words = preg_replace('/\s+/u', ' ', $words);
+    if ($words === null || preg_match('/\p{Cc}/u', $words)) {
+        throw new RuntimeException('The words contain characters that cannot be read. Type them again.');
+    }
+    $words = trim($words);
+    if (mb_strlen($words) > VOICE_MAX_LETTERS) {
+        throw new RuntimeException('That is too long for one recording. Use at most ' . VOICE_MAX_LETTERS . ' letters.');
+    }
+    if ($words !== '' && !preg_match('/\p{L}/u', $words)) {
+        throw new RuntimeException('Write the words to be spoken.');
+    }
+    voice_ensure_schema($conn);
+    $edited = $words !== '' && $words !== $app;
+    if ($edited) {
+        $stmt = $conn->prepare('REPLACE INTO voice_words (lang, prompt, app_words, words) VALUES (?, ?, ?, ?)');
+        $stmt->bind_param('ssss', $lang, $prompt, $app, $words);
+    } else {
+        $stmt = $conn->prepare('DELETE FROM voice_words WHERE lang = ? AND prompt = ?');
+        $stmt->bind_param('ss', $lang, $prompt);
+    }
+    $stmt->execute();
+    $stmt->close();
+    return ['words' => $edited ? $words : $app, 'edited' => $edited, 'missing' => in_array($prompt, voice_missing($conn, $lang), true)];
+}
+
 function voice_dir(): string
 {
     $dir = dirname(__DIR__) . '/storage/voice_guide';
@@ -324,9 +400,10 @@ function voice_missing(mysqli $conn, string $lang): array
     $have = voice_recordings($conn)[$lang];
     $voice = voice_chosen($conn, $lang);
     $missing = [];
-    foreach (voice_prompts() as $key => $words) {
+    $app = voice_prompts();
+    foreach (voice_spoken_prompts($conn) as $key => $words) {
         $r = $have[$key] ?? null;
-        if ($words[$lang] !== '' && (!$r || $r['words'] !== $words[$lang] || $r['voice'] !== $voice)) {
+        if ($words[$lang] !== '' && (!$r || $r['words'] !== $app[$key][$lang] || ($r['spoken'] ?? $r['words']) !== $words[$lang] || $r['voice'] !== $voice)) {
             $missing[] = (string)$key;
         }
     }
@@ -336,14 +413,15 @@ function voice_missing(mysqli $conn, string $lang): array
 /** Records one prompt in the chosen voice, replacing any earlier recording. */
 function voice_record(mysqli $conn, string $lang, string $prompt): array
 {
-    $words = isset(VOICE_LANGUAGES[$lang]) ? (voice_prompts()[$prompt][$lang] ?? '') : '';
-    if ($words === '') {
+    $app = isset(VOICE_LANGUAGES[$lang]) ? (voice_prompts()[$prompt][$lang] ?? '') : '';
+    if ($app === '') {
         throw new RuntimeException('There is no such prompt.');
     }
+    $words = voice_spoken_prompts($conn)[$prompt][$lang];
     $voice = voice_chosen($conn, $lang);
     $old = voice_recordings($conn)[$lang][$prompt] ?? null;
     // Asked for the same one again: let it come out differently.
-    $again = $old && $old['words'] === $words && $old['voice'] === $voice;
+    $again = $old && ($old['spoken'] ?? $old['words']) === $words && $old['voice'] === $voice;
     [$wav, $seconds] = voice_synthesize(voice_token($conn), $words, $lang, $voice, $again ? random_int(1, 1000000) : 7);
     // Speech is about 8 to 22 letters a second: outside that, words were
     // probably dropped or repeated.
@@ -353,8 +431,9 @@ function voice_record(mysqli $conn, string $lang, string $prompt): array
     $file = "{$lang}_{$prompt}_" . substr(sha1($wav), 0, 12) . '.wav';
     voice_write($file, $wav);
     $seconds = round($seconds, 1);
-    $stmt = $conn->prepare('REPLACE INTO voice_recordings (lang, prompt, words, voice, file, seconds, needs_listen) VALUES (?, ?, ?, ?, ?, ?, ?)');
-    $stmt->bind_param('sssssdi', $lang, $prompt, $words, $voice, $file, $seconds, $listen);
+    $spoken = $words === $app ? null : $words;
+    $stmt = $conn->prepare('REPLACE INTO voice_recordings (lang, prompt, words, spoken, voice, file, seconds, needs_listen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    $stmt->bind_param('ssssssdi', $lang, $prompt, $app, $spoken, $voice, $file, $seconds, $listen);
     $stmt->execute();
     $stmt->close();
     if ($old && $old['file'] !== $file) {
@@ -369,7 +448,7 @@ function voice_is_live(mysqli $conn): bool
     return voice_setting($conn, 'live', '0') === '1';
 }
 
-/** What the app downloads: language => words => file name. Empty when switched off. */
+/** What the app downloads: language => the app's own words => file name. Empty when switched off. */
 function voice_manifest(mysqli $conn): array
 {
     $out = [];

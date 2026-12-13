@@ -23,7 +23,12 @@ if (!str_contains(strtolower($dbName), 'test') || !str_contains((string)getenv('
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 $conn = new mysqli((string)(getenv('DB_HOST') ?: '127.0.0.1'), (string)getenv('DB_USER'), (string)(getenv('DB_PASS') ?: ''), $dbName, (int)(getenv('DB_PORT') ?: 3306));
 $conn->set_charset('utf8mb4');
-$conn->query('DROP TABLE IF EXISTS voice_guide_settings, voice_recordings');
+$conn->query('DROP TABLE IF EXISTS voice_guide_settings, voice_recordings, voice_words');
+
+// As made by the first version, to check it is brought up to date.
+$conn->query('CREATE TABLE voice_recordings (lang VARCHAR(5) NOT NULL, prompt VARCHAR(60) NOT NULL, words TEXT NOT NULL, voice VARCHAR(40) NOT NULL,
+    file VARCHAR(120) NOT NULL, seconds DECIMAL(6,1) NOT NULL, needs_listen TINYINT(1) NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (lang, prompt)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
 
 require dirname(__DIR__) . '/includes/voice_guide.php';
 
@@ -87,6 +92,26 @@ echo "For phones\n";
 check('nothing until switched on', json_encode(voice_manifest($conn)) === '{"lg":{},"sw":{}}', voice_manifest($conn));
 voice_setting_set($conn, 'live', '1');
 check('then the words and their file', json_encode(voice_manifest($conn)) === json_encode(['lg' => [$prompts['done']['lg'] => $r2['file']], 'sw' => new stdClass()]), voice_manifest($conn));
+
+echo "Changed words\n";
+$app = $prompts['done']['lg'];
+$made[] = $before = voice_record($conn, 'lg', 'done')['file'];
+$e = voice_words_save($conn, 'lg', 'done', "  Kiwedde,\n weebale   nnyo ssebo ne nnyabo. ");
+check('saved tidily and to be recorded again', $e === ['words' => 'Kiwedde, weebale nnyo ssebo ne nnyabo.', 'edited' => true, 'missing' => true], $e);
+check('phones keep the earlier recording meanwhile', (voice_manifest($conn)['lg']->{$app} ?? '') === $before);
+$made[] = $new = voice_record($conn, 'lg', 'done')['file'];
+check('then recorded', $new !== $before && !in_array('done', voice_missing($conn, 'lg'), true));
+check('phones find it by the words the app knows', (array)voice_manifest($conn)['lg'] === [$app => $new], voice_manifest($conn));
+check('empty, or the app\'s words, undoes it', voice_words_save($conn, 'lg', 'done', '') === ['words' => $app, 'edited' => false, 'missing' => true]
+    && voice_words_save($conn, 'lg', 'done', $app)['edited'] === false);
+check('only Luganda, real prompts and real words', failure(fn() => voice_words_save($conn, 'sw', 'done', 'Sawa')) === 'RuntimeException'
+    && failure(fn() => voice_words_save($conn, 'lg', 'nope', 'Kale')) === 'RuntimeException'
+    && failure(fn() => voice_words_save($conn, 'lg', 'done', '...')) === 'RuntimeException'
+    && failure(fn() => voice_words_save($conn, 'lg', 'done', "\xff")) === 'RuntimeException'
+    && failure(fn() => voice_words_save($conn, 'lg', 'done', str_repeat('a', 1001))) === 'RuntimeException');
+voice_words_save($conn, 'lg', 'done', 'Kale nnyo');
+$conn->query("UPDATE voice_words SET app_words = 'earlier words'");
+check('dropped when the app\'s words have changed', voice_spoken_prompts($conn)['done']['lg'] === $app);
 
 echo "Trouble\n";
 voice_token_save($conn, 'busy-token');

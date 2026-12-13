@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 /*
  * System > App Voices: save the Sunbird AI access token, choose the woman's
- * voice for Luganda and Kiswahili, record the mobile app's voice guide and
+ * voice for Luganda and Kiswahili, correct the Luganda that is spoken, record
+ * the mobile app's voice guide (one, those ticked or all that are missing) and
  * switch the recordings on for phones. Admins (role 1) only. The token is
  * stored encrypted and never shown again after saving.
  */
@@ -42,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $validCsrf = hash_equals($csrf, (string)($_POST['csrf_token'] ?? ''));
 
     // Called by the page's script, one recording at a time.
-    if ($action === 'record' || $action === 'sample') {
+    if (in_array($action, ['record', 'sample', 'words'], true)) {
         session_write_close(); // other admin pages must not wait for Sunbird
         set_time_limit(240);
         header('Content-Type: application/json; charset=utf-8');
@@ -50,9 +51,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$validCsrf) {
                 throw new VoiceTokenException('Your session expired. Reload the page and try again.');
             }
-            $made = $action === 'sample'
-                ? ['file' => voice_sample($conn, $lang, (string)($_POST['voice'] ?? ''))]
-                : voice_record($conn, $lang, (string)($_POST['prompt'] ?? ''));
+            $prompt = (string)($_POST['prompt'] ?? '');
+            $made = match ($action) {
+                'sample' => ['file' => voice_sample($conn, $lang, (string)($_POST['voice'] ?? ''))],
+                'words' => voice_words_save($conn, $lang, $prompt, (string)($_POST['words'] ?? '')),
+                'record' => voice_record($conn, $lang, $prompt),
+            };
             echo json_encode(['ok' => true] + $made);
         } catch (Throwable $e) {
             $known = $e instanceof RuntimeException && !($e instanceof mysqli_sql_exception);
@@ -137,7 +141,12 @@ try {
     $pageError = 'Could not load the voice settings: ' . $e->getMessage();
 }
 $secretMissing = (string)(getenv('APP_KEY') ?: getenv('JWT_SECRET') ?: '') === '';
-$prompts = voice_prompts();
+$appPrompts = $prompts = voice_prompts();
+try {
+    $prompts = voice_spoken_prompts($conn);
+} catch (Throwable $e) {
+    $pageError = 'Could not load the changed words: ' . $e->getMessage();
+}
 
 require "nav-head.php";
 ?>
@@ -167,6 +176,8 @@ require "nav-head.php";
 .vg-scroll { max-height: 480px; overflow: auto; margin-top: .8rem; }
 .vg-scroll td { vertical-align: middle; }
 .vg-scroll small { color: #64748b; display: block; }
+.vg-scroll textarea { width: 100%; min-width: 220px; border: 1px solid #d1d5db; border-radius: 10px; padding: .5rem .7rem; }
+.vg-scroll input[type=checkbox] { width: 1.1rem; height: 1.1rem; }
 </style>
 
 <div class="container-fluid vg-page">
@@ -219,6 +230,7 @@ require "nav-head.php";
         $total = count(array_filter($prompts, static fn($p) => $p[$lang] !== ''));
         $left = $missing[$lang] ?? [];
         $ready = $total - count($left);
+        $editable = in_array($lang, VOICE_EDITABLE, true);
         ?>
         <div class="vg-card" data-lang="<?= h($lang) ?>" data-total="<?= $total ?>" data-missing="<?= h(json_encode($left)) ?>">
             <h5><i class="fas fa-microphone text-primary me-2"></i><?= $lang === 'lg' ? 2 : 3 ?>. <?= h($info['label']) ?></h5>
@@ -246,13 +258,17 @@ require "nav-head.php";
             <div class="d-flex flex-wrap gap-2 align-items-center">
                 <span class="vg-count"><?= $ready ?> of <?= $total ?> recorded</span>
                 <button type="button" class="btn btn-sm btn-primary vg-all" <?= $last4 === '' || !$left ? 'disabled' : '' ?>><i class="fas fa-microphone me-1"></i>Record what is missing</button>
+                <button type="button" class="btn btn-sm btn-outline-primary vg-picked" disabled><i class="fas fa-check-square me-1"></i>Record selected (<span>0</span>)</button>
                 <button type="button" class="btn btn-sm btn-outline-danger vg-stop" hidden><i class="fas fa-stop me-1"></i>Stop</button>
             </div>
             <details class="mt-2">
-                <summary>Listen to each recording</summary>
+                <summary><?= $editable ? 'Edit the words, listen, or select which to record' : 'Listen, or select which to record' ?></summary>
+                <?php if ($editable): ?>
+                    <p class="text-muted mt-2 mb-0">Editing changes what is spoken. The words on the app's own screens stay the same. Phones keep the earlier recording until you record the new words.</p>
+                <?php endif; ?>
                 <div class="vg-scroll">
                     <table class="table table-sm">
-                        <thead><tr><th>Words</th><th>State</th><th></th></tr></thead>
+                        <thead><tr><th><input type="checkbox" class="vg-pick-all" aria-label="Select all"></th><th>Words</th><th>State</th><th></th></tr></thead>
                         <tbody>
                         <?php foreach ($prompts as $key => $words): ?>
                             <?php
@@ -261,14 +277,21 @@ require "nav-head.php";
                             }
                             $r = $recordings[$lang][$key] ?? null;
                             $stale = in_array((string)$key, $left, true);
+                            $edited = $words[$lang] !== $appPrompts[$key][$lang];
                             $check = $r && !$stale && (int)$r['needs_listen'] === 1;
                             ?>
                             <tr data-prompt="<?= h($key) ?>">
-                                <td><?= h($words[$lang]) ?><small><?= h($words['en']) ?></small></td>
-                                <td><span class="vg-badge <?= $check ? 'listen' : ($r && !$stale ? 'ok' : '') ?>"><?=
+                                <td><input type="checkbox" class="vg-pick" aria-label="Select: <?= h($words['en']) ?>"></td>
+                                <td>
+                                    <span class="vg-text"><?= h($words[$lang]) ?></span>
+                                    <small><?= h($words['en']) ?></small>
+                                    <?php if ($editable): ?><small class="vg-app" <?= $edited ? '' : 'hidden' ?>>Edited. On the app's screen: <span><?= h($appPrompts[$key][$lang]) ?></span></small><?php endif; ?>
+                                </td>
+                                <td><span class="vg-badge vg-state <?= $check ? 'listen' : ($r && !$stale ? 'ok' : '') ?>"><?=
                                     !$r ? 'Not recorded' : ($stale ? 'Old: record again' : ($check ? 'Check this one' : 'Recorded'))
                                 ?></span></td>
                                 <td class="text-nowrap">
+                                    <?php if ($editable): ?><button type="button" class="btn btn-sm btn-light vg-edit" title="Edit the words" aria-label="Edit the words"><i class="fas fa-pen"></i></button><?php endif; ?>
                                     <button type="button" class="btn btn-sm btn-light vg-play" data-file="<?= h($r['file'] ?? '') ?>" <?= $r ? '' : 'disabled' ?> title="Listen" aria-label="Listen"><i class="fas fa-play"></i></button>
                                     <button type="button" class="btn btn-sm btn-light vg-one" <?= $last4 === '' ? 'disabled' : '' ?> title="Record again" aria-label="Record again"><i class="fas fa-redo"></i></button>
                                 </td>
@@ -340,20 +363,38 @@ require "nav-head.php";
     function setBusy(on) {
         busy = on;
         document.querySelectorAll('.vg-one, [data-sample]').forEach(function (b) { b.disabled = on || !hasToken; });
-        document.querySelectorAll('[data-lang]').forEach(function (card) {
-            card.querySelector('.vg-all').disabled = on || !hasToken || !JSON.parse(card.dataset.missing).length;
-        });
+        document.querySelectorAll('.vg-edit, .vg-editor button, .vg-editor textarea, .vg-pick, .vg-pick-all').forEach(function (b) { b.disabled = on; });
+        document.querySelectorAll('[data-lang]').forEach(refresh);
     }
-    window.addEventListener('beforeunload', function (e) { if (busy) e.preventDefault(); });
+    // The buttons and counts that follow from what is missing and what is ticked.
+    function refresh(card) {
+        var total = +card.dataset.total, left = JSON.parse(card.dataset.missing).length;
+        var all = card.querySelectorAll('.vg-pick').length, picked = card.querySelectorAll('.vg-pick:checked').length;
+        var head = card.querySelector('.vg-pick-all'), btn = card.querySelector('.vg-picked');
+        card.querySelector('.vg-all').disabled = busy || !hasToken || !left;
+        btn.disabled = busy || !hasToken || !picked;
+        btn.querySelector('span').textContent = picked;
+        head.checked = all > 0 && picked === all;
+        head.indeterminate = picked > 0 && picked < all;
+        card.querySelector('.vg-count').textContent = (total - left) + ' of ' + total + ' recorded';
+        card.querySelector('.vg-bar span').style.width = (total ? (total - left) / total * 100 : 0) + '%';
+    }
+    function setMissing(card, key, isMissing) {
+        var left = JSON.parse(card.dataset.missing).filter(function (k) { return k !== key; });
+        if (isMissing) left.push(key);
+        card.dataset.missing = JSON.stringify(left);
+        refresh(card);
+    }
+    window.addEventListener('beforeunload', function (e) { if (busy || document.querySelector('.vg-editor')) e.preventDefault(); });
 
     document.querySelectorAll('[data-lang]').forEach(function (card) {
-        var lang = card.dataset.lang, total = +card.dataset.total, stop = false;
+        var lang = card.dataset.lang, stop = false;
         var stopBtn = card.querySelector('.vg-stop');
 
         async function record(key) {
-            var row = card.querySelector('[data-prompt="' + key + '"]'), badge = row.querySelector('.vg-badge');
+            var row = card.querySelector('[data-prompt="' + key + '"]'), badge = row.querySelector('.vg-state');
             var before = [badge.className, badge.textContent];
-            badge.className = 'vg-badge';
+            badge.className = 'vg-badge vg-state';
             badge.textContent = 'Recording…';
             var d = await send({ action: 'record', lang: lang, prompt: key }, function () { return stop; });
             if (!d.ok) {
@@ -361,26 +402,25 @@ require "nav-head.php";
                 badge.textContent = before[1];
                 return d;
             }
-            badge.className = 'vg-badge ' + (d.needs_listen ? 'listen' : 'ok');
+            badge.className = 'vg-badge vg-state ' + (d.needs_listen ? 'listen' : 'ok');
             badge.textContent = d.needs_listen ? 'Check this one' : 'Recorded';
             var btn = row.querySelector('.vg-play');
             btn.dataset.file = d.file;
             btn.disabled = false;
-            var left = JSON.parse(card.dataset.missing).filter(function (k) { return k !== key; });
-            card.dataset.missing = JSON.stringify(left);
-            card.querySelector('.vg-count').textContent = (total - left.length) + ' of ' + total + ' recorded';
-            card.querySelector('.vg-bar span').style.width = ((total - left.length) / total * 100) + '%';
+            row.querySelector('.vg-pick').checked = false;
+            setMissing(card, key, false);
             return d;
         }
 
-        card.querySelector('.vg-all').addEventListener('click', async function () {
+        // Records one after another. Those that fail stay ticked.
+        async function recordMany(keys) {
+            if (editorOpen()) return;
             var failed = 0, message = '';
             stop = false;
             fail('');
             setBusy(true);
             stopBtn.hidden = false;
             stopBtn.disabled = false;
-            var keys = JSON.parse(card.dataset.missing);
             for (var i = 0; i < keys.length && !stop; i++) {
                 var d = await record(keys[i]);
                 if (!d.ok) {
@@ -392,15 +432,89 @@ require "nav-head.php";
             stopBtn.hidden = true;
             setBusy(false);
             if (failed) fail(failed + ' could not be recorded. ' + message);
+        }
+        card.querySelector('.vg-all').addEventListener('click', function () { recordMany(JSON.parse(card.dataset.missing)); });
+        card.querySelector('.vg-picked').addEventListener('click', function () {
+            recordMany(Array.from(card.querySelectorAll('.vg-pick:checked'), function (c) { return c.closest('tr').dataset.prompt; }));
         });
+        card.addEventListener('change', function (e) {
+            if (e.target.classList.contains('vg-pick-all')) {
+                card.querySelectorAll('.vg-pick').forEach(function (c) { c.checked = e.target.checked; });
+            }
+            refresh(card);
+        });
+
+        /* Changing the words */
+        function editorOpen() {
+            var open = card.querySelector('.vg-editor textarea');
+            if (!open) return false;
+            fail('Save or cancel the words you are editing first.');
+            open.focus();
+            return true;
+        }
+        function edit(row) {
+            if (editorOpen()) return;
+            fail('');
+            var text = row.querySelector('.vg-text'), app = row.querySelector('.vg-app');
+            var box = document.createElement('div'), area = document.createElement('textarea'), buttons = document.createElement('div');
+            box.className = 'vg-editor';
+            area.rows = 3;
+            area.maxLength = <?= VOICE_MAX_LETTERS ?>;
+            area.value = text.textContent;
+            area.setAttribute('aria-label', 'Words to speak');
+            buttons.className = 'd-flex flex-wrap gap-2 my-1';
+            function button(label, style, run) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'btn btn-sm ' + style;
+                b.textContent = label;
+                b.addEventListener('click', run);
+                buttons.appendChild(b);
+            }
+            function close() {
+                box.remove();
+                text.hidden = false;
+            }
+            button('Save', 'btn-primary', async function () {
+                if (!area.value.trim()) {
+                    fail('Write the words to be spoken, or use the app\'s words.');
+                    return area.focus();
+                }
+                fail('');
+                setBusy(true);
+                var d = await send({ action: 'words', lang: lang, prompt: row.dataset.prompt, words: area.value }, function () { return true; });
+                setBusy(false);
+                if (!d.ok) return fail(d.message);
+                text.textContent = d.words;
+                app.hidden = !d.edited;
+                close();
+                var badge = row.querySelector('.vg-state');
+                if (d.missing) {
+                    badge.className = 'vg-badge vg-state';
+                    badge.textContent = row.querySelector('.vg-play').dataset.file ? 'Old: record again' : 'Not recorded';
+                } else if (JSON.parse(card.dataset.missing).indexOf(row.dataset.prompt) !== -1) { // back to the words recorded
+                    badge.className = 'vg-badge vg-state ok';
+                    badge.textContent = 'Recorded';
+                }
+                setMissing(card, row.dataset.prompt, d.missing);
+            });
+            button('Cancel', 'btn-light', function () { fail(''); close(); });
+            button('Use the app\'s words', 'btn-link', function () { area.value = app.querySelector('span').textContent; area.focus(); });
+            box.append(area, buttons);
+            text.hidden = true;
+            text.after(box);
+            area.focus();
+        }
         stopBtn.addEventListener('click', function () { stop = true; stopBtn.disabled = true; });
 
         card.addEventListener('click', async function (e) {
             var b = e.target.closest('button');
             if (!b || b.disabled) return;
             if (b.classList.contains('vg-play')) return play(b.dataset.file);
+            if (b.classList.contains('vg-edit')) return edit(b.closest('tr'));
             var one = b.classList.contains('vg-one');
             if (!one && !b.dataset.sample) return;
+            if (one && editorOpen()) return;
             stop = false;
             fail('');
             setBusy(true);
@@ -416,6 +530,7 @@ require "nav-head.php";
             setBusy(false);
             if (d.ok) play(d.file); else fail(d.message);
         });
+        refresh(card); // browsers can keep ticks when the page is reloaded
     });
 })();
 </script>
