@@ -79,6 +79,12 @@ function payout_search_sql(mysqli $conn, string $search): array
     return ['(' . implode(' OR ', $any) . ')', $values];
 }
 
+/** SQL for the day a loan was approved; the day it was requested when no approval was logged. */
+function payout_approved_sql(string $l = 'l'): string
+{
+    return "DATE(COALESCE((SELECT MAX(a.created_at) FROM loan_audit_trail a WHERE a.loan_id = {$l}.id AND a.action = 'approved'), {$l}.datetime))";
+}
+
 function payout_unrecorded_count(mysqli $conn): int
 {
     if (!loan_table_has_column($conn, 'loan', 'disbursed_at')) {

@@ -10,6 +10,7 @@ declare(strict_types=1);
 $phead = 'Payouts to Check';
 require_once __DIR__ . '/db.php';
 require_once dirname(__DIR__) . '/includes/payout_check.php';
+require_once dirname(__DIR__) . '/includes/period_filter.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -24,9 +25,18 @@ $canAnswer = $role === 6 && $actorId > 0;
 $csrf = $_SESSION['payout_csrf'] ??= bin2hex(random_bytes(32));
 $show = in_array($_GET['show'] ?? '', ['paid', 'unpaid'], true) ? $_GET['show'] : 'all';
 $search = mb_substr(trim(is_string($_GET['q'] ?? null) ? $_GET['q'] : ''), 0, 100);
-// Address of this list, keeping the filter and search.
+[$period, $from, $to] = period_from_request($_GET);
+$filtered = $search !== '' || $period !== 'all';
+// Address of this list, keeping the filters. The page's script builds the same.
 $listUrl = static fn(string $show, int $page = 1): string => 'payout_check.php?'
-    . http_build_query(array_filter(['show' => $show, 'q' => $search, 'page' => $page > 1 ? $page : ''], 'strlen'));
+    . http_build_query(array_filter([
+        'show' => $show,
+        'q' => $search,
+        'period' => $period !== 'all' ? $period : '',
+        'from' => $period === 'custom' ? (string)$from : '',
+        'to' => $period === 'custom' ? (string)$to : '',
+        'page' => $page > 1 ? (string)$page : '',
+    ], 'strlen'));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $text = static fn(string $key, int $max): string => mb_substr(trim(is_string($_POST[$key] ?? null) ? $_POST[$key] : ''), 0, $max);
@@ -86,6 +96,7 @@ $stats = ['count' => 0, 'balance' => 0, 'with_payments' => 0];
 $perPage = 25;
 $page = $pages = 1;
 $rows = 0;
+$found = ['balance' => 0];
 if ($ready) {
     $unrecorded = payout_unrecorded_sql();
     $hasPayment = payout_has_payment_sql();
@@ -94,6 +105,12 @@ if ($ready) {
     $filter = ['all' => '', 'paid' => " AND {$hasPayment}", 'unpaid' => " AND NOT {$hasPayment}"][$show];
     [$matches, $values] = payout_search_sql($conn, $search);
     $where = "{$unrecorded}{$filter} AND {$matches}";
+    foreach ([['>=', $from], ['<=', $to]] as [$compare, $date]) {
+        if ($date !== null) {
+            $where .= ' AND ' . payout_approved_sql() . " {$compare} ?";
+            $values[] = $date;
+        }
+    }
     $query = static function (string $sql) use ($conn, $values): mysqli_result {
         $stmt = $conn->prepare($sql);
         if ($values) {
@@ -102,7 +119,8 @@ if ($ready) {
         $stmt->execute();
         return $stmt->get_result();
     };
-    $rows = (int)$query("SELECT COUNT(*) AS c FROM loan l WHERE {$where}")->fetch_assoc()['c'];
+    $found = $query("SELECT COUNT(*) AS c, COALESCE(SUM(l.loan_balance), 0) AS balance FROM loan l WHERE {$where}")->fetch_assoc();
+    $rows = (int)$found['c'];
     $pages = max(1, (int)ceil($rows / $perPage));
     $page = min($pages, max(1, (int)($_GET['page'] ?? 1)));
     $loans = $query("SELECT l.*, {$hasPayment} AS has_payment,
@@ -175,19 +193,39 @@ if (!$partial):
         <a href="<?= h($listUrl($key)) ?>" class="pill <?= $show === $key ? 'active' : '' ?>"><?= $label ?></a>
     <?php endforeach; ?>
 </div>
-<form method="get" action="payout_check.php" class="d-flex gap-2 align-center" id="pcSearch" role="search">
+<form method="get" action="payout_check.php" class="d-flex gap-2 align-center flex-wrap" id="pcSearch" role="search" data-shown="<?= h($listUrl($show)) ?>">
     <input type="hidden" name="show" value="<?= h($show) ?>">
-    <input type="search" name="q" class="form-control" value="<?= h($search) ?>" maxlength="100" style="min-width:260px"
+    <select name="period" class="form-select" style="width:auto" aria-label="Approval period" title="By approval date, or request date when no approval was logged">
+        <?php foreach (PERIOD_OPTIONS as $key => $label): ?>
+            <option value="<?= $key ?>"<?= $period === $key ? ' selected' : '' ?>><?= $key === 'all' ? 'Approved: All time' : $label ?></option>
+        <?php endforeach; ?>
+    </select>
+    <span class="gap-2 align-center" id="pcDates" style="display:<?= $period === 'custom' ? 'flex' : 'none' ?>">
+        <input type="date" name="from" class="form-control" style="width:auto" value="<?= $period === 'custom' ? h($from) : '' ?>" aria-label="Approved from">
+        <input type="date" name="to" class="form-control" style="width:auto" value="<?= $period === 'custom' ? h($to) : '' ?>" aria-label="Approved to">
+    </span>
+    <input type="search" name="q" class="form-control" value="<?= h($search) ?>" maxlength="100" style="width:260px"
            placeholder="Loan no., name, business, phone..." aria-label="Search loans to check" autocomplete="off">
-    <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-search"></i> Search</button>
+    <button type="submit" class="btn btn-primary btn-sm" id="pcGo"><i class="fas fa-search"></i> Search</button>
 </form>
 </div>
 <div id="pcResults">
 <?php endif; // full page ?>
-<?php if ($search !== ''): ?><p class="text-muted fs-sm" role="status"><?= number_format($rows) ?> <?= $rows === 1 ? 'loan matches' : 'loans match' ?> "<?= h($search) ?>".</p><?php endif; ?>
+<?php if ($filtered): ?>
+    <p class="text-muted fs-sm mb-2" role="status">
+        <strong><?= number_format($rows) ?> <?= $rows === 1 ? 'loan' : 'loans' ?></strong>, balance UGX <?= number_format((float)$found['balance']) ?><?php
+        if ($period !== 'all') {
+            echo ', approved ' . ($from !== null && $from === $to ? h($day($from)) : h($from !== null ? 'from ' . $day($from) . ' ' : '') . h($to !== null ? 'to ' . $day($to) : ''));
+        }
+        if ($search !== '') {
+            echo ', matching "' . h($search) . '"';
+        }
+        ?>. <a href="payout_check.php?show=<?= h($show) ?>">Clear filters</a>
+    </p>
+<?php endif; ?>
 
 <?php if (!$loans): ?>
-    <div class="card"><div class="card-body"><div class="empty-state"><i class="fas fa-check-circle"></i><h3><?= $search !== '' ? 'No loans found' : 'Nothing to check' ?></h3><p><?= $search !== '' ? 'No loan waiting for an answer matches your search. It may already have a payout recorded.' : 'Every loan in this list has a payout recorded.' ?></p></div></div></div>
+    <div class="card"><div class="card-body"><div class="empty-state"><i class="fas fa-check-circle"></i><h3><?= $filtered ? 'No loans found' : 'Nothing to check' ?></h3><p><?= $filtered ? 'No loan waiting for an answer matches. It may already have a payout recorded, or be outside the dates chosen.' : 'Every loan in this list has a payout recorded.' ?></p></div></div></div>
 <?php else: ?>
 <?php if ($canAnswer): ?>
 <div class="pc-bulk" id="pcBulk" hidden>
@@ -367,19 +405,23 @@ if (!$partial):
     });
     refresh(); // the browser may restore ticks on Back
 
-    /* ---------- Searching: the box itself is never reloaded, so typing is not interrupted ---------- */
-    var timer = null, loading = false, shown = box.defaultValue.trim();
-    function address() {
-        var query = new URLSearchParams({ show: form.elements.show.value });
+    /* ---------- Searching and filtering: the box itself is never reloaded, so typing is not interrupted ---------- */
+    var timer = null, loading = false, shown = form.dataset.shown;
+    function address(show) {
+        var f = form.elements, custom = f.period.value === 'custom';
+        var query = new URLSearchParams({ show: show || f.show.value });
         if (box.value.trim()) query.set('q', box.value.trim());
+        if (f.period.value !== 'all') query.set('period', f.period.value);
+        if (custom && f.from.value) query.set('from', f.from.value);
+        if (custom && f.to.value) query.set('to', f.to.value);
         return 'payout_check.php?' + query;
     }
     // One request at a time, so a slow server is never flooded. When it answers,
     // anything typed meanwhile is searched next.
     function search() {
         clearTimeout(timer);
-        var words = box.value.trim(), url = address();
-        if (loading || words === shown) return;
+        var url = address();
+        if (loading || url === shown) return;
         loading = true;
         results.style.opacity = '.55';
         fetch(url + '&partial=1', { credentials: 'same-origin' }).then(function (res) {
@@ -390,21 +432,25 @@ if (!$partial):
             results.innerHTML = html;
             results.style.opacity = '';
             loading = false;
-            shown = words;
+            shown = url;
             history.replaceState(null, '', url);
             document.querySelectorAll('#pcPills a').forEach(function (a) {
-                var link = new URL(a.href);
-                if (words) link.searchParams.set('q', words); else link.searchParams.delete('q');
-                a.href = link.href;
+                a.href = address(new URL(a.href).searchParams.get('show'));
             });
             refresh();
             search();
         }).catch(function () { location.assign(address()); });
     }
+    document.getElementById('pcGo').style.display = 'none'; // only needed without JavaScript
     function soon() { clearTimeout(timer); timer = setTimeout(search, 300); }
 
     box.addEventListener('input', function () { if (top) top.value = box.value; soon(); });
     form.addEventListener('submit', function (e) { e.preventDefault(); search(); });
+    form.addEventListener('change', function (e) {
+        if (e.target === box) return;
+        document.getElementById('pcDates').style.display = form.elements.period.value === 'custom' ? 'flex' : 'none';
+        search();
+    });
     if (top) { // the search box in the top bar searches this list too
         top.value = box.value;
         top.addEventListener('input', function () { box.value = top.value; soon(); });

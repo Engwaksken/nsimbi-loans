@@ -131,5 +131,21 @@ foreach (['' => [101, 102, 103, 104], '102' => [102], '#103' => [103], 'amina ok
     check('finds "' . $q . '"', $find((string)$q) === $expected, $find((string)$q));
 }
 
+echo "Period\n";
+require dirname(__DIR__) . '/includes/period_filter.php';
+$on = new DateTimeImmutable('2026-03-31');
+foreach (['today' => ['2026-03-31', '2026-03-31'], 'this_week' => ['2026-03-30', '2026-03-31'], 'this_month' => ['2026-03-01', '2026-03-31'],
+    'last_month' => ['2026-02-01', '2026-02-28'], 'last_90' => ['2026-01-01', '2026-03-31'], 'this_year' => ['2026-01-01', '2026-03-31'], 'nonsense' => [null, null]] as $name => $range) {
+    $got = period_from_request(['period' => $name], $on);
+    check($name, [$got[1], $got[2]] === $range, $got);
+}
+check('custom dates: swapped, one-sided and wrong ones', period_from_request(['period' => 'custom', 'from' => '2026-05-02', 'to' => '2026-05-01']) === ['custom', '2026-05-01', '2026-05-02']
+    && period_from_request(['period' => 'custom', 'from' => '2026-05-02']) === ['custom', '2026-05-02', null]
+    && period_from_request(['period' => 'custom', 'from' => '2026-02-31', 'to' => ['x']]) === ['custom', null, null]);
+$conn->query("UPDATE loan SET datetime = '2026-08-01 10:00:00' WHERE id IN (101, 102)");
+$conn->query("INSERT INTO loan_audit_trail (loan_id, action, created_at) VALUES (101, 'approved', '2026-08-20 23:30:00')");
+$days = array_column($conn->query('SELECT l.id, ' . payout_approved_sql() . ' AS d FROM loan l WHERE l.id IN (101, 102) ORDER BY l.id')->fetch_all(MYSQLI_ASSOC), 'd');
+check('approval day, or request day when none is logged', $days === ['2026-08-20', '2026-08-01'], $days);
+
 echo $failed ? "{$failed} failed\n" : "All passed\n";
 exit($failed ? 1 : 0);
