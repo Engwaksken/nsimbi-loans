@@ -126,6 +126,24 @@ function client_doc_card(string $label, ?string $path): string {
     return stored_file_card($label, $path);
 }
 
+/**
+ * Card for a document position: the newest approved upload of that type from
+ * the client's portal or staff (client_documents) when there is one, otherwise
+ * the file saved on the client record.
+ */
+function client_slot_card(string $label, ?string $path, ?array $doc): string {
+    if (!$doc) {
+        return stored_file_card($label, $path);
+    }
+    $url = 'client_document.php?id=' . (int)$doc['id'];
+    $thumb = str_starts_with((string)$doc['mime_type'], 'image/')
+        ? '<img src="' . h($url) . '" alt="" loading="lazy">'
+        : '<i class="fas fa-file-pdf"></i>';
+    return '<div class="sf-card"><a class="sf-thumb" href="' . h($url) . '" target="_blank" rel="noopener">' . $thumb . '</a>'
+        . '<div><strong>' . h($label) . '</strong><p>Uploaded ' . h(date('d M Y', strtotime((string)$doc['created_at']))) . '</p>'
+        . '<a href="' . h($url) . '" target="_blank" rel="noopener" class="btn btn-sm btn-outline"><i class="fas fa-eye"></i> View</a></div></div>';
+}
+
 $user_id = (int)($_GET['user_id'] ?? $_GET['client_id'] ?? $_GET['id'] ?? 0);
 
 if ($user_id <= 0) {
@@ -286,6 +304,18 @@ $flashMessage = is_string($_SESSION['message'] ?? null) ? $_SESSION['message'] :
 $flashType = $_SESSION['message_type'] ?? 'success';
 unset($_SESSION['message'], $_SESSION['message_type']);
 $docTypes = client_doc_types();
+
+// Approved uploads shown in their position above (newest of each type wins);
+// they are left out of the submitted documents list below.
+$slotDocs = [];
+foreach ($submissions as $doc) {
+    $column = $docTypes[$doc['doc_type']]['legacy'] ?? null;
+    if ($column && $doc['status'] === 'approved' && !isset($slotDocs[$column])) {
+        $slotDocs[$column] = $doc;
+    }
+}
+$slotDocIds = array_map(static fn($d) => (int)$d['id'], $slotDocs);
+$listDocs = array_values(array_filter($submissions, static fn($d) => !in_array((int)$d['id'], $slotDocIds, true)));
 
 ?>
 
@@ -454,10 +484,10 @@ $docTypes = client_doc_types();
                     <?= stored_file_card_css() ?>
                     <div class="sf-grid">
                         <?= client_doc_card('Profile Image', $client['image_url'] ?? '') ?>
-                        <?= client_doc_card('National ID Front', $client['id_front'] ?? '') ?>
-                        <?= client_doc_card('National ID Back', $client['id_back'] ?? '') ?>
-                        <?= client_doc_card('License / Certificate', $client['license'] ?? '') ?>
-                        <?= client_doc_card('Business Photo (front)', $client['stock'] ?? '') ?>
+                        <?= client_slot_card('National ID Front', $client['id_front'] ?? '', $slotDocs['id_front'] ?? null) ?>
+                        <?= client_slot_card('National ID Back', $client['id_back'] ?? '', $slotDocs['id_back'] ?? null) ?>
+                        <?= client_slot_card('License / Certificate', $client['license'] ?? '', $slotDocs['license'] ?? null) ?>
+                        <?= client_slot_card('Business Photo (front)', $client['stock'] ?? '', $slotDocs['stock'] ?? null) ?>
                         <?= client_doc_card('Business Photo (inside)', $client['stock_inside'] ?? '') ?>
                         <?= client_doc_card('Applicant Signature', $client['applicant_signature'] ?? '') ?>
                     </div>
@@ -555,11 +585,11 @@ $docTypes = client_doc_types();
 
                     <?php if ($submissionsError): ?>
                         <div class="alert alert-warning">Client submissions could not be loaded.</div>
-                    <?php elseif (!$submissions): ?>
-                        <div class="empty-state" style="padding:1.5rem 1rem"><i class="fas fa-inbox"></i><p>The client has not uploaded any documents yet.</p></div>
+                    <?php elseif (!$listDocs): ?>
+                        <div class="empty-state" style="padding:1.5rem 1rem"><i class="fas fa-inbox"></i><p>No other documents. Approved ID, licence and business photos are shown in their places above.</p></div>
                     <?php else: ?>
                         <div class="rv-list">
-                            <?php foreach ($submissions as $doc): ?>
+                            <?php foreach ($listDocs as $doc): ?>
                                 <?php
                                 $statusBadge = ['approved' => 'badge-success', 'pending' => 'badge-warning', 'rejected' => 'badge-danger'][$doc['status']] ?? 'badge-muted';
                                 $typeLabel = $docTypes[$doc['doc_type']]['label'] ?? ucfirst(str_replace('_', ' ', (string)$doc['doc_type']));

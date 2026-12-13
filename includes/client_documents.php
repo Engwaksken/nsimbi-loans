@@ -349,6 +349,18 @@ function client_docs_store_slot(mysqli $conn, int $userId, string $slot, array $
         throw new DomainException('Client not found.');
     }
 
+    // An approved portal upload of this type would otherwise still be shown
+    // in the position instead of the new file.
+    foreach (client_doc_types() as $docType => $meta) {
+        if (($meta['legacy'] ?? null) === $slot) {
+            client_docs_ensure_schema($conn);
+            $stmt = $conn->prepare("UPDATE client_documents SET status = 'replaced' WHERE user_id = ? AND doc_type = ? AND status = 'approved'");
+            $stmt->bind_param('is', $userId, $docType);
+            $stmt->execute();
+            $stmt->close();
+        }
+    }
+
     return $slots[$slot];
 }
 
