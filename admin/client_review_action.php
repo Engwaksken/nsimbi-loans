@@ -3,6 +3,7 @@
  * Staff review of client submissions (Documents tab on view_client.php):
  *   doc_upload                   - staff add a file: into its position on the profile, or
  *                                  as an approved "other" document
+ *   doc_delete / slot_delete     - admin only: delete a listed document or empty a card
  *   doc_approve / doc_reject     - decide on an uploaded document
  *   limit_approve / limit_decline - decide on a loan limit review request
  * The client is emailed each decision.
@@ -89,6 +90,18 @@ try {
         );
 
         review_back($client_id, 'Document added to the client\'s profile.');
+    }
+
+    if ($action === 'doc_delete' || $action === 'slot_delete') {
+        if ((int)($_SESSION['role'] ?? 0) !== 1) {
+            throw new DomainException('Only an admin can delete documents.');
+        }
+        if ($action === 'doc_delete') {
+            $doc = client_docs_delete($conn, $client_id, (int)($_POST['doc_id'] ?? 0));
+            review_back($client_id, '"' . $doc['title'] . '" deleted.');
+        }
+        $label = client_docs_clear_slot($conn, $client_id, (string)($_POST['slot'] ?? ''));
+        review_back($client_id, $label . ' deleted.');
     }
 
     if ($action === 'doc_approve' || $action === 'doc_reject') {

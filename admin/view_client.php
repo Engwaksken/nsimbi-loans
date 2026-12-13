@@ -304,6 +304,7 @@ $flashMessage = is_string($_SESSION['message'] ?? null) ? $_SESSION['message'] :
 $flashType = $_SESSION['message_type'] ?? 'success';
 unset($_SESSION['message'], $_SESSION['message_type']);
 $docTypes = client_doc_types();
+$isAdmin = (int)($_SESSION['role'] ?? 0) === 1;
 
 // Approved uploads shown in their position above (newest of each type wins);
 // they are left out of the submitted documents list below.
@@ -483,13 +484,31 @@ $listDocs = array_values(array_filter($submissions, static fn($d) => !in_array((
                     <div style="margin-bottom:.8rem"><?= credit_import_panel((int)$user_id, 'view_client.php?user_id=' . (int)$user_id . '&tab=documents') ?></div>
                     <?= stored_file_card_css() ?>
                     <div class="sf-grid">
-                        <?= client_doc_card('Profile Image', $client['image_url'] ?? '') ?>
-                        <?= client_slot_card('National ID Front', $client['id_front'] ?? '', $slotDocs['id_front'] ?? null) ?>
-                        <?= client_slot_card('National ID Back', $client['id_back'] ?? '', $slotDocs['id_back'] ?? null) ?>
-                        <?= client_slot_card('License / Certificate', $client['license'] ?? '', $slotDocs['license'] ?? null) ?>
-                        <?= client_slot_card('Business Photo (front)', $client['stock'] ?? '', $slotDocs['stock'] ?? null) ?>
-                        <?= client_doc_card('Business Photo (inside)', $client['stock_inside'] ?? '') ?>
-                        <?= client_doc_card('Applicant Signature', $client['applicant_signature'] ?? '') ?>
+                        <?php foreach (['image_url', 'id_front', 'id_back', 'license', 'stock', 'stock_inside', 'applicant_signature'] as $slotKey): ?>
+                            <?php
+                            $slotLabel = client_docs_staff_slots()[$slotKey];
+                            $slotDoc = $slotDocs[$slotKey] ?? null;
+                            $slotPath = trim((string)($client[$slotKey] ?? ''));
+                            ?>
+                            <div class="sf-slot">
+                                <?= client_slot_card($slotLabel, $slotPath, $slotDoc) ?>
+                                <?php if ($isAdmin && ($slotDoc || $slotPath !== '')): ?>
+                                    <form method="post" action="client_review_action.php" class="sf-del"
+                                          onsubmit="return confirm('Delete the <?= h($slotLabel) ?> file? This cannot be undone.');">
+                                        <input type="hidden" name="csrf" value="<?= h($reviewCsrf) ?>">
+                                        <input type="hidden" name="user_id" value="<?= (int)$user_id ?>">
+                                        <?php if ($slotDoc): ?>
+                                            <input type="hidden" name="action" value="doc_delete">
+                                            <input type="hidden" name="doc_id" value="<?= (int)$slotDoc['id'] ?>">
+                                        <?php else: ?>
+                                            <input type="hidden" name="action" value="slot_delete">
+                                            <input type="hidden" name="slot" value="<?= h($slotKey) ?>">
+                                        <?php endif; ?>
+                                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i> Delete</button>
+                                    </form>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
 
                     <?php if ($reviewMessage !== ''): ?>
@@ -624,6 +643,16 @@ $listDocs = array_values(array_filter($submissions, static fn($d) => !in_array((
                                             <button type="submit" class="btn btn-sm btn-danger"><i class="fas fa-times"></i> Reject</button>
                                         </form>
                                     <?php endif; ?>
+                                    <?php if ($isAdmin): ?>
+                                        <form method="post" action="client_review_action.php"
+                                              onsubmit="return confirm('Delete &quot;<?= h(addslashes((string)$doc['title'])) ?>&quot;? This cannot be undone.');">
+                                            <input type="hidden" name="csrf" value="<?= h($reviewCsrf) ?>">
+                                            <input type="hidden" name="user_id" value="<?= (int)$user_id ?>">
+                                            <input type="hidden" name="doc_id" value="<?= (int)$doc['id'] ?>">
+                                            <input type="hidden" name="action" value="doc_delete">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete"><i class="fas fa-trash"></i></button>
+                                        </form>
+                                    <?php endif; ?>
                                 </div>
                             <?php endforeach; ?>
                         </div>
@@ -674,6 +703,9 @@ $listDocs = array_values(array_filter($submissions, static fn($d) => !in_array((
                         .rv-upload{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.8rem;align-items:end;padding:1rem;border:1px solid var(--border);border-radius:12px;background:#fff}
                         .rv-upload .form-label{margin:0 0 .3rem}
                         .rv-upload-actions{display:flex;align-items:flex-end}
+                        .sf-slot{display:flex;flex-direction:column;gap:.35rem}
+                        .sf-slot .sf-card{flex:1}
+                        .sf-del{margin:0;text-align:right}
                     </style>
                 </section>
 

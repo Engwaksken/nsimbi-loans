@@ -399,6 +399,76 @@ function client_docs_delete_pending(mysqli $conn, int $userId, int $docId): void
     }
 }
 
+/** Delete any of a client's documents (admin only), with its file. */
+function client_docs_delete(mysqli $conn, int $userId, int $docId): array
+{
+    $doc = client_docs_find($conn, $docId);
+    if (!$doc || (int)$doc['user_id'] !== $userId) {
+        throw new DomainException('Document not found.');
+    }
+
+    $stmt = $conn->prepare("DELETE FROM client_documents WHERE id = ? AND user_id = ?");
+    $stmt->bind_param('ii', $docId, $userId);
+    $stmt->execute();
+    $stmt->close();
+
+    $path = client_docs_file_path($doc);
+    if ($path !== null) {
+        @unlink($path);
+    }
+    return $doc;
+}
+
+/**
+ * Empty one of the client's document positions (admin only). The file is
+ * removed too unless another client or user record still points at it.
+ * Returns the position's label.
+ */
+function client_docs_clear_slot(mysqli $conn, int $userId, string $slot): string
+{
+    $slots = client_docs_staff_slots();
+    if (!isset($slots[$slot])) {
+        throw new DomainException('Unknown document.');
+    }
+
+    // $slot is one of the fixed column names above, never user text.
+    $table = $slot === 'image_url' ? 'user' : 'customers';
+    $key = $slot === 'image_url' ? 'id' : 'user_id';
+    $stmt = $conn->prepare("SELECT `$slot` FROM `$table` WHERE `$key` = ? LIMIT 1");
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $path = trim((string)($stmt->get_result()->fetch_row()[0] ?? ''));
+    $stmt->close();
+    if ($path === '') {
+        throw new DomainException('There is no file there to delete.');
+    }
+
+    $stmt = $conn->prepare("UPDATE `$table` SET `$slot` = NULL WHERE `$key` = ?");
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $stmt->close();
+
+    $uses = 0;
+    foreach (['customers' => array_diff(array_keys($slots), ['image_url']), 'user' => ['image_url']] as $t => $columns) {
+        $where = implode(' OR ', array_map(static fn($c) => "`$c` = ?", $columns));
+        $stmt = $conn->prepare("SELECT COUNT(*) FROM `$t` WHERE $where");
+        $params = array_fill(0, count($columns), $path);
+        $stmt->bind_param(str_repeat('s', count($columns)), ...$params);
+        $stmt->execute();
+        $uses += (int)$stmt->get_result()->fetch_row()[0];
+        $stmt->close();
+    }
+    if ($uses === 0) {
+        require_once __DIR__ . '/file_links.php';
+        $abs = private_upload_is_path($path) ? private_upload_abs($path) : stored_file_path($path);
+        if ($abs !== null && is_file($abs)) {
+            @unlink($abs);
+        }
+    }
+
+    return $slots[$slot];
+}
+
 /** Absolute path to a stored file, or null if it is missing or outside storage. */
 function client_docs_file_path(array $doc): ?string
 {
