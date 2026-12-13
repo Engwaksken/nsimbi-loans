@@ -70,7 +70,15 @@ if (!function_exists('h')) {
     }
 }
 
-require 'nav-head.php';
+// While someone types in the search box only the results are fetched, without
+// the menu and its counts, and without holding up the next request.
+$partial = isset($_GET['partial']);
+if ($partial) {
+    session_write_close();
+    header('Cache-Control: no-store');
+} else {
+    require 'nav-head.php';
+}
 
 $ready = loan_table_has_column($conn, 'loan', 'disbursed_at');
 $loans = [];
@@ -104,6 +112,7 @@ if ($ready) {
 $trails = getLoanAuditTrailBulk($conn, array_column($loans, 'id'));
 $day = static fn($value): string => !empty($value) && strtotime((string)$value) > 0 ? date('M j, Y', strtotime((string)$value)) : 'N/A';
 $self = $listUrl($show, $page);
+if (!$partial):
 ?>
 
 <style>
@@ -161,20 +170,21 @@ $self = $listUrl($show, $page);
 </div>
 
 <div class="d-flex align-center justify-between flex-wrap gap-3 mb-3">
-<div class="pills">
+<div class="pills" id="pcPills">
     <?php foreach (['all' => 'All', 'unpaid' => 'No repayments', 'paid' => 'Have repayments'] as $key => $label): ?>
         <a href="<?= h($listUrl($key)) ?>" class="pill <?= $show === $key ? 'active' : '' ?>"><?= $label ?></a>
     <?php endforeach; ?>
 </div>
-<form data-auto-filter method="get" action="payout_check.php" class="d-flex gap-2 align-center" id="pcSearch" role="search">
+<form method="get" action="payout_check.php" class="d-flex gap-2 align-center" id="pcSearch" role="search">
     <input type="hidden" name="show" value="<?= h($show) ?>">
     <input type="search" name="q" class="form-control" value="<?= h($search) ?>" maxlength="100" style="min-width:260px"
-           placeholder="Loan no., name, business, phone..." aria-label="Search loans to check">
+           placeholder="Loan no., name, business, phone..." aria-label="Search loans to check" autocomplete="off">
     <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-search"></i> Search</button>
-    <?php if ($search !== ''): ?><a href="payout_check.php?show=<?= h($show) ?>" class="btn btn-ghost btn-sm"><i class="fas fa-times"></i> Clear</a><?php endif; ?>
 </form>
 </div>
-<?php if ($search !== ''): ?><p class="text-muted fs-sm"><?= number_format($rows) ?> <?= $rows === 1 ? 'loan matches' : 'loans match' ?> "<?= h($search) ?>".</p><?php endif; ?>
+<div id="pcResults">
+<?php endif; // full page ?>
+<?php if ($search !== ''): ?><p class="text-muted fs-sm" role="status"><?= number_format($rows) ?> <?= $rows === 1 ? 'loan matches' : 'loans match' ?> "<?= h($search) ?>".</p><?php endif; ?>
 
 <?php if (!$loans): ?>
     <div class="card"><div class="card-body"><div class="empty-state"><i class="fas fa-check-circle"></i><h3><?= $search !== '' ? 'No loans found' : 'Nothing to check' ?></h3><p><?= $search !== '' ? 'No loan waiting for an answer matches your search. It may already have a payout recorded.' : 'Every loan in this list has a payout recorded.' ?></p></div></div></div>
@@ -304,61 +314,102 @@ $self = $listUrl($show, $page);
     </div>
 <?php endif; ?>
 
+<?php if ($partial) { exit; } ?>
+</div>
+
 <script>
-document.querySelectorAll('[data-answer]').forEach(function (button) {
-    button.addEventListener('click', function () {
+(function () {
+    var results = document.getElementById('pcResults');
+    var form = document.getElementById('pcSearch'), box = form.elements.q;
+    var top = document.getElementById('global-search');
+
+    /* ---------- Answering: listeners sit on the results box, so they also work on fetched rows ---------- */
+    function boxes() { return Array.from(results.querySelectorAll('.pc-pick')); }
+    function picked() { return boxes().filter(function (b) { return b.checked; }); }
+    function label() { var n = picked().length; return n + (n === 1 ? ' loan' : ' loans'); }
+    function refresh() {
+        var bulk = document.getElementById('pcBulk'), all = document.getElementById('pcAll');
+        if (!bulk || !all) return;
+        var chosen = picked(), total = boxes().length;
+        var balance = chosen.reduce(function (sum, b) { return sum + Number(b.dataset.balance); }, 0);
+        bulk.hidden = chosen.length === 0;
+        document.getElementById('pcCount').textContent = label() + ' selected, balance UGX ' + Math.round(balance).toLocaleString();
+        all.checked = chosen.length > 0 && chosen.length === total;
+        all.indeterminate = chosen.length > 0 && chosen.length < total;
+    }
+    function setAll(on) { boxes().forEach(function (b) { b.checked = on; }); refresh(); }
+
+    results.addEventListener('change', function (e) {
+        if (e.target.id === 'pcAll') setAll(e.target.checked);
+        else if (e.target.classList.contains('pc-pick')) refresh();
+    });
+    results.addEventListener('click', function (e) {
+        if (e.target.closest('#pcClear')) return setAll(false);
+        var button = e.target.closest('[data-answer]');
+        if (!button) return;
         var row = document.getElementById(button.dataset.answer);
         row.hidden = !row.hidden;
         button.setAttribute('aria-expanded', String(!row.hidden));
         button.textContent = row.hidden ? (button.dataset.label || 'Answer') : 'Close';
     });
-});
-
-// The search box in the top bar searches this list too.
-(function () {
-    var top = document.getElementById('global-search'), form = document.getElementById('pcSearch');
-    if (!top || !form) return;
-    top.value = form.elements.q.value;
-    top.addEventListener('keydown', function (e) {
-        if (e.key !== 'Enter') return;
-        e.preventDefault();
-        form.elements.q.value = top.value;
-        form.requestSubmit();
-    });
-})();
-
-(function () {
-    var bulk = document.getElementById('pcBulk'), all = document.getElementById('pcAll');
-    if (!bulk || !all) return;
-    var boxes = Array.from(document.querySelectorAll('.pc-pick'));
-    function picked() { return boxes.filter(function (b) { return b.checked; }); }
-    function label() { var n = picked().length; return n + (n === 1 ? ' loan' : ' loans'); }
-    function refresh() {
-        var chosen = picked();
-        var balance = chosen.reduce(function (sum, b) { return sum + Number(b.dataset.balance); }, 0);
-        bulk.hidden = chosen.length === 0;
-        document.getElementById('pcCount').textContent = label() + ' selected, balance UGX ' + Math.round(balance).toLocaleString();
-        all.checked = chosen.length === boxes.length;
-        all.indeterminate = chosen.length > 0 && chosen.length < boxes.length;
-    }
-    function setAll(on) { boxes.forEach(function (b) { b.checked = on; }); refresh(); }
-    boxes.forEach(function (b) { b.addEventListener('change', refresh); });
-    all.addEventListener('change', function () { setAll(all.checked); });
-    document.getElementById('pcClear').addEventListener('click', function () { setAll(false); });
-    bulk.querySelectorAll('form').forEach(function (form) {
-        form.addEventListener('submit', function (e) {
-            if (!picked().length || !confirm(form.dataset.bulk + ' ' + label() + '?')) { e.preventDefault(); return; }
-            form.querySelectorAll('[name="loan_ids[]"]').forEach(function (i) { i.remove(); });
-            picked().forEach(function (b) {
-                var input = document.createElement('input');
-                input.type = 'hidden';
-                input.name = 'loan_ids[]';
-                input.value = b.value;
-                form.appendChild(input);
-            });
+    results.addEventListener('submit', function (e) {
+        var f = e.target;
+        if (!f.dataset.bulk) return;
+        if (!picked().length || !confirm(f.dataset.bulk + ' ' + label() + '?')) { e.preventDefault(); return; }
+        f.querySelectorAll('[name="loan_ids[]"]').forEach(function (i) { i.remove(); });
+        picked().forEach(function (b) {
+            var input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'loan_ids[]';
+            input.value = b.value;
+            f.appendChild(input);
         });
     });
     refresh(); // the browser may restore ticks on Back
+
+    /* ---------- Searching: the box itself is never reloaded, so typing is not interrupted ---------- */
+    var timer = null, loading = false, shown = box.defaultValue.trim();
+    function address() {
+        var query = new URLSearchParams({ show: form.elements.show.value });
+        if (box.value.trim()) query.set('q', box.value.trim());
+        return 'payout_check.php?' + query;
+    }
+    // One request at a time, so a slow server is never flooded. When it answers,
+    // anything typed meanwhile is searched next.
+    function search() {
+        clearTimeout(timer);
+        var words = box.value.trim(), url = address();
+        if (loading || words === shown) return;
+        loading = true;
+        results.style.opacity = '.55';
+        fetch(url + '&partial=1', { credentials: 'same-origin' }).then(function (res) {
+            // Signed out, or an error: let the full page deal with it.
+            if (!res.ok || res.redirected) throw new Error('reload');
+            return res.text();
+        }).then(function (html) {
+            results.innerHTML = html;
+            results.style.opacity = '';
+            loading = false;
+            shown = words;
+            history.replaceState(null, '', url);
+            document.querySelectorAll('#pcPills a').forEach(function (a) {
+                var link = new URL(a.href);
+                if (words) link.searchParams.set('q', words); else link.searchParams.delete('q');
+                a.href = link.href;
+            });
+            refresh();
+            search();
+        }).catch(function () { location.assign(address()); });
+    }
+    function soon() { clearTimeout(timer); timer = setTimeout(search, 300); }
+
+    box.addEventListener('input', function () { if (top) top.value = box.value; soon(); });
+    form.addEventListener('submit', function (e) { e.preventDefault(); search(); });
+    if (top) { // the search box in the top bar searches this list too
+        top.value = box.value;
+        top.addEventListener('input', function () { box.value = top.value; soon(); });
+        top.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); search(); } });
+    }
 })();
 </script>
 
