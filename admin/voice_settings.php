@@ -74,6 +74,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $flash = ['Saved.', 'success'];
+    // The tab to come back to.
+    $tab = $action === 'live' ? 'app' : ($action === 'choose' && isset(VOICE_LANGUAGES[$lang]) ? $lang : 'token');
     try {
         if (!$validCsrf) {
             throw new RuntimeException('Your session expired. Please try again.');
@@ -81,6 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         switch ($action) {
             case 'token_save':
                 voice_token_save($conn, (string)($_POST['token'] ?? ''));
+                $tab = array_key_first(VOICE_LANGUAGES);
                 $flash[0] = 'Sunbird accepted the token and it is saved. Now listen to the voices and choose one.';
                 break;
             case 'token_test':
@@ -109,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $flash = [$e->getMessage(), 'error'];
     }
     $_SESSION['voice_flash'] = $flash;
-    header('Location: voice_settings.php');
+    header('Location: voice_settings.php?tab=' . $tab);
     exit;
 }
 
@@ -148,12 +151,25 @@ try {
     $pageError = 'Could not load the changed words: ' . $e->getMessage();
 }
 
+$tabs = ['token' => ['fa-key', 'Access token']];
+foreach (VOICE_LANGUAGES as $lang => $info) {
+    $tabs[$lang] = ['fa-microphone', $info['label']];
+}
+$tabs['app'] = ['fa-mobile-alt', 'Use in the app'];
+$tab = is_string($_GET['tab'] ?? null) && isset($tabs[$_GET['tab']])
+    ? $_GET['tab']
+    : ($last4 === '' ? 'token' : array_key_first(VOICE_LANGUAGES));
+$pane = static fn(string $key): string => 'id="vg-' . h($key) . '" role="tabpanel" aria-labelledby="vg-tab-' . h($key) . '" tabindex="0" class="vg-card tab-pane' . ($tab === $key ? ' show active' : '') . '"';
+
 require "nav-head.php";
 ?>
 
 <style>
 .vg-page { padding: 1rem; }
 .vg-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 1.1rem; margin-bottom: 1rem; }
+.vg-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
+.vg-tabs .nav-link { white-space: nowrap; font-weight: 700; }
+.vg-tabs + .tab-content > .vg-card { border-top: 0; border-radius: 0 0 14px 14px; }
 .vg-card h5 { font-weight: 800; margin: 0 0 .25rem; }
 .vg-note { border-radius: 10px; padding: .7rem 1rem; margin-bottom: 1rem; border: 1px solid; }
 .vg-note.success { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
@@ -188,8 +204,22 @@ require "nav-head.php";
     <?php endif; ?>
     <div class="vg-note error" id="vgError" role="alert" hidden></div>
 
-    <div class="vg-card">
-        <h5><i class="fas fa-key text-primary me-2"></i>1. Sunbird access token</h5>
+    <ul class="nav nav-tabs vg-tabs" role="tablist">
+        <?php foreach ($tabs as $key => [$icon, $label]): ?>
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link<?= $tab === $key ? ' active' : '' ?>" id="vg-tab-<?= h($key) ?>" role="tab"
+                        data-bs-toggle="tab" data-bs-target="#vg-<?= h($key) ?>" data-tab="<?= h($key) ?>"
+                        aria-controls="vg-<?= h($key) ?>" aria-selected="<?= $tab === $key ? 'true' : 'false' ?>">
+                    <i class="fas <?= h($icon) ?> me-1"></i><?= h($label) ?>
+                    <?php if (isset(VOICE_LANGUAGES[$key])): ?><span class="vg-badge vg-tab-count"></span>
+                    <?php elseif ($key === 'app'): ?><span class="vg-badge <?= $live ? 'ok' : '' ?>"><?= $live ? 'On' : 'Off' ?></span><?php endif; ?>
+                </button>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+    <div class="tab-content">
+    <div <?= $pane('token') ?>>
+        <h5><i class="fas fa-key text-primary me-2"></i>Sunbird access token</h5>
         <p class="text-muted">
             Sunbird AI makes the Luganda and Kiswahili voices. Create an account and an access token at
             <a href="https://api.sunbird.ai/keys" target="_blank" rel="noopener">api.sunbird.ai/keys</a>, then paste it here.
@@ -232,8 +262,8 @@ require "nav-head.php";
         $ready = $total - count($left);
         $editable = in_array($lang, VOICE_EDITABLE, true);
         ?>
-        <div class="vg-card" data-lang="<?= h($lang) ?>" data-total="<?= $total ?>" data-missing="<?= h(json_encode($left)) ?>">
-            <h5><i class="fas fa-microphone text-primary me-2"></i><?= $lang === 'lg' ? 2 : 3 ?>. <?= h($info['label']) ?></h5>
+        <div <?= $pane($lang) ?> data-lang="<?= h($lang) ?>" data-total="<?= $total ?>" data-missing="<?= h(json_encode($left)) ?>">
+            <h5><i class="fas fa-microphone text-primary me-2"></i><?= h($info['label']) ?></h5>
             <p class="text-muted mb-0">Listen first (the first time can take a minute), choose the voice, then record. Keep this page open while it records.</p>
             <div class="vg-voices">
                 <?php foreach ($info['voices'] as $voice): ?>
@@ -261,7 +291,7 @@ require "nav-head.php";
                 <button type="button" class="btn btn-sm btn-outline-primary vg-picked" disabled><i class="fas fa-check-square me-1"></i>Record selected (<span>0</span>)</button>
                 <button type="button" class="btn btn-sm btn-outline-danger vg-stop" hidden><i class="fas fa-stop me-1"></i>Stop</button>
             </div>
-            <details class="mt-2">
+            <details class="mt-2" open>
                 <summary><?= $editable ? 'Edit the words, listen, or select which to record' : 'Listen, or select which to record' ?></summary>
                 <?php if ($editable): ?>
                     <p class="text-muted mt-2 mb-0">Editing changes what is spoken. The words on the app's own screens stay the same. Phones keep the earlier recording until you record the new words.</p>
@@ -304,9 +334,8 @@ require "nav-head.php";
         </div>
     <?php endforeach; ?>
 
-    <div class="vg-card">
-        <h5><i class="fas fa-mobile-alt text-primary me-2"></i>4. Use in the app
-            <span class="vg-badge <?= $live ? 'ok' : '' ?>"><?= $live ? 'On' : 'Off' ?></span></h5>
+    <div <?= $pane('app') ?>>
+        <h5><i class="fas fa-mobile-alt text-primary me-2"></i>Use in the app</h5>
         <p class="text-muted">
             When this is on, phones download and play these recordings. Anything not recorded, or whose words are different in the
             installed app, is read by the phone's own voice. This needs version 1.0.8 of the app or later.
@@ -319,6 +348,7 @@ require "nav-head.php";
             <input type="hidden" name="action" value="live">
             <button class="btn <?= $live ? 'btn-outline-danger' : 'btn-success' ?>" name="on" value="<?= $live ? '0' : '1' ?>" type="submit"><?= $live ? 'Switch off' : 'Switch on for phones' ?></button>
         </form>
+    </div>
     </div>
 </div>
 
@@ -377,6 +407,9 @@ require "nav-head.php";
         head.checked = all > 0 && picked === all;
         head.indeterminate = picked > 0 && picked < all;
         card.querySelector('.vg-count').textContent = (total - left) + ' of ' + total + ' recorded';
+        var tabCount = document.querySelector('#vg-tab-' + card.dataset.lang + ' .vg-tab-count');
+        tabCount.textContent = (total - left) + '/' + total;
+        tabCount.classList.toggle('ok', !left);
         card.querySelector('.vg-bar span').style.width = (total ? (total - left) / total * 100 : 0) + '%';
     }
     function setMissing(card, key, isMissing) {
@@ -386,6 +419,11 @@ require "nav-head.php";
         refresh(card);
     }
     window.addEventListener('beforeunload', function (e) { if (busy || document.querySelector('.vg-editor')) e.preventDefault(); });
+
+    // Reloading the page comes back to the same tab.
+    document.querySelector('.vg-tabs').addEventListener('shown.bs.tab', function (e) {
+        history.replaceState(null, '', '?tab=' + e.target.dataset.tab);
+    });
 
     document.querySelectorAll('[data-lang]').forEach(function (card) {
         var lang = card.dataset.lang, stop = false;
