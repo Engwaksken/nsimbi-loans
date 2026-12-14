@@ -614,9 +614,25 @@ if (file_exists(__DIR__ . '/services_check.php')) {
             <input type="hidden" name="csrf_token" value="<?= esc($_SESSION['loan_offer_csrf']); ?>">
             <input type="hidden" name="loan_id" value="<?= (int)$pending_offer['id']; ?>">
             <button type="submit" name="decision" value="accept" class="btn btn-primary">Accept offer</button>
-            <button type="submit" name="decision" value="reject" class="btn btn-outline-secondary"
-                    onclick="return confirm('Reject this offer? You can apply again later.')">Reject</button>
+            <?php
+            $offer_requested = (float)($pending_offer['requested_amount'] ?? 0);
+            // Rejecting pays the requested amount only when the product still allows it.
+            $offer_product = loan_product_get($conn, (int)($pending_offer['loan_product_id'] ?? 0));
+            if ($offer_product && loan_product_amount_error($offer_product, $offer_requested) !== '') {
+                $offer_requested = 0.0;
+            }
+            ?>
+            <?php if ($offer_requested > 0 && abs($offer_requested - $offer_principal) >= 1): ?>
+                <button type="submit" name="decision" value="reject" class="btn btn-outline-secondary"
+                        onclick="return confirm('Reject this offer and take the <?= esc(money($offer_requested)); ?> you asked for instead?')">Reject, take <?= money($offer_requested); ?></button>
+            <?php else: ?>
+                <button type="submit" name="decision" value="reject" class="btn btn-outline-secondary"
+                        onclick="return confirm('Reject this offer? You can apply again later.')">Reject</button>
+            <?php endif; ?>
         </form>
+        <?php if ($offer_requested > 0 && abs($offer_requested - $offer_principal) >= 1): ?>
+            <p style="margin:.6rem 0 0;font-size:.85rem">If you reject this offer, we will send the <?= money($offer_requested); ?> you asked for instead.</p>
+        <?php endif; ?>
     </div>
 <?php endif; ?>
 

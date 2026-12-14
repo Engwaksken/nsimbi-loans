@@ -30,7 +30,13 @@ $sql = "
         u.username,
         u.role,
         u.status AS user_status,
-        e.name AS eso_name
+        e.name AS eso_name,
+        (
+            SELECT COUNT(*)
+            FROM loan l
+            WHERE " . loan_startup_on($conn, 'l', 's') . "
+            AND " . loan_disbursed_sql('l.status') . "
+        ) AS loan_count
     FROM startups s
     INNER JOIN user u ON s.startup_id = u.id
     LEFT JOIN esos e ON e.id = s.eso_id
@@ -401,6 +407,7 @@ require "nav-head.php";
                         <th>Phone</th>
                         <th>Email</th>
                         <th>Username</th>
+                        <th>Loans</th>
                         <th>User Status</th>
                         <th>Startup Status</th>
                         <th>Actions</th>
@@ -475,6 +482,13 @@ require "nav-head.php";
                                 </td>
 
                                 <td>
+                                    <?php $loanCount = (int)($row['loan_count'] ?? 0); ?>
+                                    <span class="su-badge <?= $loanCount > 0 ? 'su-badge-success' : 'su-badge-warn' ?>" title="Loans paid out to this startup">
+                                        <?= $loanCount ?> loan<?= $loanCount !== 1 ? 's' : '' ?>
+                                    </span>
+                                </td>
+
+                                <td>
                                     <span class="su-badge <?= $userActive ? 'su-badge-success' : ($statusVal === 'pending' ? 'su-badge-warn' : 'su-badge-danger') ?>">
                                         <?= $userActive ? 'Active' : ($statusVal === 'pending' ? 'Not yet approved' : 'Blocked') ?>
                                     </span>
@@ -522,7 +536,7 @@ require "nav-head.php";
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr id="suEmptyRow">
-                            <td colspan="10">
+                            <td colspan="11">
                                 <div class="su-empty">
                                     <div class="su-empty-icon">
                                         <i class="fas fa-building"></i>

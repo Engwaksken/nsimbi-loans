@@ -211,17 +211,19 @@ $sql = "
         c.active,
         TRIM(CONCAT(COALESCE(o.fname, ''), ' ', COALESCE(o.lname, ''))) AS officer_name,
         (
-            SELECT COUNT(*) 
-            FROM loan 
-            WHERE client_id = u.id 
-            AND status != 'PENDING'
+            SELECT COUNT(*)
+            FROM loan lc
+            WHERE lc.client_id = u.id
+            AND " . loan_person_on($conn, 'lc') . "
+            AND " . loan_disbursed_sql('lc.status') . "
         ) AS ln,
         (
-            SELECT COALESCE(SUM(loan_balance), 0) 
-            FROM loan 
-            WHERE client_id = u.id 
-            AND status != 'CLEARED' 
-            AND " . loan_disbursed_sql('status') . "
+            SELECT COALESCE(SUM(lb.loan_balance), 0)
+            FROM loan lb
+            WHERE lb.client_id = u.id
+            AND " . loan_person_on($conn, 'lb') . "
+            AND lb.status != 'CLEARED'
+            AND " . loan_disbursed_sql('lb.status') . "
         ) AS bal
     FROM customers c
     INNER JOIN user u ON c.user_id = u.id
@@ -504,6 +506,7 @@ $totalOutstanding = (float)($stats['total_outstanding'] ?? 0);
                                     <a 
                                         href="view_client.php?user_id=<?= $clientId ?>&tab=loans"
                                         class="badge <?= (int)$c['ln'] > 0 ? 'badge-primary' : 'badge-muted' ?>"
+                                        title="Loans paid out to this client"
                                     >
                                         <?= (int)$c['ln'] ?> loan<?= (int)$c['ln'] !== 1 ? 's' : '' ?>
                                     </a>

@@ -566,6 +566,34 @@ if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
 ============================================================ */
 require 'nav-head.php';
 
+/* Admins edit loans that have not been paid out (edit_loan_action.php). */
+$canEditLoan = (int)($_SESSION['role'] ?? 0) === 1
+    && in_array($status, ['PENDING', 'INFO_REQUESTED', 'INFO_PROVIDED', 'OFFERED', 'APPROVED'], true);
+$editProducts = [];
+$editLoanType = (int)($loan['organisation_id'] ?? 0) > 0 ? 'organisation' : strtolower(trim((string)($loan['client_type'] ?? '')));
+if ($canEditLoan) {
+    $_SESSION['edit_loan_csrf'] ??= bin2hex(random_bytes(32));
+    try {
+        if ($editLoanType === 'member') {
+            $editProducts = loan_products_for_client($conn, 'staff');
+        } elseif ($editLoanType === 'customer') {
+            $editCategory = 'business';
+            if (loan_table_has_column($conn, 'customers', 'client_category')) {
+                $s = $conn->prepare('SELECT client_category FROM customers WHERE user_id = ? LIMIT 1');
+                $s->bind_param('i', $client_id);
+                $s->execute();
+                $editCategory = ($s->get_result()->fetch_assoc()['client_category'] ?? '') === 'new_onboarded' ? 'new_onboarded' : 'business';
+                $s->close();
+            }
+            $editProducts = loan_products_for_client($conn, $editCategory);
+        }
+    } catch (Throwable $e) {
+        error_log('view_loan edit products: ' . $e->getMessage());
+    }
+}
+[$viewFlashMsg, $viewFlashType] = ($_SESSION['view_loan_flash'] ?? []) + ['', ''];
+unset($_SESSION['view_loan_flash']);
+
 // Staff discussion tab (includes/staff_discussions.php).
 require_once dirname(__DIR__) . '/includes/staff_discussions.php';
 [$discussionKind, $discussionClient] = officer_loan_client($conn, $loan);
@@ -893,6 +921,11 @@ $openDiscussions = $discussionKind !== '' ? discussion_open_count($conn, $discus
                     <?= h(loan_status_label($status)) ?>
                 </span>
 
+                <?php if ($canEditLoan): ?>
+                    <button type="button" class="btn btn-primary btn-sm me-1" id="btnEditLoan">
+                        <i class="fas fa-edit me-1"></i>Edit loan
+                    </button>
+                <?php endif; ?>
                 <a id="btn-export-pdf"
                    href="?id=<?= h($loan_id) ?>&export=pdf"
                    target="_blank"
@@ -902,6 +935,10 @@ $openDiscussions = $discussionKind !== '' ? discussion_open_count($conn, $discus
             </div>
         </div>
     </div>
+
+    <?php if ($viewFlashMsg !== ''): ?>
+        <div class="alert <?= $viewFlashType === 'error' ? 'alert-danger' : 'alert-success' ?> mt-3"><?= h($viewFlashMsg) ?></div>
+    <?php endif; ?>
 
     <div class="loan-tabs-wrapper">
         <ul class="nav nav-pills loan-tabs" id="loanTabs" role="tablist">
@@ -1637,4 +1674,77 @@ document.addEventListener('DOMContentLoaded', function () {
     openLoanTab(startTab && document.getElementById(startTab) ? '#' + startTab : '#overview');
 });
 </script>
+
+<?php if ($canEditLoan): ?>
+<!-- Edit loan (admins) -->
+<div class="modal-overlay" id="editLoanModal" aria-hidden="true">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="editLoanTitle">
+        <form method="POST" action="edit_loan_action.php">
+            <div class="modal-header">
+                <div class="modal-title"><div class="modal-ico"><i class="fas fa-edit"></i></div>
+                    <span class="modal-title-text" id="editLoanTitle">Edit loan #<?= (int)$loan_id ?></span></div>
+                <button type="button" class="modal-close" data-edit-close aria-label="Close"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['edit_loan_csrf']) ?>">
+                <input type="hidden" name="loan_id" value="<?= (int)$loan_id ?>">
+                <div class="mb-3">
+                    <label class="form-label fs-sm" for="edit_amount">Amount (UGX)</label>
+                    <input type="number" class="form-control" id="edit_amount" name="amount" min="10000" step="1000"
+                           value="<?= h((string)(int)round((float)($loan['amount'] ?? 0))) ?>" required>
+                </div>
+                <?php if ($editProducts): ?>
+                    <div class="mb-3">
+                        <label class="form-label fs-sm" for="edit_product">Loan product</label>
+                        <select class="form-select" id="edit_product" name="product_id">
+                            <?php $currentProduct = (int)($loan['loan_product_id'] ?? 0); ?>
+                            <?php if ($currentProduct <= 0 || !in_array($currentProduct, array_column($editProducts, 'id'), true)): ?>
+                                <option value="0">Keep current terms<?= !empty($loan['loan_product_name']) ? ' (' . h($loan['loan_product_name']) . ')' : '' ?></option>
+                            <?php endif; ?>
+                            <?php foreach ($editProducts as $p): ?>
+                                <option value="<?= (int)$p['id'] ?>" <?= $p['id'] === $currentProduct ? 'selected' : '' ?>><?= h(loan_product_label($p)) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                <?php endif; ?>
+                <div class="mb-3">
+                    <label class="form-label fs-sm" for="edit_reason">Reason for the loan</label>
+                    <textarea class="form-control" id="edit_reason" name="reason" rows="3" maxlength="5000"><?= h($loan['notes'] ?? '') ?></textarea>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label fs-sm" for="edit_note">Note (saved in the audit trail<?= $editLoanType === 'customer' && in_array($status, ['OFFERED', 'APPROVED'], true) ? ' and sent to the client' : '' ?>)</label>
+                    <input type="text" class="form-control" id="edit_note" name="note" maxlength="1000">
+                </div>
+                <div class="fs-xs text-muted">
+                    Interest, balances, installments and the processing fee are worked out again from the new amount.
+                    <?php if ($editLoanType === 'customer' && in_array($status, ['OFFERED', 'APPROVED'], true)): ?>
+                        Changing the amount or product sends the client a new offer to accept or reject before the accountant can pay out.
+                    <?php endif; ?>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-edit-close>Cancel</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i> Save changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+(function () {
+    var modal = document.getElementById('editLoanModal');
+    var open = document.getElementById('btnEditLoan');
+    if (!modal || !open) return;
+    function setOpen(on) {
+        modal.classList.toggle('open', on);
+        modal.setAttribute('aria-hidden', on ? 'false' : 'true');
+        document.body.style.overflow = on ? 'hidden' : '';
+    }
+    open.addEventListener('click', function () { setOpen(true); });
+    modal.addEventListener('click', function (e) {
+        if (e.target === modal || e.target.closest('[data-edit-close]')) setOpen(false);
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
+})();
+</script>
+<?php endif; ?>
 <?php require 'footer.php'; ?>

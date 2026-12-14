@@ -437,7 +437,10 @@ function loan_money(float $amount): string
 /**
  * Accept: OFFERED -> APPROVED (waits for disbursement); the processing fee is
  * taken off the payout and repayments stay on the full approved amount.
- * Reject: OFFERED -> DECLINED.
+ * Reject an offer of a different amount from the one asked for: the loan is
+ * priced again at the requested amount and goes to APPROVED, so the
+ * accountant pays out what the client asked for.
+ * Reject an offer of the requested amount: OFFERED -> DECLINED.
  *
  * @return array{ok:bool, code:int, message:string, data:array}
  */
@@ -452,6 +455,7 @@ function loan_offer_respond(mysqli $conn, int $clientId, int $loanId, string $de
     $fee = 0.0;
     $net = 0.0;
     $principal = 0.0;
+    $offered = 0.0;
     $newStatus = $decision === 'accept' ? 'APPROVED' : 'DECLINED';
 
     $conn->begin_transaction();
@@ -476,8 +480,32 @@ function loan_offer_respond(mysqli $conn, int $clientId, int $loanId, string $de
 
         $loanId = (int)$loan['id'];
         $principal = (float)($loan['offer_amount'] ?? 0) ?: (float)($loan['amount'] ?? 0);
+        $requested = (float)($loan['requested_amount'] ?? 0);
+        // Rejecting a different amount means "pay what I asked for".
+        $takeRequested = $decision === 'reject' && $requested > 0 && abs($requested - $principal) >= 1;
+        if ($takeRequested) {
+            // Only when the requested amount is still allowed by the loan product.
+            require_once __DIR__ . '/loan_products.php';
+            $product = loan_product_get($conn, (int)($loan['loan_product_id'] ?? 0));
+            if ($product && loan_product_amount_error($product, $requested) !== '') {
+                $takeRequested = false;
+            }
+        }
 
-        if ($decision === 'accept') {
+        if ($takeRequested) {
+            $offered = $principal;
+            $principal = $requested;
+            $newStatus = 'APPROVED';
+            [$columns, $quote] = loan_reprice_columns($conn, $loan, $principal);
+            $fee = min((float)$quote['processing_fee'], $principal);
+            $net = $principal - $fee;
+            $columns['status'] = ['s', $newStatus];
+            $columns['offer_response_at'] = ['s', date('Y-m-d H:i:s')];
+            if (!loan_update_while_status($conn, $loanId, $columns, ['OFFERED'])) {
+                throw new RuntimeException("Loan #{$loanId} was no longer OFFERED");
+            }
+            $stmt = null;
+        } elseif ($decision === 'accept') {
             $fee = $loan['processing_fee'] !== null ? (float)$loan['processing_fee'] : loan_processing_fee($conn);
             $fee = min($fee, $principal);
             $net = $principal - $fee;
@@ -494,10 +522,12 @@ function loan_offer_respond(mysqli $conn, int $clientId, int $loanId, string $de
             ");
             $stmt->bind_param('si', $newStatus, $loanId);
         }
-        $stmt->execute();
-        $stmt->close();
+        if ($stmt) {
+            $stmt->execute();
+            $stmt->close();
+        }
 
-        $event = $decision === 'accept' ? 'offer_accepted' : 'offer_declined';
+        $event = $decision === 'accept' ? 'offer_accepted' : ($takeRequested ? 'offer_take_requested' : 'offer_declined');
 
         // Audit trail (same table as admin/loan_audit.php). Optional.
         try {
@@ -533,6 +563,34 @@ function loan_offer_respond(mysqli $conn, int $clientId, int $loanId, string $de
         try { $conn->rollback(); } catch (Throwable $ignored) {}
         error_log('loan_offer_respond failed: ' . $e->getMessage());
         return ['ok' => false, 'code' => 500, 'message' => 'Could not save your answer. Please try again.', 'data' => []];
+    }
+
+    if ($takeRequested) {
+        loan_notify_client(
+            $conn, $clientId, $loanId, 'offer_take_requested',
+            'Loan offer rejected - Nsimbi Impact',
+            'You rejected the offer of ' . loan_money($offered) . '. We will send the amount you asked for, '
+            . loan_money($principal) . '. After the processing fee of ' . loan_money($fee) . ', '
+            . loan_money($net) . ' will be sent to you.'
+        );
+        try {
+            require_once __DIR__ . '/loan_notifications.php';
+            loan_notify_ready_to_disburse($conn, $loanId);
+        } catch (Throwable $e) {
+            error_log("Loan #{$loanId} accountant notification failed: " . $e->getMessage());
+        }
+        return [
+            'ok' => true,
+            'code' => 200,
+            'message' => 'Offer rejected. We will send the amount you asked for: ' . loan_money($net) . ' after the processing fee.',
+            'data' => [
+                'loan_id' => $loanId,
+                'loan_status' => 'APPROVED',
+                'approved_amount' => $principal,
+                'processing_fee' => $fee,
+                'net_disbursement' => $net,
+            ],
+        ];
     }
 
     if ($decision === 'accept') {

@@ -1540,7 +1540,9 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                                        placeholder="e.g. 300000" style="max-width:220px">
                             </div>
                             <div class="fs-xs text-muted mb-3">
-                                The client sees this offer in the app and accepts or rejects it. A processing fee of
+                                The client sees this offer in the app and accepts or rejects it. If you offer a different amount
+                                and the client rejects it, the loan goes to the accountant at the amount they asked for
+                                (when it is within the product limits). A processing fee of
                                 <?= money($product ? $product['processing_fee'] : (!empty($loan['loan_product_id']) ? (float)($loan['processing_fee'] ?? 0) : loan_processing_fee($conn))) ?> is taken from the payout; repayments are on the full amount.
                             </div>
 

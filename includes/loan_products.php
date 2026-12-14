@@ -380,6 +380,67 @@ function loan_product_request_columns(array $product, float $amount): array
 }
 
 /**
+ * Columns that price a loan that has not been paid out at a new principal
+ * (column => [bind type, value]): amount, interest, balances, fee, payout,
+ * installments and due date. With $product the loan moves to that product's
+ * terms; without, it keeps the terms already on it.
+ *
+ * @return array{0: array, 1: array} columns, quote
+ */
+function loan_reprice_columns(mysqli $conn, array $loan, float $principal, ?array $product = null): array
+{
+    if ($product) {
+        $columns = loan_product_request_columns($product, $principal);
+        $quote = loan_product_quote($product, $principal);
+    } else {
+        $quote = loan_quote_for_loan($conn, $loan, $principal);
+        $columns = [
+            'interest_rate'       => ['d', $quote['interest_rate']],
+            'processing_fee'      => ['d', $quote['processing_fee']],
+            'interest'            => ['d', $quote['interest']],
+            'interest_balance'    => ['d', $quote['interest']],
+            'principal_balance'   => ['d', $principal],
+            'loan_balance'        => ['d', $quote['total_repayment']],
+            'outstanding_balance' => ['d', $quote['total_repayment']],
+            'installment_count'   => ['i', $quote['installments']],
+            'installment_amount'  => ['d', $quote['installment_amount']],
+            'due_date'            => ['s', loan_term_due_date(
+                max(1, (int)($loan['loan_period'] ?? 1)),
+                loan_term_unit((string)($loan['loan_period_unit'] ?? 'month'))
+            )],
+        ];
+    }
+    $fee = min((float)$quote['processing_fee'], $principal);
+    $columns['amount'] = ['d', $principal];
+    $columns['net_disbursement'] = ['d', max(0.0, $principal - $fee)];
+    return [$columns, $quote];
+}
+
+/**
+ * Save columns (column => [bind type, value]) on a loan while its status is
+ * one of $fromStatuses. Columns this database lacks are skipped.
+ * Returns false when the loan had already moved on.
+ */
+function loan_update_while_status(mysqli $conn, int $loanId, array $columns, array $fromStatuses): bool
+{
+    [$names, $types, $values] = loan_product_existing_columns($conn, $columns);
+    $set = array_map(static fn(string $n): string => "`{$n}` = ?", $names);
+    if (loan_table_has_column($conn, 'loan', 'updated_at')) {
+        $set[] = 'updated_at = NOW()';
+    }
+    $in = implode(', ', array_fill(0, count($fromStatuses), '?'));
+    $stmt = $conn->prepare('UPDATE loan SET ' . implode(', ', $set)
+        . " WHERE id = ? AND UPPER(TRIM(COALESCE(status, ''))) IN ({$in})");
+    $types .= 'i' . str_repeat('s', count($fromStatuses));
+    $values = array_merge($values, [$loanId], array_map('strtoupper', $fromStatuses));
+    $stmt->bind_param($types, ...$values);
+    $stmt->execute();
+    $changed = $stmt->affected_rows > 0;
+    $stmt->close();
+    return $changed;
+}
+
+/**
  * Keep only the columns this database's loan table has.
  * @param array $columns column => [bind type, value]
  * @return array{0: string[], 1: string, 2: array} column names, bind types, values

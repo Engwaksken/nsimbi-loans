@@ -184,7 +184,14 @@ $staff = $runStmt($conn, "
         user.email,
         user.status,
         user.image_url AS profile_photo,
-        members.*
+        members.*,
+        (
+            SELECT COUNT(*)
+            FROM loan lc
+            WHERE lc.client_id = members.user_id
+            AND " . loan_person_on($conn, 'lc') . "
+            AND " . loan_disbursed_sql('lc.status') . "
+        ) AS loan_count
     FROM members
     INNER JOIN user ON members.user_id = user.id
     $where
@@ -455,6 +462,7 @@ require "nav-head.php";
                         <th>Bank Name</th>
                         <th>Bank Acc</th>
                         <th>Loan Limit</th>
+                        <th>Loans</th>
                         <th>Status</th>
                         <th class="text-end">Actions</th>
                     </tr>
@@ -518,6 +526,13 @@ require "nav-head.php";
                                 </td>
 
                                 <td>
+                                    <?php $loanCount = (int)($row['loan_count'] ?? 0); ?>
+                                    <span class="badge <?= $loanCount > 0 ? 'badge-primary' : 'badge-muted' ?>" title="Loans paid out to this staff member">
+                                        <?= $loanCount ?> loan<?= $loanCount !== 1 ? 's' : '' ?>
+                                    </span>
+                                </td>
+
+                                <td>
                                     <?php if ((int)$row['status'] === 1): ?>
                                         <span class="badge badge-success">Active</span>
                                     <?php else: ?>
@@ -548,7 +563,7 @@ require "nav-head.php";
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="<?= $canBulk ? 13 : 12 ?>">
+                            <td colspan="<?= $canBulk ? 14 : 13 ?>">
                                 <div class="empty-state">
                                     <i class="fas fa-users"></i>
                                     <h3>No staff members found</h3>
