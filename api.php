@@ -1009,6 +1009,9 @@ function getClient(mysqli $conn, array $user): void
             "approved_amount" => $principal,
             "loan_period" => (int)$row["loan_period"],
             "loan_period_unit" => (string)$row["loan_period_unit"],
+            // Declining a lower offer pays what the client asked for, up to
+            // their loan limit; false means declining closes the request.
+            "decline_takes_requested" => loan_offer_reject_amount($conn, $offerLoan) > 0,
         ];
     }
     // Repayments sent with a slip and still waiting for a loan officer.
