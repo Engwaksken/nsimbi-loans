@@ -12,7 +12,7 @@ includes `action` (form-encoded bodies also work). Authenticated calls send
 | 3 client, 4 staff borrower | `client` | existing client features | existing client actions, `whoami` |
 | 5 startup | `startup` | information screen only (v1) | `whoami` |
 | 7 ESO | `eso` | information screen only (v1) | `whoami` |
-| 1 admin, 6 accountant | `back_office` | told to use the website | `whoami` |
+| 1 admin, 6 accountant | `back_office` | loan reviews, payouts, payment slips (app 1.8) | `bo_*`, `whoami` (see `mobile-api-backoffice.md`) |
 
 Rules enforced on the server for every authenticated action:
 

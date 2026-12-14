@@ -1849,6 +1849,8 @@ require_once __DIR__ . '/books_api.php';
 require_once __DIR__ . '/outreach_api.php';
 // Startups' loans and ESOs' startups.
 require_once __DIR__ . '/startup_eso_api.php';
+// Admins and accountants: loan reviews, payouts, payment slips.
+require_once __DIR__ . '/backoffice_api.php';
 
 // Product columns must exist before the queries below; late penalties run at most hourly.
 loan_products_ensure_schema($conn);
@@ -2009,6 +2011,47 @@ switch ($action) {
 
     case "officer_get_travel_logs":
         officer_get_travel_logs($conn, $input);
+        break;
+
+    // Back office (backoffice_api.php); each action checks the token and the job.
+    case "bo_summary":
+        bo_summary($conn);
+        break;
+
+    case "bo_pending_loans":
+        bo_pending_loans($conn);
+        break;
+
+    case "bo_review_loan":
+        bo_review_loan($conn, $input);
+        break;
+
+    case "bo_disbursements":
+        bo_disbursements($conn);
+        break;
+
+    case "bo_disburse":
+        bo_disburse($conn, $input);
+        break;
+
+    case "bo_payment_slips":
+        bo_payment_slips($conn);
+        break;
+
+    case "bo_payment_slip_file":
+        bo_payment_slip_file($conn, $input);
+        break;
+
+    case "bo_review_slip":
+        bo_review_slip($conn, $input);
+        break;
+
+    case "bo_payouts":
+        bo_payouts($conn);
+        break;
+
+    case "bo_answer_payout":
+        bo_answer_payout($conn, $input);
         break;
 
     default:
