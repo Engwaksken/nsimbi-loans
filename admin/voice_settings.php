@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /*
  * System > App Voices: save the Sunbird AI access token, choose the woman's
- * voice for Luganda and Kiswahili, correct the Luganda that is spoken, record
+ * voice for Luganda and Kiswahili, correct the Luganda and Kiswahili that is spoken, record
  * the mobile app's voice guide (one, those ticked or all that are missing) and
  * switch the recordings on for phones. Admins (role 1) only. The token is
  * stored encrypted and never shown again after saving.

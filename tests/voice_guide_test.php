@@ -104,7 +104,7 @@ check('then recorded', $new !== $before && !in_array('done', voice_missing($conn
 check('phones find it by the words the app knows', (array)voice_manifest($conn)['lg'] === [$app => $new], voice_manifest($conn));
 check('empty, or the app\'s words, undoes it', voice_words_save($conn, 'lg', 'done', '') === ['words' => $app, 'edited' => false, 'missing' => true]
     && voice_words_save($conn, 'lg', 'done', $app)['edited'] === false);
-check('only Luganda, real prompts and real words', failure(fn() => voice_words_save($conn, 'sw', 'done', 'Sawa')) === 'RuntimeException'
+check('only editable languages, real prompts and real words', failure(fn() => voice_words_save($conn, 'fr', 'done', 'Bien')) === 'RuntimeException'
     && failure(fn() => voice_words_save($conn, 'lg', 'nope', 'Kale')) === 'RuntimeException'
     && failure(fn() => voice_words_save($conn, 'lg', 'done', '...')) === 'RuntimeException'
     && failure(fn() => voice_words_save($conn, 'lg', 'done', "\xff")) === 'RuntimeException'

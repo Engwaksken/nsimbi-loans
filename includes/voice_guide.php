@@ -29,7 +29,7 @@ const VOICE_LANGUAGES = [
 /** The prompt read in each voice so the admin can choose. */
 const VOICE_SAMPLE_PROMPT = 'services';
 /** Languages whose spoken words an admin may change. */
-const VOICE_EDITABLE = ['lg'];
+const VOICE_EDITABLE = ['lg', 'sw'];
 const VOICE_MAX_LETTERS = 1000;
 
 /** The token is missing, or Sunbird did not accept it. */
