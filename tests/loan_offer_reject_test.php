@@ -70,19 +70,32 @@ $offerSql = "INSERT INTO loan (id, client_id, client_type, amount, offer_amount,
     interest_rate, interest_type, repayment_frequency, processing_fee, penalty_rate, datetime, status)
     VALUES (%d, 1, 'customer', %d, %d, %d, 3, 'month', 1, 2, 'flat', 'monthly', 10000, 0, NOW(), 'OFFERED')";
 
-echo "Rejecting a custom amount\n";
+echo "Rejecting a lower offer: the request is above the loan limit (UGX 400,000)\n";
 $conn->query(sprintf($offerSql, 70, 300000, 300000, 500000));
 $r = loan_offer_respond($conn, 1, 70, 'reject');
 $row = $conn->query('SELECT * FROM loan WHERE id = 70')->fetch_assoc();
 check('the answer is saved', $r['ok'] === true && $r['data']['loan_status'] === 'APPROVED', $r);
 check('the loan waits for the accountant', $row['status'] === 'APPROVED', $row['status']);
-check('the amount is the one asked for', (float)$row['amount'] === 500000.0, $row['amount']);
-check('interest is worked out again (2% x 3 months)', (float)$row['interest'] === 30000.0, $row['interest']);
-check('the balance is amount plus interest', (float)$row['loan_balance'] === 530000.0 && (float)$row['outstanding_balance'] === 530000.0, $row);
-check('the payout is the amount less the fee', (float)$row['net_disbursement'] === 490000.0, $row['net_disbursement']);
+check('the amount is capped at the loan limit', (float)$row['amount'] === 400000.0, $row['amount']);
+check('interest is worked out again (2% x 3 months)', (float)$row['interest'] === 24000.0, $row['interest']);
+check('the balance is amount plus interest', (float)$row['loan_balance'] === 424000.0 && (float)$row['outstanding_balance'] === 424000.0, $row);
+check('the payout is the amount less the fee', (float)$row['net_disbursement'] === 390000.0, $row['net_disbursement']);
+check('the client is told it is the most they qualify for', str_contains($r['message'], 'the most you qualify for'), $r['message']);
 check('the offer made is kept for the record', (float)$row['offer_amount'] === 300000.0, $row['offer_amount']);
 $audit = $conn->query("SELECT action, new_status FROM loan_audit_trail WHERE loan_id = 70")->fetch_assoc();
 check('the audit trail records it', ($audit['action'] ?? '') === 'offer_take_requested' && $audit['new_status'] === 'APPROVED', $audit);
+
+echo "Rejecting a lower offer: the request is within the loan limit\n";
+$conn->query(sprintf($offerSql, 74, 200000, 200000, 350000));
+$r = loan_offer_respond($conn, 1, 74, 'reject');
+$row = $conn->query('SELECT status, amount FROM loan WHERE id = 74')->fetch_assoc();
+check('the amount asked for is paid', $row['status'] === 'APPROVED' && (float)$row['amount'] === 350000.0, $row);
+check('the client is told it is the amount asked for', str_contains($r['message'], 'the amount you asked for'), $r['message']);
+
+echo "Rejecting an offer already at or above the loan limit\n";
+$conn->query(sprintf($offerSql, 75, 400000, 400000, 600000));
+$r = loan_offer_respond($conn, 1, 75, 'reject');
+check('the loan is declined', $r['data']['loan_status'] === 'DECLINED', $r);
 
 echo "Rejecting the amount asked for\n";
 $conn->query(sprintf($offerSql, 71, 500000, 500000, 500000));

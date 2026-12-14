@@ -435,12 +435,44 @@ function loan_money(float $amount): string
  * ------------------------------------------------------------------------- */
 
 /**
+ * What the accountant pays out if the client rejects this offer: the amount
+ * they asked for, capped at their loan limit and allowed by the loan product.
+ * 0 when rejecting declines the loan instead: the offer was already the
+ * amount asked for, or no more than the capped amount.
+ */
+function loan_offer_reject_amount(mysqli $conn, array $loan): float
+{
+    $offered = (float)($loan['offer_amount'] ?? 0) ?: (float)($loan['amount'] ?? 0);
+    $amount = (float)($loan['requested_amount'] ?? 0);
+
+    $stmt = $conn->prepare('SELECT loan_limit FROM customers WHERE user_id = ? LIMIT 1');
+    $clientId = (int)($loan['client_id'] ?? 0);
+    $stmt->bind_param('i', $clientId);
+    $stmt->execute();
+    $limit = (float)($stmt->get_result()->fetch_assoc()['loan_limit'] ?? 0);
+    $stmt->close();
+    if ($limit > 0) {
+        $amount = min($amount, $limit);
+    }
+    if ($amount - $offered < 1) {
+        return 0.0;
+    }
+
+    require_once __DIR__ . '/loan_products.php';
+    $product = loan_product_get($conn, (int)($loan['loan_product_id'] ?? 0));
+    if ($product && loan_product_amount_error($product, $amount) !== '') {
+        return 0.0;
+    }
+    return $amount;
+}
+
+/**
  * Accept: OFFERED -> APPROVED (waits for disbursement); the processing fee is
  * taken off the payout and repayments stay on the full approved amount.
  * Reject an offer of a different amount from the one asked for: the loan is
- * priced again at the requested amount and goes to APPROVED, so the
- * accountant pays out what the client asked for.
- * Reject an offer of the requested amount: OFFERED -> DECLINED.
+ * priced again at the amount from loan_offer_reject_amount() (what the client
+ * asked for, capped at their loan limit) and goes to APPROVED, so the
+ * accountant pays it out. When there is no such amount: OFFERED -> DECLINED.
  *
  * @return array{ok:bool, code:int, message:string, data:array}
  */
@@ -481,20 +513,14 @@ function loan_offer_respond(mysqli $conn, int $clientId, int $loanId, string $de
         $loanId = (int)$loan['id'];
         $principal = (float)($loan['offer_amount'] ?? 0) ?: (float)($loan['amount'] ?? 0);
         $requested = (float)($loan['requested_amount'] ?? 0);
-        // Rejecting a different amount means "pay what I asked for".
-        $takeRequested = $decision === 'reject' && $requested > 0 && abs($requested - $principal) >= 1;
-        if ($takeRequested) {
-            // Only when the requested amount is still allowed by the loan product.
-            require_once __DIR__ . '/loan_products.php';
-            $product = loan_product_get($conn, (int)($loan['loan_product_id'] ?? 0));
-            if ($product && loan_product_amount_error($product, $requested) !== '') {
-                $takeRequested = false;
-            }
-        }
+        // Rejecting a lower offer means "pay what I asked for", up to the loan limit.
+        $rejectAmount = $decision === 'reject' ? loan_offer_reject_amount($conn, $loan) : 0.0;
+        $takeRequested = $rejectAmount > 0;
 
         if ($takeRequested) {
+            require_once __DIR__ . '/loan_products.php';
             $offered = $principal;
-            $principal = $requested;
+            $principal = $rejectAmount;
             $newStatus = 'APPROVED';
             [$columns, $quote] = loan_reprice_columns($conn, $loan, $principal);
             $fee = min((float)$quote['processing_fee'], $principal);
@@ -569,7 +595,8 @@ function loan_offer_respond(mysqli $conn, int $clientId, int $loanId, string $de
         loan_notify_client(
             $conn, $clientId, $loanId, 'offer_take_requested',
             'Loan offer rejected - Nsimbi Impact',
-            'You rejected the offer of ' . loan_money($offered) . '. We will send the amount you asked for, '
+            'You rejected the offer of ' . loan_money($offered) . '. We will send '
+            . (abs($principal - $requested) < 1 ? 'the amount you asked for, ' : 'the most you qualify for, ')
             . loan_money($principal) . '. After the processing fee of ' . loan_money($fee) . ', '
             . loan_money($net) . ' will be sent to you.'
         );
@@ -582,7 +609,8 @@ function loan_offer_respond(mysqli $conn, int $clientId, int $loanId, string $de
         return [
             'ok' => true,
             'code' => 200,
-            'message' => 'Offer rejected. We will send the amount you asked for: ' . loan_money($net) . ' after the processing fee.',
+            'message' => 'Offer rejected. We will send ' . (abs($principal - $requested) < 1 ? 'the amount you asked for' : 'the most you qualify for')
+                . ': ' . loan_money($net) . ' after the processing fee.',
             'data' => [
                 'loan_id' => $loanId,
                 'loan_status' => 'APPROVED',
