@@ -298,13 +298,7 @@ if ($flash_message !== '' && $flash_type !== 'success' && in_array($flash_target
     </div>
 </div>
 
-<div class="stats-grid">
-    <div class="stat-card c-green">
-        <div class="stat-head">
-            <div><div class="stat-label">Loan Limit</div><div class="stat-value sm"><?= (float)($profile['loan_limit'] ?? 0) > 0 ? money($profile['loan_limit']) : 'Not set'; ?></div></div>
-            <div class="stat-ico c-green"><i class="fas fa-shield-alt"></i></div>
-        </div>
-    </div>
+<div class="stats-grid g3">
     <div class="stat-card c-blue">
         <div class="stat-head">
             <div><div class="stat-label">Loans Taken</div><div class="stat-value"><?= number_format($stats['loans']); ?></div></div>
@@ -424,14 +418,13 @@ $locked   = '<span class="pf-lock"><i class="fas fa-lock"></i> Managed by staff<
                     <div class="pf-item"><div class="lbl">Credit score</div><div class="val"><?= show($profile['credit_score'] ?? ''); ?></div></div>
                 <?php endif; ?>
                 <div class="pf-item"><div class="lbl">Client type</div><div class="val"><?= $is_new_onb ? 'New onboarded' : 'Business'; ?></div></div>
-                <div class="pf-item"><div class="lbl">Loan limit</div><div class="val"><?= (float)($profile['loan_limit'] ?? 0) > 0 ? money($profile['loan_limit']) : '<span class="pf-empty">Not set</span>'; ?></div></div>
             </div>
         </section>
         <?php endif; ?>
 
         <section class="profile-tab-pane" id="pane-documents" role="tabpanel" aria-labelledby="tab-documents" hidden>
             <div class="pf-pane-head">
-                <div><h3>Documents</h3><p>Upload supporting documents. Complete documents help us review a higher loan limit.</p></div>
+                <div><h3>Documents</h3><p>Upload supporting documents. Complete documents help us review a higher loan amount.</p></div>
                 <button type="button" class="btn btn-sm btn-primary" data-upload="other"><i class="fas fa-upload"></i> Upload file</button>
             </div>
 
@@ -521,8 +514,8 @@ $locked   = '<span class="pf-lock"><i class="fas fa-lock"></i> Managed by staff<
                     <div class="pf-limit-head">
                         <div class="pf-row-ico"><i class="fas fa-chart-line"></i></div>
                         <div>
-                            <h4>Loan limit review</h4>
-                            <p>Current limit: <strong><?= (float)($profile['loan_limit'] ?? 0) > 0 ? money($profile['loan_limit']) : 'Not set'; ?></strong></p>
+                            <h4>Ask to borrow more</h4>
+                            <p>Ask our team to review how much you can borrow.</p>
                         </div>
                     </div>
 
@@ -537,7 +530,7 @@ $locked   = '<span class="pf-lock"><i class="fas fa-lock"></i> Managed by staff<
                                 <i class="fas <?= $limit_last['status'] === 'approved' ? 'fa-check-circle' : 'fa-info-circle'; ?>"></i>
                                 <span>
                                     Last request (<?= esc(fmt_date($limit_last['created_at'], 'd M Y')); ?>):
-                                    <strong><?= esc(ucfirst($limit_last['status'])); ?></strong><?= $limit_last['status'] === 'approved' && $limit_last['approved_limit'] !== null ? ' at ' . money($limit_last['approved_limit']) : ''; ?>.
+                                    <strong><?= esc(ucfirst($limit_last['status'])); ?></strong>.
                                     <?php if (!empty($limit_last['staff_note'])): ?><em><?= esc($limit_last['staff_note']); ?></em><?php endif; ?>
                                 </span>
                             </div>
@@ -560,7 +553,7 @@ $locked   = '<span class="pf-lock"><i class="fas fa-lock"></i> Managed by staff<
                                 <div class="alert alert-danger js-error" style="display:none"><i class="fas fa-exclamation-circle"></i><span></span></div>
                                 <div class="grid-2">
                                     <div class="form-group">
-                                        <label class="form-label" for="lim_amount">Requested limit (UGX)</label>
+                                        <label class="form-label" for="lim_amount">Amount you would like to borrow (UGX)</label>
                                         <input type="text" class="form-control" id="lim_amount" name="requested_limit" inputmode="numeric" placeholder="e.g. 3,000,000" required>
                                     </div>
                                     <div class="form-group">
@@ -569,7 +562,7 @@ $locked   = '<span class="pf-lock"><i class="fas fa-lock"></i> Managed by staff<
                                     </div>
                                 </div>
                                 <div class="form-group">
-                                    <label class="form-label" for="lim_reason">Why do you need a higher limit?</label>
+                                    <label class="form-label" for="lim_reason">Why do you need a higher amount?</label>
                                     <textarea class="form-control" id="lim_reason" name="reason" rows="3" maxlength="2000" placeholder="e.g. My sales have grown and I want to buy more stock for the festive season." required></textarea>
                                 </div>
                                 <button type="submit" class="btn btn-primary js-submit"><i class="fas fa-paper-plane"></i> Submit for review</button>
@@ -582,7 +575,7 @@ $locked   = '<span class="pf-lock"><i class="fas fa-lock"></i> Managed by staff<
 
         <section class="profile-tab-pane" id="pane-credit" role="tabpanel" aria-labelledby="tab-credit" hidden>
             <div class="pf-pane-head">
-                <div><h3>Raise your credit score</h3><p>Upload proof of your income and stability. Our team checks each document; once approved, your credit score and loan limit are updated.</p></div>
+                <div><h3>Raise your credit score</h3><p>Upload proof of your income and stability. Our team checks each document; once approved, your credit score is updated.</p></div>
             </div>
 
             <div class="cr-score">
@@ -590,18 +583,14 @@ $locked   = '<span class="pf-lock"><i class="fas fa-lock"></i> Managed by staff<
                     <div class="lbl">Your credit score</div>
                     <div class="val"><?= esc(rtrim(rtrim(number_format((float)($profile['credit_score'] ?? 0), 1), '0'), '.')); ?><small>/10</small></div>
                 </div>
-                <div>
-                    <div class="lbl">Loan limit</div>
-                    <div class="val sm"><?= (float)($profile['loan_limit'] ?? 0) > 0 ? money($profile['loan_limit']) : 'Not set'; ?></div>
-                </div>
             </div>
 
             <?php if ($credit_profile): ?>
                 <?php // The score breakdown (components and weights) is for staff only. ?>
                 <?php if (($credit_profile['repayment_factor'] ?? 1) < 1): ?>
                     <div class="cr-part-sub" style="margin-top:.6rem">
-                        Your loan limit is lower than usual because of late or missed repayments.
-                        Paying your next loans on time brings it back to the full amount.
+                        Late or missed repayments lower how much you can borrow.
+                        Paying your next loans on time brings it back up.
                     </div>
                 <?php endif; ?>
             <?php endif; ?>
@@ -1015,15 +1004,14 @@ $locked   = '<span class="pf-lock"><i class="fas fa-lock"></i> Managed by staff<
     if (limitForm) {
         const amount = document.getElementById('lim_amount');
         const reason = document.getElementById('lim_reason');
-        const currentLimit = <?= json_encode((float)($profile['loan_limit'] ?? 0)); ?>;
         amount.addEventListener('input', function () {
             const digits = this.value.replace(/[^\d]/g, '');
             this.value = digits ? Number(digits).toLocaleString('en-US') : '';
         });
         limitForm.addEventListener('submit', function (e) {
             const value = Number(amount.value.replace(/[^\d]/g, ''));
-            if (!value || value <= currentLimit) { e.preventDefault(); return fail(limitForm, 'The requested limit must be higher than your current limit.', amount); }
-            if (reason.value.trim().length < 10) { e.preventDefault(); return fail(limitForm, 'Please tell us briefly why you need a higher limit.', reason); }
+            if (!value) { e.preventDefault(); return fail(limitForm, 'Please enter the amount you would like to borrow.', amount); }
+            if (reason.value.trim().length < 10) { e.preventDefault(); return fail(limitForm, 'Please tell us briefly why you need a higher amount.', reason); }
             amount.value = String(value);
             const btn = limitForm.querySelector('.js-submit');
             btn.disabled = true;

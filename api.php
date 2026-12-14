@@ -825,7 +825,6 @@ function addClient(mysqli $conn, array $input): void
                 "username" => $username,
                 "amount_last" => $amount_last,
                 "amount_this" => $amount_this,
-                "loan_limit" => $loan_limit,
                 "credit_score" => $credit_score,
             ],
         ]);
@@ -977,6 +976,9 @@ function getClient(mysqli $conn, array $user): void
     if (!$row) {
         respond(["status" => "error", "message" => "Client not found"], 404);
     }
+
+    // The loan limit is for staff only; clients never see it.
+    unset($row["loan_limit"], $row["available_balance"]);
 
     $row["email"] = !empty($row["user_email"]) ? $row["user_email"] : ($row["customer_email"] ?? "");
     // Older app versions read credit_score as a whole number and fail on 8.9,
@@ -1228,7 +1230,6 @@ function updateClient(mysqli $conn, array $user, array $input): void
             "data" => [
                 "amount_last" => $amount_last,
                 "amount_this" => $amount_this,
-                "loan_limit" => $loan_limit,
                 "credit_score" => $credit_score,
             ],
         ]);
@@ -1381,7 +1382,6 @@ function getCreditScore(mysqli $conn, array $user): void
     respond([
         "status" => "success",
         "credit_score" => (float)($row["credit_score"] ?? 0),
-        "loan_limit" => (float)($row["loan_limit"] ?? 0),
         "business_name" => $row["business_name"] ?? "",
         "business_type" => $row["business_type"] ?? "",
     ]);
@@ -1801,12 +1801,11 @@ function uploadCreditEvidence(mysqli $conn, array $user, array $input): void
         "message" => implode(" ", $messages),
         "creditScore" => (float)($c["credit_score"] ?? 0),
         "credit_score" => (float)($c["credit_score"] ?? 0),
-        "loan_limit" => (float)($c["loan_limit"] ?? 0),
         "documents" => $results,
     ]);
 }
 
-/** The client's credit documents, score and loan limit. */
+/** The client's credit documents and score (the loan limit is for staff only). */
 function getCreditEvidence(mysqli $conn, array $user): void
 {
     $userId = (int)$user["sub"];
@@ -1828,10 +1827,9 @@ function getCreditEvidence(mysqli $conn, array $user): void
         "status" => "success",
         "data" => [
             "credit_score" => (float)($c["credit_score"] ?? 0),
-            "loan_limit" => (float)($c["loan_limit"] ?? 0),
             "limit_reduced" => $profile !== null && $profile["repayment_factor"] < 1,
             "limit_note" => $profile !== null && $profile["repayment_factor"] < 1
-                ? "Your loan limit is lower than usual because of late or missed repayments. Paying your next loans on time brings it back to the full amount."
+                ? "Late or missed repayments lower how much you can borrow. Paying your next loans on time brings it back up."
                 : "",
             "document_types" => $types,
             "documents" => $docs,

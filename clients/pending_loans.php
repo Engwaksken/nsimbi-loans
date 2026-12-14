@@ -262,9 +262,6 @@ unset($_SESSION['message'], $_SESSION['message_type']);
                     <div class="form-group">
                         <label class="form-label" for="edit_amount">Loan Amount</label>
                         <input type="text" class="form-control" id="edit_amount" name="amount" inputmode="decimal" required>
-                        <?php if ($loan_limit > 0): ?>
-                            <div class="form-help">Maximum allowed: <?= money($loan_limit); ?></div>
-                        <?php endif; ?>
                     </div>
 
                     <div class="form-group">
@@ -369,7 +366,6 @@ unset($_SESSION['message'], $_SESSION['message_type']);
 (function () {
     const PROCESS_URL = 'includes/process-loans.php';
     const IS_NEW_ONBOARDED = <?= json_encode($is_new_onboarded); ?>;
-    const LOAN_LIMIT = <?= json_encode($loan_limit); ?>;
 
     const $ = (id) => document.getElementById(id);
 
@@ -457,7 +453,6 @@ unset($_SESSION['message'], $_SESSION['message_type']);
         const method = $('edit_method').value;
 
         if (amount <= 0) return showError(editForm, 'Please enter a valid loan amount.');
-        if (LOAN_LIMIT > 0 && amount > LOAN_LIMIT) return showError(editForm, 'Amount cannot exceed your loan limit of ' + formatMoney(LOAN_LIMIT) + '.');
         const product = LoanProducts.get($('edit_period').value);
         if (!product) return showError(editForm, 'Please choose a loan product.');
         const productError = LoanProducts.amountError(product, amount);

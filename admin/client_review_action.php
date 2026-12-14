@@ -187,10 +187,10 @@ try {
         client_docs_notify_client(
             $conn,
             $client_id,
-            'Your loan limit review: ' . $status,
-            $status === 'approved'
-                ? '<p>Good news! Your loan limit has been raised to <strong>UGX ' . number_format((float)$approved) . '</strong>.</p>'
-                : '<p>Your request to raise your loan limit was not approved this time.</p>'
+            'Your request to borrow more: ' . $status,
+            ($status === 'approved'
+                ? '<p>Good news! Your request was approved and you can now borrow more.</p>'
+                : '<p>Your request to borrow more was not approved this time.</p>')
             . ($note !== '' ? '<p>Note from our team: <em>' . htmlspecialchars($note) . '</em></p>' : '')
             . '<p><a href="' . htmlspecialchars($portal) . '">Open my profile</a></p>'
         );

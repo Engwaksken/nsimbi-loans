@@ -128,7 +128,7 @@ function validate_loan_inputs(float $amount, string $loan_method, string $phone,
     }
 
     if ($loan_limit > 0 && $amount > $loan_limit) {
-        json_response(false, 'Loan amount cannot exceed your loan limit.');
+        json_response(false, 'This amount is more than you can borrow right now. Please enter a lower amount, or ask us to review how much you can borrow from your profile.');
     }
 
     if ($loan_method === 'Mobile Money' && $phone === '') {

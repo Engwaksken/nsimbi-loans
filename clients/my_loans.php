@@ -663,16 +663,6 @@ if (file_exists(__DIR__ . '/services_check.php')) {
             </div>
         </div>
 
-        <div class="stat-card c-green">
-            <div class="stat-head">
-                <div>
-                    <div class="stat-label">Loan Limit</div>
-                    <div class="stat-value sm"><?= money($loan_limit); ?></div>
-                </div>
-                <div class="stat-ico c-green"><i class="fa fa-wallet"></i></div>
-            </div>
-        </div>
-
         <div class="stat-card c-purple">
             <div class="stat-head">
                 <div>
@@ -911,10 +901,6 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                                 <span>UGX</span>
                                 <input type="text" class="form-control" id="amount" name="amount" placeholder="0" inputmode="decimal" autocomplete="off" required>
                             </div>
-                            <?php if ($loan_limit > 0): ?>
-                                <div class="lr-limit" id="lrLimitBar"><div></div></div>
-                                <div class="form-help" id="lrLimitText">Up to <?= money($loan_limit); ?></div>
-                            <?php endif; ?>
                         </div>
 
                         <div class="form-group">
@@ -1024,7 +1010,6 @@ if (file_exists(__DIR__ . '/services_check.php')) {
 <?= loan_products_script($loan_products); ?>
 <script>
 (function () {
-    const LOAN_LIMIT = <?= json_encode($loan_limit); ?>;
     const IS_NEW_ONBOARDED = <?= json_encode($is_new_onboarded); ?>;
     const MODAL_ID = 'loanRequestModal';
 
@@ -1033,8 +1018,6 @@ if (file_exists(__DIR__ . '/services_check.php')) {
     const periodInput = document.getElementById('loan_product');
     const errorBox = document.getElementById('lrError');
     const submitBtn = document.getElementById('lrSubmit');
-    const limitBar = document.getElementById('lrLimitBar');
-    const limitText = document.getElementById('lrLimitText');
     const $id = (id) => document.getElementById(id);
 
     const toNumber = (v) => parseFloat(String(v || '').replace(/[^\d.]/g, '')) || 0;
@@ -1086,14 +1069,6 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                 : '';
         }
 
-        if (limitBar && LOAN_LIMIT > 0) {
-            const pct = Math.min(100, amount / LOAN_LIMIT * 100);
-            limitBar.firstElementChild.style.width = pct + '%';
-            limitBar.classList.toggle('over', amount > LOAN_LIMIT);
-            limitText.textContent = amount > LOAN_LIMIT
-                ? 'Above your limit of ' + money(LOAN_LIMIT)
-                : money(Math.max(0, LOAN_LIMIT - amount)) + ' of ' + money(LOAN_LIMIT) + ' still available';
-        }
     }
 
     amountInput.addEventListener('input', function () {
@@ -1115,7 +1090,6 @@ if (file_exists(__DIR__ . '/services_check.php')) {
         const m = method();
 
         if (amount <= 0) { e.preventDefault(); return showError('Please enter the amount you want to borrow.', amountInput); }
-        if (LOAN_LIMIT > 0 && amount > LOAN_LIMIT) { e.preventDefault(); return showError('The amount cannot exceed your loan limit of ' + money(LOAN_LIMIT) + '.', amountInput); }
         if (!periodInput.value) { e.preventDefault(); return showError('Please choose a loan product.', periodInput); }
         const productError = LoanProducts.amountError(LoanProducts.get(periodInput.value), amount);
         if (productError) { e.preventDefault(); return showError(productError, amountInput); }
@@ -1181,7 +1155,6 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                         <div class="form-group">
                             <label class="form-label">Loan Amount</label>
                             <input type="text" class="form-control amount-input" name="amount" id="edit_amount" required>
-                            <div class="form-help">Maximum allowed: <?= money($loan_limit); ?></div>
                         </div>
 
                         <div class="form-group">
@@ -1331,7 +1304,6 @@ if (file_exists(__DIR__ . '/services_check.php')) {
 (function () {
     'use strict';
 
-    const LOAN_LIMIT = <?= json_encode($loan_limit); ?>;
     const PROCESS_URL = 'includes/process-loans.php';
 
     function toNumber(value) {
@@ -1513,10 +1485,6 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                 return;
             }
 
-            if (LOAN_LIMIT > 0 && amount > LOAN_LIMIT) {
-                showAlert(alertBox, 'Loan amount cannot exceed your loan limit of ' + formatMoney(LOAN_LIMIT) + '.');
-                return;
-            }
 
             const formData = new FormData(form);
             formData.set('amount', amount);

@@ -166,7 +166,7 @@ try {
     }
 
     if ($loan_limit > 0 && $amount > $loan_limit) {
-        redirect_with_message("Loan amount exceeds your loan limit of UGX " . number_format($loan_limit, 2) . ".");
+        redirect_with_message("This amount is more than you can borrow right now. Please enter a lower amount, or ask us to review how much you can borrow from your profile.");
     }
 
     /* -----------------------------------------------------------------

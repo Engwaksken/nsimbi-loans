@@ -95,14 +95,16 @@ try {
         if ((int)($customer['active'] ?? 0) !== 1) {
             throw new DomainException('Your profile is inactive. Please contact the office.');
         }
-        if ($requested <= 0 || $requested <= $current) {
-            throw new DomainException('The requested limit must be higher than your current limit of UGX ' . number_format($current) . '.');
+        // The client does not see their loan limit, so any amount is accepted here
+        // and staff weigh it against the current limit when reviewing.
+        if ($requested <= 0) {
+            throw new DomainException('Please enter the amount you would like to borrow.');
         }
         if ($requested > 1000000000) {
             throw new DomainException('Please enter a realistic amount.');
         }
         if (strlen($reason) < 10) {
-            throw new DomainException('Please tell us briefly why you need a higher limit (at least 10 characters).');
+            throw new DomainException('Please tell us briefly why you need a higher amount (at least 10 characters).');
         }
         $reason = function_exists('mb_substr') ? mb_substr($reason, 0, 2000) : substr($reason, 0, 2000);
 
@@ -112,7 +114,7 @@ try {
             throw new DomainException('Please upload these documents first: ' . implode(', ', $missing) . '.');
         }
         if (client_limit_pending(client_limit_requests($conn, $user_id))) {
-            throw new DomainException('You already have a limit review in progress.');
+            throw new DomainException('You already have a review in progress.');
         }
 
         client_limit_submit($conn, $user_id, $current, $requested, $reason);
@@ -127,7 +129,7 @@ try {
             . '<p><a href="' . htmlspecialchars($staff_link) . '">Review request and documents</a></p>'
         );
 
-        docs_back('Limit review submitted. We will email you once it has been reviewed.', 'success');
+        docs_back('Request submitted. We will email you once it has been reviewed.', 'success');
     }
 
     docs_back('Unknown action.');

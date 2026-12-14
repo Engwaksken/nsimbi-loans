@@ -1870,9 +1870,7 @@ function credit_evidence_approve(mysqli $conn, int $id, int $reviewerId, string 
         $userId,
         'Your credit score has been updated',
         '<p>Your ' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . ' was approved. Your credit score is now <strong>'
-        . number_format($profile['score'], 1) . '/10</strong>'
-        . ($profile['has_turnover'] ? ' and your loan limit is <strong>UGX ' . number_format($profile['limit']) . '</strong>' : '')
-        . '.</p>'
+        . number_format($profile['score'], 1) . '/10</strong>.</p>'
     );
     return $profile;
 }

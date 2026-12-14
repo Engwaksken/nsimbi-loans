@@ -51,8 +51,6 @@ $logfetch = mysqli_fetch_assoc($clog);
                 </span></span><hr/>
               <span class="text-xs">Created: 
                 <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars($lfect['created_at']) ?></span></span><hr/>
-              <span class="text-xs">Loan Limit: 
-                <span class="text-dark ms-sm-2 font-weight-bold"><?= htmlspecialchars($lfect['loan_limit']) ?></span></span><hr/>
               <span class="text-xs">Loans: 
                 <span class="text-dark ms-sm-2 font-weight-bold"><?= $logfetch['loan_count'] ?? 0 ?></span></span><hr/>
             </div>
@@ -84,7 +82,7 @@ $logfetch = mysqli_fetch_assoc($clog);
         <h6 class="mb-0">Upload Transaction Documents</h6>
       </div>
       <div class="card-body pt-4 p-3">
-<p class="text-sm mb-3">Upload your mobile money statement, utility bill and business records to raise your credit score and loan limit. Our team reviews each document before your score changes.</p>
+<p class="text-sm mb-3">Upload your mobile money statement, utility bill and business records to raise your credit score. Our team reviews each document before your score changes.</p>
 <a href="profile.php#credit" class="btn bg-gradient-info"><i class="fas fa-upload me-1"></i> Upload documents</a>
       </div>
     </div>
