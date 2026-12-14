@@ -214,6 +214,71 @@
   "lg": "Wandiika password gy’olina kati, oluvannyuma owandiike empya emirundi ebiri.",
   "sw": "Weka nenosiri lako la sasa, kisha andika nenosiri jipya mara mbili."
  },
+ "back_office_home": {
+  "en": "These are the loans and payments waiting for you. Tap a box to open it.",
+  "lg": "Zino ze loan n’ensasula ezikulindiridde. Nyiga ku kasanduku okukiggulawo.",
+  "sw": "Hii ni mikopo na malipo yanayokusubiri. Gusa kisanduku ili kukifungua."
+ },
+ "bo_reviews": {
+  "en": "These loan requests are waiting for your decision. Tap one to see it.",
+  "lg": "Okusaba kwa loan kuno kulindiridde ky’osalawo. Nyiga ku kumu okukulaba.",
+  "sw": "Maombi haya ya mikopo yanasubiri uamuzi wako. Gusa moja ili kuliona."
+ },
+ "bo_review": {
+  "en": "Check the request. Then approve it, ask for more information, or reject it.",
+  "lg": "Kebera okusaba. Oluvannyuma kkiriza, saba ebirala ebyetaagisa, oba gaana.",
+  "sw": "Angalia ombi. Kisha liidhinishe, omba maelezo zaidi, au likatae."
+ },
+ "bo_topups": {
+  "en": "These top-up requests are waiting for your decision. Tap one to see it.",
+  "lg": "Okusaba kwa top-up kuno kulindiridde ky’osalawo. Nyiga ku kumu okukulaba.",
+  "sw": "Maombi haya ya nyongeza yanasubiri uamuzi wako. Gusa moja ili kuliona."
+ },
+ "bo_topup": {
+  "en": "Check the request. Then approve it, ask for more information, or reject it.",
+  "lg": "Kebera okusaba. Oluvannyuma kkiriza, saba ebirala ebyetaagisa, oba gaana.",
+  "sw": "Angalia ombi. Kisha liidhinishe, omba maelezo zaidi, au likatae."
+ },
+ "bo_edits": {
+  "en": "These loans are not yet paid out. Tap one to change its amount or loan.",
+  "lg": "Loan zino tezinnasasulwa. Nyiga ku emu okukyusa omuwendo gwayo oba loan yaayo.",
+  "sw": "Mikopo hii bado haijalipwa. Gusa mmoja ili kubadilisha kiasi chake au aina ya mkopo."
+ },
+ "bo_edit": {
+  "en": "Change the amount, the loan or the reason, then save. A client gets a new offer to accept.",
+  "lg": "Kyusa omuwendo, loan oba ensonga, oluvannyuma otereke. Kasitoma afuna offer empya gy’alina okukkiriza.",
+  "sw": "Badilisha kiasi, mkopo au sababu, kisha hifadhi. Mteja anapata ofa mpya ya kukubali."
+ },
+ "bo_payouts": {
+  "en": "These loans and top-ups are approved. Tap one when you have sent the money.",
+  "lg": "Loan ne top-up zino zikkiriziddwa. Nyiga ku emu ng’omaze okuweereza ssente.",
+  "sw": "Mikopo na nyongeza hizi zimeidhinishwa. Gusa mmoja ukishatuma pesa."
+ },
+ "bo_disburse": {
+  "en": "Choose how the money was sent, then record the payout.",
+  "lg": "Londa engeri ssente gye zaaweerezeddwamu, oluvannyuma wandiika nti zaasasulwa.",
+  "sw": "Chagua jinsi pesa zilivyotumwa, kisha rekodi malipo."
+ },
+ "bo_slips": {
+  "en": "These payments are waiting for review. Tap one to see the slip.",
+  "lg": "Ensasula zino zirindiridde okukeberwa. Nyiga ku emu okulaba risiiti.",
+  "sw": "Malipo haya yanasubiri kukaguliwa. Gusa moja ili kuona risiti."
+ },
+ "bo_slip": {
+  "en": "Look at the slip. Approve the amount it shows, or reject it with a reason.",
+  "lg": "Tunuulira risiiti. Kkiriza omuwendo gw’eraga, oba gigaane ng’owa ensonga.",
+  "sw": "Angalia risiti. Idhinisha kiasi kinachoonyeshwa, au ikatae ukitoa sababu."
+ },
+ "bo_checks": {
+  "en": "Nobody recorded sending the money for these loans. Tap one to answer.",
+  "lg": "Tewali yawandiika nti ssente za loan zino zaaweerezeddwa. Nyiga ku emu okuddamu.",
+  "sw": "Hakuna aliyerekodi kutuma pesa za mikopo hii. Gusa mmoja ili kujibu."
+ },
+ "bo_check": {
+  "en": "Say whether the money was sent. If it was, enter the date and how it was sent.",
+  "lg": "Gamba oba ssente zaaweerezeddwa. Bwe kiba bwe kityo, wandiika olunaku n’engeri gye zaaweerezeddwamu.",
+  "sw": "Sema kama pesa zilitumwa. Kama zilitumwa, weka tarehe na jinsi zilivyotumwa."
+ },
  "back_office": {
   "en": "Your work is done on the Nsimbi website. This app is for officers, clients, startups and ESOs.",
   "lg": "Omulimu gwo gukolebwa ku mukutu gwa Nsimbi ogwa yintaneeti. App eno ya ba ofiisa, bakasitoma, bizinensi ento n’ebitongole ebiziyamba.",

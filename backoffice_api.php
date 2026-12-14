@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Mobile API actions for back-office staff (loaded from api.php).
  * Expects requireAuth() to exist.
  *
- * - Loan reviews: admins (role 1).
+ * - Loan reviews, editing unpaid loans and top-up reviews: admins (role 1).
  * - Disbursing loans and top-ups: accountants, admins and Esther Kayondo
  *   (role_can_disburse in includes/roles.php).
  * - Payment slips: accountants and admins.
@@ -18,6 +18,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/includes/roles.php';
 require_once __DIR__ . '/includes/loan_review.php';
+require_once __DIR__ . '/includes/loan_edit.php';
+require_once __DIR__ . '/includes/topup_review.php';
 require_once __DIR__ . '/includes/loan_disbursement.php';
 require_once __DIR__ . '/includes/payout_check.php';
 require_once __DIR__ . '/includes/officer_assignment.php';
@@ -49,6 +51,8 @@ function bo_caps(mysqli $conn, int $role, int $userId): array
 {
     return [
         'review_loans' => $role === 1,
+        'edit_loans' => $role === 1,
+        'review_topups' => $role === 1,
         'disburse' => role_can_disburse($conn, $role, $userId),
         'payment_slips' => role_does_accountant_work($role),
         'check_payouts' => role_can_check_payouts($conn, $role, $userId),
@@ -111,6 +115,10 @@ function bo_summary(mysqli $conn): void
         'counts' => [
             'pending_loans' => $caps['review_loans']
                 ? $count("SELECT COUNT(*) FROM loan WHERE UPPER(TRIM(COALESCE(status, ''))) IN ('PENDING','INFO_PROVIDED')") : 0,
+            'loans_to_edit' => $caps['edit_loans']
+                ? $count("SELECT COUNT(*) FROM loan WHERE UPPER(TRIM(COALESCE(status, ''))) IN ('" . implode("','", LOAN_EDITABLE_STATUSES) . "')") : 0,
+            'pending_topups' => $caps['review_topups'] && $hasTopups
+                ? $count("SELECT COUNT(*) FROM loan_topup_requests WHERE status IN ('PENDING','INFO_PROVIDED')") : 0,
             'to_disburse' => $caps['disburse']
                 ? $count("SELECT COUNT(*) FROM loan WHERE status = 'APPROVED'")
                     + ($hasTopups ? $count("SELECT COUNT(*) FROM loan_topup_requests WHERE status = 'APPROVED'") : 0) : 0,
@@ -229,6 +237,151 @@ function bo_review_loan(mysqli $conn, array $input): void
         'delete' => 'Loan #' . $loanId . ' deleted.',
     ];
     bo_respond(['status' => 'success', 'message' => $done[bo_text($input, 'decision', 30)] ?? 'Saved.', 'data' => ['loan_id' => $loanId]]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Editing unpaid loans (admins)                                       */
+/* ------------------------------------------------------------------ */
+
+/** The loan products a borrower may be moved to, for the app's list. */
+function bo_product_rows(array $products): array
+{
+    return array_map(static fn(array $p): array => [
+        'id' => (int)$p['id'],
+        'name' => (string)$p['name'],
+        'min_amount' => (float)($p['minimum_amount'] ?? 0),
+        'max_amount' => (float)($p['maximum_amount'] ?? 0),
+        'term' => loan_term_label((int)$p['period'], (string)$p['period_unit']),
+    ], array_values($products));
+}
+
+function bo_editable_loans(mysqli $conn): void
+{
+    bo_user($conn, 'edit_loans');
+    loan_offers_ensure_schema($conn);
+    $rows = $conn->query("SELECT * FROM loan WHERE UPPER(TRIM(COALESCE(status, ''))) IN ('" . implode("','", LOAN_EDITABLE_STATUSES) . "')
+        ORDER BY id DESC LIMIT 200")->fetch_all(MYSQLI_ASSOC);
+    $byCategory = [];
+    $loans = [];
+    foreach ($rows as $loan) {
+        $b = bo_borrower($conn, $loan);
+        $category = loan_edit_category($conn, $loan);
+        if ($category !== null && !array_key_exists($category, $byCategory)) {
+            $byCategory[$category] = bo_product_rows(loan_products_for_client($conn, $category));
+        }
+        $productId = (int)($loan['loan_product_id'] ?? 0);
+        $loans[] = [
+            'id' => (int)$loan['id'],
+            'borrower' => $b['name'],
+            'client_type' => $b['type'],
+            'phone' => $b['phone'],
+            'status' => strtoupper(trim((string)$loan['status'])),
+            'amount' => (float)($loan['amount'] ?? 0),
+            'requested_amount' => (float)($loan['requested_amount'] ?? 0) ?: (float)($loan['amount'] ?? 0),
+            'term' => loan_term_label(max(1, (int)($loan['loan_period'] ?? 1)), loan_term_unit((string)($loan['loan_period_unit'] ?? 'month'))),
+            'product_id' => $productId,
+            'product' => $productId > 0 ? (string)(loan_product_get($conn, $productId)['name'] ?? '') : '',
+            'reason' => trim((string)($loan['notes'] ?? '')),
+            'applied_on' => bo_date($loan['datetime'] ?? null),
+            // Customers get a new offer to accept when an offered or approved loan changes.
+            'makes_offer' => $b['type'] === 'customer' && in_array(strtoupper(trim((string)$loan['status'])), ['OFFERED', 'APPROVED'], true),
+            'products' => $category === null ? [] : $byCategory[$category],
+        ];
+    }
+    bo_respond(['status' => 'success', 'data' => ['loans' => $loans]]);
+}
+
+function bo_edit_loan(mysqli $conn, array $input): void
+{
+    [$userId, $role] = bo_user($conn, 'edit_loans');
+    try {
+        $r = loan_edit_apply(
+            $conn,
+            $userId,
+            $role,
+            (int)($input['loan_id'] ?? 0),
+            (float)preg_replace('/[^0-9.]/', '', bo_text($input, 'amount', 30)),
+            (int)($input['product_id'] ?? 0),
+            bo_text($input, 'reason', 5000),
+            bo_text($input, 'note', 1000)
+        );
+    } catch (DomainException $e) {
+        bo_error($e->getMessage(), 409);
+    } catch (Throwable $e) {
+        error_log('bo_edit_loan: ' . $e->getMessage());
+        bo_error('Could not save the changes. Please try again.', 500);
+    }
+    bo_respond(['status' => 'success', 'message' => $r['message'], 'data' => ['status' => $r['status'], 'offered' => $r['offered']]]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Top-up reviews (admins)                                             */
+/* ------------------------------------------------------------------ */
+
+function bo_pending_topups(mysqli $conn): void
+{
+    bo_user($conn, 'review_topups');
+    $topups = [];
+    if ($conn->query("SHOW TABLES LIKE 'loan_topup_requests'")->num_rows > 0) {
+        $rows = $conn->query("
+            SELECT t.*, l.client_type AS loan_client_type, l.organisation_id, l.phone, l.amount AS current_amount,
+                   l.loan_balance AS current_balance, l.due_date AS current_due_date
+            FROM loan_topup_requests t
+            INNER JOIN loan l ON l.id = t.loan_id
+            WHERE t.status IN ('PENDING','INFO_PROVIDED')
+            ORDER BY t.id ASC
+            LIMIT 200
+        ")->fetch_all(MYSQLI_ASSOC);
+        foreach ($rows as $t) {
+            $b = bo_borrower($conn, [
+                'client_id' => $t['client_id'],
+                'client_type' => $t['loan_client_type'] ?: $t['client_type'],
+                'organisation_id' => $t['organisation_id'],
+                'phone' => $t['phone'],
+            ]);
+            $topups[] = [
+                'id' => (int)$t['id'],
+                'loan_id' => (int)$t['loan_id'],
+                'borrower' => $b['name'],
+                'client_type' => $b['type'],
+                'phone' => $b['phone'],
+                'status' => (string)$t['status'],
+                'amount' => (float)$t['amount'],
+                'months' => (int)($t['loan_period'] ?? 0),
+                'current_amount' => (float)$t['current_amount'],
+                'current_balance' => (float)$t['current_balance'],
+                'due_date' => bo_date($t['current_due_date'] ?? null),
+                'requested_on' => bo_date($t['created_at'] ?? null),
+                'notes' => trim((string)($t['request_notes'] ?? '')),
+                'info_request' => trim((string)($t['info_request_details'] ?? '')),
+                'officer_response' => trim((string)($t['officer_response'] ?? '')),
+            ];
+        }
+    }
+    $officers = [];
+    foreach (officer_list($conn) as $id => $name) {
+        $officers[] = ['id' => $id, 'name' => $name];
+    }
+    bo_respond(['status' => 'success', 'data' => ['topups' => $topups, 'officers' => $officers]]);
+}
+
+function bo_review_topup(mysqli $conn, array $input): void
+{
+    [$userId, $role] = bo_user($conn, 'review_topups');
+    try {
+        $message = topup_review_apply($conn, $userId, $role, (int)($input['topup_id'] ?? 0), bo_text($input, 'decision', 20), [
+            'comments' => bo_text($input, 'comments'),
+            'reason' => bo_text($input, 'reason'),
+            'info_details' => bo_text($input, 'info_details'),
+            'officer_id' => (int)($input['officer_id'] ?? 0),
+        ]);
+    } catch (DomainException $e) {
+        bo_error($e->getMessage(), 409);
+    } catch (Throwable $e) {
+        error_log('bo_review_topup: ' . $e->getMessage());
+        bo_error('The top-up request could not be saved. Please try again.', 500);
+    }
+    bo_respond(['status' => 'success', 'message' => $message . '.', 'data' => null]);
 }
 
 /* ------------------------------------------------------------------ */

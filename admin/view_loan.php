@@ -574,19 +574,8 @@ $editLoanType = (int)($loan['organisation_id'] ?? 0) > 0 ? 'organisation' : strt
 if ($canEditLoan) {
     $_SESSION['edit_loan_csrf'] ??= bin2hex(random_bytes(32));
     try {
-        if ($editLoanType === 'member') {
-            $editProducts = loan_products_for_client($conn, 'staff');
-        } elseif ($editLoanType === 'customer') {
-            $editCategory = 'business';
-            if (loan_table_has_column($conn, 'customers', 'client_category')) {
-                $s = $conn->prepare('SELECT client_category FROM customers WHERE user_id = ? LIMIT 1');
-                $s->bind_param('i', $client_id);
-                $s->execute();
-                $editCategory = ($s->get_result()->fetch_assoc()['client_category'] ?? '') === 'new_onboarded' ? 'new_onboarded' : 'business';
-                $s->close();
-            }
-            $editProducts = loan_products_for_client($conn, $editCategory);
-        }
+        require_once dirname(__DIR__) . '/includes/loan_edit.php';
+        $editProducts = loan_edit_products($conn, $loan);
     } catch (Throwable $e) {
         error_log('view_loan edit products: ' . $e->getMessage());
     }

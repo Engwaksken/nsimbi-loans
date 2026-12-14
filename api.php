@@ -2026,6 +2026,22 @@ switch ($action) {
         bo_review_loan($conn, $input);
         break;
 
+    case "bo_editable_loans":
+        bo_editable_loans($conn);
+        break;
+
+    case "bo_edit_loan":
+        bo_edit_loan($conn, $input);
+        break;
+
+    case "bo_pending_topups":
+        bo_pending_topups($conn);
+        break;
+
+    case "bo_review_topup":
+        bo_review_topup($conn, $input);
+        break;
+
     case "bo_disbursements":
         bo_disbursements($conn);
         break;

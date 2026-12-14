@@ -3,8 +3,8 @@ declare(strict_types=1);
 
 /**
  * Repeatable check of the back-office actions in the mobile API
- * (backoffice_api.php): loan reviews, payouts, payment slips and
- * Payouts to Check, and who may use each.
+ * (backoffice_api.php): loan reviews, editing unpaid loans, top-up reviews,
+ * payouts, payment slips and Payouts to Check, and who may use each.
  *
  * It DROPS and creates tables, so it only runs against a database whose
  * name contains "test". Start a server with the same DB_* variables and no
@@ -58,7 +58,8 @@ foreach ([
         disbursed_at DATETIME NULL, disbursed_by INT NULL, disbursement_method VARCHAR(30) NULL, disbursement_reference VARCHAR(60) NULL,
         disbursement_notes TEXT NULL, due_date DATETIME, datetime DATETIME, updated_at DATETIME, status VARCHAR(30)) ENGINE=InnoDB',
     'CREATE TABLE loan_topup_requests (id INT AUTO_INCREMENT PRIMARY KEY, loan_id INT, client_id INT, client_type VARCHAR(20), amount DECIMAL(14,2),
-        loan_period INT, status VARCHAR(20), disbursed_at DATETIME NULL, disbursed_by INT NULL, disbursement_method VARCHAR(30) NULL,
+        loan_period INT, status VARCHAR(20), rejection_reason TEXT NULL, assigned_officer_id INT NULL, info_request_details TEXT NULL,
+        officer_response TEXT NULL, request_notes TEXT NULL, created_at DATETIME NULL, disbursed_at DATETIME NULL, disbursed_by INT NULL, disbursement_method VARCHAR(30) NULL,
         disbursement_reference VARCHAR(60) NULL, disbursement_notes TEXT NULL, updated_at DATETIME NULL) ENGINE=InnoDB',
     'CREATE TABLE topup_audit_trail (id INT AUTO_INCREMENT PRIMARY KEY, loan_id INT, topup_id INT, actor_id INT, actor_role INT, action VARCHAR(50),
         comments TEXT, reason TEXT, old_status VARCHAR(30), new_status VARCHAR(30), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB',
@@ -68,7 +69,7 @@ foreach ([
     'CREATE TABLE loan_audit_trail (id INT AUTO_INCREMENT PRIMARY KEY, loan_id INT, actor_id INT, actor_role INT, action VARCHAR(50), comments TEXT,
         reason TEXT, old_status VARCHAR(30), new_status VARCHAR(30), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB',
     'CREATE TABLE loan_messages (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT, loan_id INT, sender_name VARCHAR(100), message_type VARCHAR(40),
-        is_read INT, created_at DATETIME) ENGINE=InnoDB',
+        message TEXT, is_read INT, created_at DATETIME) ENGINE=InnoDB',
     "INSERT INTO user (id, fname, lname, username, role, email) VALUES
         (1, 'Ada', 'Admin', 'admin', 1, 'admin@example.test'),
         (2, 'Abel', 'Accounts', 'acc', 6, 'acc@example.test'),
@@ -136,19 +137,21 @@ echo "Who may do what\n";
 // The first call runs the schema helpers (loan_products, offers, info requests...).
 $r = call('bo_summary', [], $admin);
 check('admin: summary', $r['code'] === 200 && $r['body']['data']['caps'] === [
-    'review_loans' => true, 'disburse' => true, 'payment_slips' => true, 'check_payouts' => true,
+    'review_loans' => true, 'edit_loans' => true, 'review_topups' => true, 'disburse' => true, 'payment_slips' => true, 'check_payouts' => true,
 ], $r);
 $r = call('bo_summary', [], $accountant);
 check('accountant: no loan reviews', $r['code'] === 200 && $r['body']['data']['caps']['review_loans'] === false
     && $r['body']['data']['caps']['disburse'] === true && $r['body']['data']['caps']['payment_slips'] === true, $r);
 $r = call('bo_summary', [], $esther);
 check('Esther: disburse and payouts only', $r['code'] === 200 && $r['body']['data']['caps'] === [
-    'review_loans' => false, 'disburse' => true, 'payment_slips' => false, 'check_payouts' => true,
+    'review_loans' => false, 'edit_loans' => false, 'review_topups' => false, 'disburse' => true, 'payment_slips' => false, 'check_payouts' => true,
 ], $r);
 check('other officer: refused', call('bo_summary', [], $otto)['code'] === 403);
 check('client: refused', call('bo_summary', [], $client)['code'] === 403);
 check('no token: refused', call('bo_summary')['code'] === 401);
 check('accountant cannot review loans', call('bo_pending_loans', [], $accountant)['code'] === 403);
+check('accountant cannot edit loans', call('bo_editable_loans', [], $accountant)['code'] === 403);
+check('accountant cannot review top-ups', call('bo_pending_topups', [], $accountant)['code'] === 403);
 check('Esther cannot review slips', call('bo_payment_slips', [], $esther)['code'] === 403);
 
 /* ------------------------------------------------------------- reviews --- */
@@ -252,9 +255,55 @@ check('future date refused', call('bo_answer_payout', ['loan_id' => 52, 'decisio
 $r = call('bo_answer_payout', ['loan_id' => 52, 'decision' => 'move_back', 'reason' => 'Bank shows no transfer'], $accountant);
 check('moved back to approved', $r['code'] === 200 && loan_row($db, 52)['status'] === 'APPROVED', $r);
 
+/* ------------------------------------------------------------- edits --- */
+
+echo "Editing unpaid loans\n";
+$r = call('bo_editable_loans', [], $admin);
+$byId = array_column($r['body']['data']['loans'] ?? [], null, 'id');
+check('offered and approved loans listed, paid-out ones not', $r['code'] === 200 && isset($byId[21], $byId[52]) && !isset($byId[22]) && !isset($byId[23]), array_keys($byId));
+check('client loan: products to choose from, new offer on change', ($byId[21]['makes_offer'] ?? null) === true
+    && array_column($byId[21]['products'] ?? [], 'name') === ['Three months'], $byId[21] ?? $r);
+$r = call('bo_edit_loan', ['loan_id' => 21, 'amount' => '5,000'], $admin);
+check('too small refused', $r['code'] === 409 && str_contains($r['body']['message'] ?? '', '10,000'), $r);
+$r = call('bo_edit_loan', ['loan_id' => 21, 'amount' => '2,000,000'], $admin);
+check('over the product maximum refused', $r['code'] === 409 && str_contains($r['body']['message'] ?? '', 'at most'), $r);
+$r = call('bo_edit_loan', ['loan_id' => 21, 'amount' => '380,000', 'reason' => 'Smaller stock order', 'note' => 'Agreed by phone'], $admin);
+$loan = loan_row($db, 21);
+check('offer changed: client asked again', $r['code'] === 200 && ($r['body']['data']['offered'] ?? null) === true && $loan['status'] === 'OFFERED'
+    && (float)$loan['offer_amount'] === 380000.0 && $loan['notes'] === 'Smaller stock order', [$r, $loan]);
+check('edit audited', (int)$db->query("SELECT COUNT(*) FROM loan_audit_trail WHERE loan_id = 21 AND action = 'loan_edited'")->fetch_row()[0] === 1);
+$r = call('bo_edit_loan', ['loan_id' => 52, 'amount' => '120,000'], $admin);
+$loan = loan_row($db, 52);
+check('member loan stays approved, repriced', $r['code'] === 200 && $loan['status'] === 'APPROVED' && (float)$loan['amount'] === 120000.0, [$r, $loan]);
+check('paid-out loan refused', call('bo_edit_loan', ['loan_id' => 22, 'amount' => '100000'], $admin)['code'] === 409);
+
+/* ------------------------------------------------------------ top-ups --- */
+
+$db->query("INSERT INTO loan_topup_requests (id, loan_id, client_id, client_type, amount, loan_period, status, request_notes, created_at) VALUES
+    (7, 31, 11, 'member', 150000, 2, 'PENDING', 'More stock', NOW()),
+    (8, 31, 11, 'member', 90000, 1, 'PENDING', '', NOW()),
+    (9, 31, 11, 'member', 60000, 1, 'INFO_PROVIDED', '', NOW())");
+
+echo "Top-up reviews\n";
+$r = call('bo_pending_topups', [], $admin);
+check('pending top-ups listed', $r['code'] === 200 && array_column($r['body']['data']['topups'] ?? [], 'id') === [7, 8, 9]
+    && ($r['body']['data']['topups'][0]['notes'] ?? '') === 'More stock' && count($r['body']['data']['officers'] ?? []) === 2, $r);
+$r = call('bo_review_topup', ['topup_id' => 7, 'decision' => 'approve', 'comments' => 'Good payer'], $admin);
+check('top-up approved for payout', $r['code'] === 200 && $db->query('SELECT status FROM loan_topup_requests WHERE id = 7')->fetch_row()[0] === 'APPROVED', $r);
+check('reviewing twice refused', call('bo_review_topup', ['topup_id' => 7, 'decision' => 'approve'], $admin)['code'] === 409);
+check('reject needs a reason', call('bo_review_topup', ['topup_id' => 8, 'decision' => 'reject'], $admin)['code'] === 409);
+$r = call('bo_review_topup', ['topup_id' => 8, 'decision' => 'reject', 'reason' => 'Balance too high'], $admin);
+check('top-up rejected with its reason', $r['code'] === 200
+    && $db->query('SELECT rejection_reason FROM loan_topup_requests WHERE id = 8')->fetch_row()[0] === 'Balance too high', $r);
+check('information request needs an officer', call('bo_review_topup', ['topup_id' => 9, 'decision' => 'request_info', 'info_details' => 'Payslip'], $admin)['code'] === 409);
+$r = call('bo_review_topup', ['topup_id' => 9, 'decision' => 'request_info', 'info_details' => 'Payslip', 'officer_id' => 4], $admin);
+$t = $db->query('SELECT status, assigned_officer_id FROM loan_topup_requests WHERE id = 9')->fetch_assoc();
+check('information requested from the officer', $r['code'] === 200 && $t['status'] === 'INFO_REQUESTED' && (int)$t['assigned_officer_id'] === 4, [$r, $t]);
+check('the officer is told', (int)$db->query("SELECT COUNT(*) FROM loan_messages WHERE user_id = 4 AND message_type = 'topup_info_requested'")->fetch_row()[0] === 1);
+
 $r = call('bo_summary', [], $admin);
 check('counts', $r['code'] === 200 && $r['body']['data']['counts'] === [
-    'pending_loans' => 0, 'to_disburse' => 1, 'payment_slips' => 0, 'payouts_to_check' => 0,
+    'pending_loans' => 0, 'loans_to_edit' => 2, 'pending_topups' => 0, 'to_disburse' => 2, 'payment_slips' => 0, 'payouts_to_check' => 0,
 ], $r);
 
 echo $failures === 0 ? "All checks passed.\n" : "{$failures} check(s) failed.\n";
