@@ -20,6 +20,8 @@ declare(strict_types=1);
  */
 
 const LOAN_DEFAULT_PROCESSING_FEE = 5000.0;
+/** Smallest loan a client may ask for until an admin sets one in Loan Settings. */
+const LOAN_DEFAULT_CLIENT_MINIMUM = 10000.0;
 
 /* ---------------------------------------------------------------------------
  | Schema
@@ -244,6 +246,17 @@ function loan_processing_fee(mysqli $conn): float
 {
     $raw = app_setting_get($conn, 'loan_processing_fee', (string)LOAN_DEFAULT_PROCESSING_FEE);
     return is_numeric($raw) ? max(0.0, (float)$raw) : LOAN_DEFAULT_PROCESSING_FEE;
+}
+
+/**
+ * Smallest loan amount in UGX a client may request (Loans > Loan Settings).
+ * Raises the minimum of every client loan product; a product with a higher
+ * minimum keeps its own. Staff products are not affected.
+ */
+function loan_client_minimum_amount(mysqli $conn): float
+{
+    $raw = app_setting_get($conn, 'loan_client_minimum_amount', (string)LOAN_DEFAULT_CLIENT_MINIMUM);
+    return is_numeric($raw) ? max(0.0, (float)$raw) : LOAN_DEFAULT_CLIENT_MINIMUM;
 }
 
 /* ---------------------------------------------------------------------------

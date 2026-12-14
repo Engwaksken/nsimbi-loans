@@ -2,8 +2,8 @@
 declare(strict_types=1);
 
 /*
- * Loans > Loan Settings: the processing fee taken from each payout and the
- * loan officer district rules. One tab each; changes are made in modals.
+ * Loans > Loan Settings: the processing fee taken from each payout, the
+ * smallest loan a client may request, and the loan officer district rules. One tab each; changes are made in modals.
  * Periods and interest rates come from Loans > Loan Products.
  * Reviewers (role 1) only.
  */
@@ -35,7 +35,8 @@ $csrf = $_SESSION['loan_settings_csrf'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $flash = ['Your session expired. Please try again.', 'error'];
-    $tab = ($_POST['form'] ?? '') === 'officers' ? 'officers' : 'fee';
+    $form = (string)($_POST['form'] ?? '');
+    $tab = in_array($form, ['officers', 'minimum'], true) ? $form : 'fee';
     if (hash_equals($csrf, (string)($_POST['csrf_token'] ?? '')) && ($_POST['form'] ?? '') === 'officers') {
         $officers = officer_list($conn);
         $rules = ['districts' => [], 'default' => (int)($_POST['default_officer'] ?? 0)];
@@ -67,6 +68,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $flash = ['Officer rules saved. They apply to new clients and loans.', 'success'];
             }
         }
+    } elseif (hash_equals($csrf, (string)($_POST['csrf_token'] ?? '')) && $form === 'minimum') {
+        $raw = preg_replace('/[^0-9.]/', '', (string)($_POST['client_minimum'] ?? ''));
+        if ($raw === '' || !is_numeric($raw) || (float)$raw < 10000 || (float)$raw > 100000000) {
+            $flash = ['Enter an amount between UGX 10,000 and UGX 100,000,000.', 'error'];
+        } else {
+            app_setting_set($conn, 'loan_client_minimum_amount', (string)round((float)$raw), (int)($_SESSION['user_id'] ?? 0));
+            $flash = ['Minimum loan amount saved. It applies to new loan requests.', 'success'];
+        }
     } elseif (hash_equals($csrf, (string)($_POST['csrf_token'] ?? ''))) {
         $raw = preg_replace('/[^0-9.]/', '', (string)($_POST['processing_fee'] ?? ''));
         if ($raw === '' || !is_numeric($raw) || (float)$raw < 0 || (float)$raw > 1000000) {
@@ -77,13 +86,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
     // An error reopens the form it came from.
-    $flash[2] = $flash[1] === 'error' ? ($tab === 'officers' ? 'lsOfficerModal' : 'lsFeeModal') : '';
+    $flash[2] = $flash[1] === 'error'
+        ? ['officers' => 'lsOfficerModal', 'minimum' => 'lsMinimumModal', 'fee' => 'lsFeeModal'][$tab]
+        : '';
     $_SESSION['loan_settings_flash'] = $flash;
     header('Location: loan_settings.php?tab=' . $tab, true, 303);
     exit;
 }
 
 $fee = loan_processing_fee($conn);
+$clientMinimum = loan_client_minimum_amount($conn);
 officer_assignment_ensure_schema($conn);
 $officerRules = officer_rules($conn);
 $officerOptions = officer_list($conn);
@@ -106,6 +118,7 @@ unset($_SESSION['loan_settings_flash']);
 
 $tabs = [
     'fee'      => ['fa-receipt', 'Processing fee'],
+    'minimum'  => ['fa-coins', 'Minimum amount'],
     'officers' => ['fa-user-tie', 'Loan officers'],
 ];
 $activeTab = isset($tabs[$_GET['tab'] ?? '']) ? (string)$_GET['tab'] : 'fee';
@@ -128,7 +141,7 @@ require "nav-head.php";
 <div class="ls-page">
     <div class="mb-3">
         <h4 class="mb-0 fw-bold">Loan Settings</h4>
-        <div class="text-muted fs-sm">Processing fee and loan officer assignment. Periods and interest rates are set under Loan Products.</div>
+        <div class="text-muted fs-sm">Processing fee, minimum loan amount and loan officer assignment. Periods and interest rates are set under Loan Products.</div>
     </div>
 
     <?php if ($flashMsg !== '' && $reopenModal === ''): ?>
@@ -159,6 +172,21 @@ require "nav-head.php";
                     Taken from the payout when a client accepts an offer. Example: an approved loan of UGX 300,000
                     with a UGX <?= number_format((int)$fee) ?> fee sends UGX <?= number_format(max(0, 300000 - (int)$fee)) ?> to the client,
                     who still repays UGX 300,000 plus interest.
+                </p>
+            </div>
+
+            <!-- Minimum loan amount -->
+            <div class="profile-tab-pane<?= $activeTab === 'minimum' ? ' active' : '' ?>" id="tab-minimum" role="tabpanel">
+                <div class="ls-pane-head">
+                    <div>
+                        <h5>Minimum loan amount for clients</h5>
+                        <div class="ls-big">UGX <?= number_format((int)$clientMinimum) ?></div>
+                    </div>
+                    <button type="button" class="btn btn-primary" data-ls-open="lsMinimumModal"><i class="fas fa-edit me-1"></i> Change minimum</button>
+                </div>
+                <p class="fs-sm text-muted mb-0">
+                    The smallest amount a client can request, on the web portal and in the app, and when staff add a loan for a client.
+                    A loan product with a higher minimum keeps its own. Staff loans are not affected.
                 </p>
             </div>
 
@@ -246,6 +274,34 @@ require "nav-head.php";
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-ls-close>Cancel</button>
                 <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i> Save fee</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Change minimum loan amount -->
+<div class="modal-overlay ls-modal" id="lsMinimumModal" aria-hidden="true">
+    <div class="modal-box sm" role="dialog" aria-modal="true" aria-labelledby="lsMinimumTitle">
+        <form method="POST">
+            <div class="modal-header">
+                <div class="modal-title"><div class="modal-ico"><i class="fas fa-coins"></i></div>
+                    <span class="modal-title-text" id="lsMinimumTitle">Change minimum loan amount</span></div>
+                <button type="button" class="modal-close" data-ls-close aria-label="Close"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <?php if ($reopenModal === 'lsMinimumModal'): ?>
+                    <div class="alert alert-danger"><?= h($flashMsg) ?></div>
+                <?php endif; ?>
+                <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+                <input type="hidden" name="form" value="minimum">
+                <label class="form-label fs-sm" for="client_minimum">Minimum amount (UGX)</label>
+                <input type="number" min="10000" max="100000000" step="1000" id="client_minimum" name="client_minimum"
+                       class="form-control" value="<?= h((string)(int)$clientMinimum) ?>" required>
+                <div class="fs-xs text-muted mt-2">At least UGX 10,000. Applies to new loan requests; requests already sent are not changed.</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-ls-close>Cancel</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i> Save minimum</button>
             </div>
         </form>
     </div>

@@ -106,9 +106,13 @@ function loan_products_for_client(mysqli $conn, string $clientCategory): array
     $stmt->bind_param('s', $category);
     $stmt->execute();
     $result = $stmt->get_result();
+    // Client products start no lower than the minimum set in Loan Settings.
+    $clientMinimum = $category === 'staff' ? 0.0 : loan_client_minimum_amount($conn);
     $products = [];
     while ($row = $result->fetch_assoc()) {
-        $products[] = loan_product_normalize($row);
+        $product = loan_product_normalize($row);
+        $product['minimum_amount'] = max($product['minimum_amount'], $clientMinimum);
+        $products[] = $product;
     }
     $stmt->close();
     return $products;
