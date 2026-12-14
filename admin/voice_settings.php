@@ -167,9 +167,8 @@ require "nav-head.php";
 <style>
 .vg-page { padding: 1rem; }
 .vg-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 1.1rem; margin-bottom: 1rem; }
-.vg-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
-.vg-tabs .nav-link { white-space: nowrap; font-weight: 700; }
-.vg-tabs + .tab-content > .vg-card { border-top: 0; border-radius: 0 0 14px 14px; }
+.vg-tabs { padding-left: 0; margin: 0; list-style: none; }
+.vg-tabs .nav-link { display: inline-flex; align-items: center; gap: .4rem; }
 .vg-card h5 { font-weight: 800; margin: 0 0 .25rem; }
 .vg-note { border-radius: 10px; padding: .7rem 1rem; margin-bottom: 1rem; border: 1px solid; }
 .vg-note.success { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
@@ -243,7 +242,8 @@ require "nav-head.php";
         </a>
     </div>
 
-    <ul class="nav nav-tabs vg-tabs" role="tablist">
+    <div class="loan-tabs-wrapper">
+    <ul class="nav nav-pills loan-tabs vg-tabs" role="tablist">
         <?php foreach ($tabs as $key => [$icon, $label]): ?>
             <li class="nav-item" role="presentation">
                 <button type="button" class="nav-link<?= $tab === $key ? ' active' : '' ?>" id="vg-tab-<?= h($key) ?>" role="tab"
@@ -256,6 +256,7 @@ require "nav-head.php";
             </li>
         <?php endforeach; ?>
     </ul>
+    </div>
     <div class="tab-content">
     <div <?= $pane('token') ?>>
         <h5><i class="fas fa-key text-primary me-2"></i>Sunbird access token</h5>
