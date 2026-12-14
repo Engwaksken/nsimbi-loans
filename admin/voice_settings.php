@@ -204,6 +204,45 @@ require "nav-head.php";
     <?php endif; ?>
     <div class="vg-note error" id="vgError" role="alert" hidden></div>
 
+    <div class="stats-grid stats-compact">
+        <a href="?tab=token" class="stat-card <?= $last4 !== '' ? 'c-blue' : 'c-red' ?>">
+            <div class="stat-head">
+                <div class="stat-ico <?= $last4 !== '' ? 'c-blue' : 'c-red' ?>"><i class="fas fa-key"></i></div>
+                <span class="stat-badge <?= $last4 !== '' ? 'up' : 'down' ?>"><?= $last4 !== '' ? 'Saved' : 'Missing' ?></span>
+            </div>
+            <div class="stat-value sm"><?= $last4 !== '' ? 'Ends in ' . h($last4) : 'Not saved' ?></div>
+            <div class="stat-label">Sunbird Token</div>
+            <div class="stat-foot">
+                <i class="fas fa-calendar-alt"></i>
+                <?= $expiry === null ? 'Needed to record' : ($expiry < time() ? 'Stopped working ' : 'Works until ') . h(date('d M Y', $expiry)) ?>
+            </div>
+        </a>
+        <?php foreach (VOICE_LANGUAGES as $lang => $info): ?>
+            <?php
+            $total = count(array_filter($prompts, static fn($p) => $p[$lang] !== ''));
+            $left = count($missing[$lang] ?? []);
+            ?>
+            <a href="?tab=<?= h($lang) ?>" class="stat-card <?= $left ? 'c-orange' : 'c-green' ?>" id="vg-stat-<?= h($lang) ?>">
+                <div class="stat-head">
+                    <div class="stat-ico <?= $left ? 'c-orange' : 'c-green' ?>"><i class="fas fa-microphone"></i></div>
+                    <span class="stat-badge flat"><?= ($chosen[$lang] ?? '') !== '' ? h($chosen[$lang]) : 'No voice' ?></span>
+                </div>
+                <div class="stat-value sm"><?= $total - $left ?> / <?= $total ?></div>
+                <div class="stat-label"><?= h($info['label']) ?> Recorded</div>
+                <div class="stat-foot"><i class="fas fa-info-circle"></i><span><?= $left ? $left . ' still to record' : 'All recorded' ?></span></div>
+            </a>
+        <?php endforeach; ?>
+        <a href="?tab=app" class="stat-card <?= $live ? 'c-green' : 'c-indigo' ?>">
+            <div class="stat-head">
+                <div class="stat-ico <?= $live ? 'c-green' : 'c-indigo' ?>"><i class="fas fa-mobile-alt"></i></div>
+                <span class="stat-badge <?= $live ? 'up' : 'flat' ?>"><?= $live ? 'On' : 'Off' ?></span>
+            </div>
+            <div class="stat-value sm"><?= $live ? 'Playing on phones' : 'Not in use' ?></div>
+            <div class="stat-label">Use In The App</div>
+            <div class="stat-foot"><i class="fas fa-code-branch"></i>App 1.0.8 or later</div>
+        </a>
+    </div>
+
     <ul class="nav nav-tabs vg-tabs" role="tablist">
         <?php foreach ($tabs as $key => [$icon, $label]): ?>
             <li class="nav-item" role="presentation">
@@ -410,6 +449,18 @@ require "nav-head.php";
         var tabCount = document.querySelector('#vg-tab-' + card.dataset.lang + ' .vg-tab-count');
         tabCount.textContent = (total - left) + '/' + total;
         tabCount.classList.toggle('ok', !left);
+        var stat = document.getElementById('vg-stat-' + card.dataset.lang);
+        if (stat) {
+            var checks = card.querySelectorAll('.vg-state.listen').length;
+            stat.querySelector('.stat-value').textContent = (total - left) + ' / ' + total;
+            stat.querySelector('.stat-foot span').textContent = left ? left + ' still to record'
+                : (checks ? checks + ' to listen to' : 'All recorded');
+            ['c-orange', 'c-green'].forEach(function (c, i) {
+                var on = i === 0 ? !!left : !left;
+                stat.classList.toggle(c, on);
+                stat.querySelector('.stat-ico').classList.toggle(c, on);
+            });
+        }
         card.querySelector('.vg-bar span').style.width = (total ? (total - left) / total * 100 : 0) + '%';
     }
     function setMissing(card, key, isMissing) {
