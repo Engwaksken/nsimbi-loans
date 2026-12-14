@@ -5,6 +5,7 @@ $phead = 'Loan Disbursement';
 require "nav-head.php";
 require "services_check.php";
 require_once __DIR__ . "/loan_audit.php";
+require_once dirname(__DIR__) . '/includes/roles.php';
 require_once __DIR__ . "/../includes/loan_offers.php";
 require_once __DIR__ . "/../includes/loan_workflow.php";
 loan_offers_ensure_schema($conn);
@@ -17,13 +18,13 @@ if (!isset($conn) || !$conn instanceof mysqli) {
     die("Database connection not established.");
 }
 
-// Accountants (role 6) disburse funds. Role 5 is startups.
+// Accountants (role 6) and admins (role 1) disburse funds. Role 5 is startups.
 $currentRole   = isset($_SESSION['role']) ? (int)$_SESSION['role'] : 0;
 $currentUserId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
-$isAccountant  = ($currentRole === 6);
+$isAccountant  = role_does_accountant_work($currentRole);
 
 if (!$isAccountant) {
-    die("Not authorized. This page is for accountants only.");
+    die("Not authorized. This page is for accountants and admins only.");
 }
 
 function h($value): string

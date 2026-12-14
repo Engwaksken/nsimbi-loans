@@ -10,6 +10,7 @@ declare(strict_types=1);
 $phead = 'Payouts to Check';
 require_once __DIR__ . '/db.php';
 require_once dirname(__DIR__) . '/includes/payout_check.php';
+require_once dirname(__DIR__) . '/includes/roles.php';
 require_once dirname(__DIR__) . '/includes/period_filter.php';
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -17,11 +18,11 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 $role = (int)($_SESSION['role'] ?? 0);
 $actorId = (int)($_SESSION['user_id'] ?? 0);
-if (!isset($_SESSION['logged_in']) || !in_array($role, [1, 6], true)) {
+if (!isset($_SESSION['logged_in']) || !role_can_check_payouts($conn, $role, $actorId)) {
     header('Location: dashboard.php');
     exit;
 }
-$canAnswer = $role === 6 && $actorId > 0;
+$canAnswer = $actorId > 0;
 $csrf = $_SESSION['payout_csrf'] ??= bin2hex(random_bytes(32));
 $show = in_array($_GET['show'] ?? '', ['paid', 'unpaid'], true) ? $_GET['show'] : 'all';
 $search = mb_substr(trim(is_string($_GET['q'] ?? null) ? $_GET['q'] : ''), 0, 100);
@@ -156,7 +157,7 @@ if (!$partial):
 </div>
 
 <?php if ($flashMsg !== ''): ?><div class="alert alert-<?= h($flashType) ?>" role="status"><?= h($flashMsg) ?></div><?php endif; ?>
-<?php if (!$canAnswer): ?><div class="alert alert-info">You can view this list. Only accountants can record the answer.</div><?php endif; ?>
+<?php if (!$canAnswer): ?><div class="alert alert-info">You can view this list. Please log in again to record answers.</div><?php endif; ?>
 
 <div class="stats-grid g3 stats-compact mb-4">
     <div class="stat-card c-orange">

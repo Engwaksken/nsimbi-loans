@@ -6,6 +6,7 @@ session_start();
 
 require "db.php";
 require_once __DIR__ . "/loan_audit.php";
+require_once dirname(__DIR__) . '/includes/roles.php';
 require_once __DIR__ . '/../includes/loan_products.php';
 require_once __DIR__ . '/../includes/loan_financing.php';
 require_once __DIR__ . '/../php/mail-function.php';
@@ -61,7 +62,7 @@ if (!$topupId || $topupId <= 0) {
     redirectWithAlert("Invalid top-up request ID");
 }
 
-if ($role !== 6) {
+if (!role_does_accountant_work($role)) {
     redirectWithAlert("Not Authorized for this Action");
 }
 

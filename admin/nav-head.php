@@ -82,7 +82,8 @@ try {
 
 // Loans being repaid with no payout recorded (older approvals skipped that step).
 $count_payouts = 0;
-if (in_array((int)$role, [1, 6], true)) {
+require_once dirname(__DIR__) . '/includes/roles.php';
+if (role_can_check_payouts($conn, (int)$role, (int)($_SESSION['user_id'] ?? 0))) {
     try {
         require_once dirname(__DIR__) . '/includes/payout_check.php';
         $count_payouts = payout_unrecorded_count($conn);
@@ -225,9 +226,9 @@ $navSections = [
     ['loans.php?filter=approved', 'fa-hourglass-end', 'Approved - Pending Disbursement', $count_approved, 'red'],
     ['discussions.php', 'fa-comments', 'Discussions', $discussion_badge, 'red', ['discussion.php']],
     ...((int)$role === 1 ? [['pending_topups.php', 'fa-plus-circle', 'Pending Top-Ups', $count_topups_admin, 'red']] : []),
-    ...((int)$role === 2 ? [['officer_topup_requests.php', 'fa-plus-circle', 'Top-Up Reviews', $count_topups_officer, 'red']] : []),
+    ...(role_does_officer_work((int)$role) ? [['officer_topup_requests.php', 'fa-plus-circle', 'Top-Up Reviews', $count_topups_officer, 'red']] : []),
     ['payment_slips.php', 'fa-receipt', 'Payment Slips', $payment_slips_pending, 'red', ['payment_slip_file.php']],
-    ...((int)$role === 6 ? [['disbursement.php', 'fa-hand-holding-usd', 'Disbursement']] : []),
+    ...(role_does_accountant_work((int)$role) ? [['disbursement.php', 'fa-hand-holding-usd', 'Disbursement']] : []),
     ...($count_payouts > 0 || $cp === 'payout_check.php' ? [['payout_check.php', 'fa-search-dollar', 'Payouts to Check', $count_payouts, 'red']] : []),
     ['outstanding.php', 'fa-exclamation-circle', 'Outstanding'],
     ['overdue.php', 'fa-clock', 'Overdue'],

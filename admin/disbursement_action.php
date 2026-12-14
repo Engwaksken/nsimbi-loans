@@ -6,6 +6,7 @@ session_start();
 
 require "db.php";
 require_once __DIR__ . "/loan_audit.php";
+require_once dirname(__DIR__) . '/includes/roles.php';
 require_once __DIR__ . '/../php/mail-function.php';
 require_once __DIR__ . '/../includes/loan_offers.php';
 require_once __DIR__ . '/../includes/loan_notifications.php';
@@ -47,7 +48,7 @@ if (!$loan_id || $loan_id <= 0) {
     redirectWithAlert("Invalid Loan ID");
 }
 
-if ($role !== 6) {
+if (!role_does_accountant_work($role)) {
     redirectWithAlert("Not Authorized for this Action");
 }
 

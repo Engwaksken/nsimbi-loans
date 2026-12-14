@@ -1331,6 +1331,11 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                                     <i class="fas fa-eye"></i> View
                                 </a>
                                 <?php if ($isReviewer): ?>
+                                    <?php if ($status === 'INFO_REQUESTED'): ?>
+                                        <a href="officer_loan_requests.php" class="btn btn-info btn-sm" title="Answer for the loan officer">
+                                            <i class="fas fa-reply"></i> Respond
+                                        </a>
+                                    <?php endif; ?>
                                     <button type="button" class="btn btn-outline-primary btn-sm"
                                             data-review-open="reviewModal-<?= $loanId ?>" aria-haspopup="dialog">
                                         <i class="fas fa-clipboard-check"></i> Review

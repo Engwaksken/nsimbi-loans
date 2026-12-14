@@ -14,13 +14,15 @@ if (!isset($conn) || !$conn instanceof mysqli) {
     die("Database connection not established.");
 }
 
-// Assumption: role = 2 is "Loan Officer". Adjust if your role numbering differs.
+// Loan officers (role 2) answer requests for their own loans; admins (role 1)
+// may answer any officer's.
 $role   = isset($_SESSION['role']) ? (int)$_SESSION['role'] : 0;
 $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
 
-if ($role !== 2 || $userId <= 0) {
-    die("Not authorized. This page is for loan officers only.");
+if (!in_array($role, [1, 2], true) || $userId <= 0) {
+    die("Not authorized. This page is for loan officers and admins only.");
 }
+$allOfficers = $role === 1 ? 1 : 0;
 
 function h($value): string
 {
@@ -46,11 +48,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'compl
     } else {
         $stmtCheck = $conn->prepare("
             SELECT id, status FROM loan
-            WHERE id = ? AND assigned_officer_id = ?
+            WHERE id = ? AND (? = 1 OR assigned_officer_id = ?)
               AND (status = 'INFO_REQUESTED' OR info_request_status = 'requested')
             LIMIT 1
         ");
-        $stmtCheck->bind_param("ii", $loanId, $userId);
+        $stmtCheck->bind_param("iii", $loanId, $allOfficers, $userId);
         $stmtCheck->execute();
         $loanRow = $stmtCheck->get_result()->fetch_assoc();
         $stmtCheck->close();
@@ -65,10 +67,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'compl
             $stmtUpdate = $conn->prepare("
                 UPDATE loan
                 SET status = ?, officer_response = ?, info_request_status = 'provided', info_provided_at = NOW()
-                WHERE id = ? AND assigned_officer_id = ?
+                WHERE id = ? AND (? = 1 OR assigned_officer_id = ?)
                   AND (status = 'INFO_REQUESTED' OR info_request_status = 'requested')
             ");
-            $stmtUpdate->bind_param("ssii", $newStatus, $response, $loanId, $userId);
+            $stmtUpdate->bind_param("ssiii", $newStatus, $response, $loanId, $allOfficers, $userId);
 
             if ($stmtUpdate->execute()) {
                 logLoanAudit(
@@ -100,13 +102,13 @@ $stmt = $conn->prepare("
     SELECT l.*, u.fname, u.lname
     FROM loan l
     LEFT JOIN user u ON u.id = l.client_id
-    WHERE l.assigned_officer_id = ?
+    WHERE (? = 1 OR l.assigned_officer_id = ?)
       AND (l.status IN ('INFO_REQUESTED', 'INFO_PROVIDED')
            OR (l.info_request_status IN ('requested', 'provided')
                AND UPPER(COALESCE(l.status, '')) IN ('PENDING', 'INFO_PROVIDED')))
     ORDER BY (l.status = 'INFO_REQUESTED' OR l.info_request_status = 'requested') DESC, l.id DESC
 ");
-$stmt->bind_param("i", $userId);
+$stmt->bind_param("ii", $allOfficers, $userId);
 $stmt->execute();
 $result = $stmt->get_result();
 

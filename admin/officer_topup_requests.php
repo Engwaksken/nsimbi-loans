@@ -17,9 +17,13 @@ if (!isset($conn) || !$conn instanceof mysqli) {
 $role   = isset($_SESSION['role']) ? (int)$_SESSION['role'] : 0;
 $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
 
-if ($role !== 2 || $userId <= 0) {
-    die("Not authorized. This page is for loan officers only.");
+// Loan officers (role 2) review their own top-ups; admins (role 1) may review any.
+if (!in_array($role, [1, 2], true) || $userId <= 0) {
+    die("Not authorized. This page is for loan officers and admins only.");
 }
+$allOfficers = $role === 1;
+// Admins see every open request, not only those assigned to them.
+$openSql = $allOfficers ? "t.status IN ('PENDING', 'INFO_REQUESTED')" : TOPUP_OPEN_FOR_OFFICER_SQL;
 
 function h($value): string
 {
@@ -42,10 +46,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'compl
     } else {
         $stmtCheck = $conn->prepare("
             SELECT t.id, t.loan_id, t.status FROM loan_topup_requests t
-            WHERE t.id = ? AND " . TOPUP_OPEN_FOR_OFFICER_SQL . "
+            WHERE t.id = ? AND " . $openSql . "
             LIMIT 1
         ");
-        $stmtCheck->bind_param("ii", $topupId, $userId);
+        if ($allOfficers) {
+            $stmtCheck->bind_param("i", $topupId);
+        } else {
+            $stmtCheck->bind_param("ii", $topupId, $userId);
+        }
         $stmtCheck->execute();
         $topupRow = $stmtCheck->get_result()->fetch_assoc();
         $stmtCheck->close();
@@ -56,13 +64,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'compl
             $newStatus = 'INFO_PROVIDED';
 
             $oldStatus = (string)$topupRow['status'];
-            // Whoever forwards an unassigned staff request becomes its officer.
+            // Whoever forwards an unassigned staff request becomes its officer;
+            // an admin keeps the officer already assigned.
             $stmtUpdate = $conn->prepare("
                 UPDATE loan_topup_requests
-                SET status = ?, officer_response = ?, assigned_officer_id = ?, updated_at = NOW()
+                SET status = ?, officer_response = ?,
+                    assigned_officer_id = IF(? = 1 AND COALESCE(assigned_officer_id, 0) <> 0, assigned_officer_id, ?),
+                    updated_at = NOW()
                 WHERE id = ? AND status = ?
             ");
-            $stmtUpdate->bind_param("ssiis", $newStatus, $response, $userId, $topupId, $oldStatus);
+            $adminFlag = $allOfficers ? 1 : 0;
+            $stmtUpdate->bind_param("ssiiis", $newStatus, $response, $adminFlag, $userId, $topupId, $oldStatus);
 
             if ($stmtUpdate->execute()) {
                 logTopupAudit(
@@ -109,11 +121,13 @@ $stmt = $conn->prepare("
     SELECT t.*, u.fname, u.lname
     FROM loan_topup_requests t
     LEFT JOIN user u ON u.id = t.client_id
-    WHERE " . TOPUP_OPEN_FOR_OFFICER_SQL . "
-       OR (t.assigned_officer_id = ? AND t.status = 'INFO_PROVIDED')
+    WHERE " . $openSql . "
+       OR (" . ($allOfficers ? "1 = 1" : "t.assigned_officer_id = ?") . " AND t.status = 'INFO_PROVIDED')
     ORDER BY t.status = 'INFO_PROVIDED' ASC, t.id DESC
 ");
-$stmt->bind_param("ii", $userId, $userId);
+if (!$allOfficers) {
+    $stmt->bind_param("ii", $userId, $userId);
+}
 $stmt->execute();
 $result = $stmt->get_result();
 
