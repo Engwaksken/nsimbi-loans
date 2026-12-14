@@ -228,7 +228,7 @@ $navSections = [
     ...((int)$role === 1 ? [['pending_topups.php', 'fa-plus-circle', 'Pending Top-Ups', $count_topups_admin, 'red']] : []),
     ...(role_does_officer_work((int)$role) ? [['officer_topup_requests.php', 'fa-plus-circle', 'Top-Up Reviews', $count_topups_officer, 'red']] : []),
     ['payment_slips.php', 'fa-receipt', 'Payment Slips', $payment_slips_pending, 'red', ['payment_slip_file.php']],
-    ...(role_does_accountant_work((int)$role) ? [['disbursement.php', 'fa-hand-holding-usd', 'Disbursement']] : []),
+    ...(role_can_disburse($conn, (int)$role, (int)($_SESSION['user_id'] ?? 0)) ? [['disbursement.php', 'fa-hand-holding-usd', 'Disbursement']] : []),
     ...($count_payouts > 0 || $cp === 'payout_check.php' ? [['payout_check.php', 'fa-search-dollar', 'Payouts to Check', $count_payouts, 'red']] : []),
     ['outstanding.php', 'fa-exclamation-circle', 'Outstanding'],
     ['overdue.php', 'fa-clock', 'Overdue'],

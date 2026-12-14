@@ -4,10 +4,10 @@ declare(strict_types=1);
 /*
  * Who may do which staff job. user.role: 1 admin, 2 loan officer, 6 accountant.
  * Admins may do everything loan officers and accountants do. Esther Kayondo,
- * a loan officer, may also check payouts like an accountant.
+ * a loan officer, may also disburse loans and check payouts like an accountant.
  */
 
-/** The loan officer who may also check payouts like an accountant. */
+/** The loan officer who may also disburse and check payouts like an accountant. */
 const PAYOUT_CHECKER_OFFICER = 'Esther Kayondo';
 
 /** Accountant work (disbursing, checking payouts): accountants and admins. */
@@ -20,6 +20,12 @@ function role_does_accountant_work(int $role): bool
 function role_does_officer_work(int $role): bool
 {
     return in_array($role, [1, 2], true);
+}
+
+/** Disbursing loans and top-ups: accountants, admins and Esther Kayondo. */
+function role_can_disburse(mysqli $conn, int $role, int $userId): bool
+{
+    return role_can_check_payouts($conn, $role, $userId);
 }
 
 /** Payouts to Check: accountants, admins and Esther Kayondo. */

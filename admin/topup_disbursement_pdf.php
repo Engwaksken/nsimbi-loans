@@ -4,6 +4,7 @@ declare(strict_types=1);
 session_start();
 
 require "db.php";
+require_once dirname(__DIR__) . '/includes/roles.php';
 require_once __DIR__ . '/vendor/autoload.php';
 
 use Dompdf\Dompdf;
@@ -14,7 +15,7 @@ if (!$conn) {
 }
 
 $role = isset($_SESSION['role']) ? (int)$_SESSION['role'] : 0;
-if (!in_array($role, [1, 6], true)) {
+if (!role_can_disburse($conn, $role, (int)($_SESSION['user_id'] ?? 0))) {
     die("Not authorized to view disbursement vouchers.");
 }
 

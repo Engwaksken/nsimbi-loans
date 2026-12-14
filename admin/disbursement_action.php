@@ -48,7 +48,7 @@ if (!$loan_id || $loan_id <= 0) {
     redirectWithAlert("Invalid Loan ID");
 }
 
-if (!role_does_accountant_work($role)) {
+if (!role_can_disburse($conn, $role, $actorId)) {
     redirectWithAlert("Not Authorized for this Action");
 }
 

@@ -18,13 +18,13 @@ if (!isset($conn) || !$conn instanceof mysqli) {
     die("Database connection not established.");
 }
 
-// Accountants (role 6) and admins (role 1) disburse funds. Role 5 is startups.
+// Accountants (role 6), admins (role 1) and Esther Kayondo disburse funds. Role 5 is startups.
 $currentRole   = isset($_SESSION['role']) ? (int)$_SESSION['role'] : 0;
 $currentUserId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
-$isAccountant  = role_does_accountant_work($currentRole);
+$isAccountant  = role_can_disburse($conn, $currentRole, $currentUserId);
 
 if (!$isAccountant) {
-    die("Not authorized. This page is for accountants and admins only.");
+    die("Not authorized. This page is for accountants, admins and Esther Kayondo only.");
 }
 
 function h($value): string

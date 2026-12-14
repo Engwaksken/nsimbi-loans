@@ -62,7 +62,7 @@ if (!$topupId || $topupId <= 0) {
     redirectWithAlert("Invalid top-up request ID");
 }
 
-if (!role_does_accountant_work($role)) {
+if (!role_can_disburse($conn, $role, $actorId)) {
     redirectWithAlert("Not Authorized for this Action");
 }
 

@@ -819,7 +819,7 @@ function pageUrl(int $p, string $filter, string $search): string
                                     <i class="fas fa-eye"></i>
                                 </a>
 
-                                <?php if ($loanStatus === 'APPROVED' && in_array((int)($_SESSION['role'] ?? 0), [1, 6], true)): ?>
+                                <?php if ($loanStatus === 'APPROVED' && role_can_disburse($conn, (int)($_SESSION['role'] ?? 0), (int)($_SESSION['user_id'] ?? 0))): ?>
                                     <a href="disbursement.php#loan-<?= (int)$loan['id'] ?>" class="btn btn-primary btn-sm" title="Record the payout">
                                         <i class="fas fa-hand-holding-usd"></i> Disburse
                                     </a>

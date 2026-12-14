@@ -4,6 +4,7 @@ declare(strict_types=1);
 session_start();
 
 require "db.php";
+require_once dirname(__DIR__) . '/includes/roles.php';
 
 // Requires Composer:  composer require dompdf/dompdf
 // (If Packagist is blocked on your network, dompdf and its dependencies -
@@ -25,7 +26,7 @@ if (!$conn) {
 // Only the accountant who disburses funds, or a reviewer double-checking the
 // paper trail, should be able to pull a voucher.
 $role = isset($_SESSION['role']) ? (int)$_SESSION['role'] : 0;
-if (!in_array($role, [1, 6], true)) {
+if (!role_can_disburse($conn, $role, (int)($_SESSION['user_id'] ?? 0))) {
     die("Not authorized to view disbursement vouchers.");
 }
 
