@@ -19,13 +19,25 @@ require_once __DIR__ . '/notification_preferences.php';
 
 const DISBURSEMENT_METHODS = ['cash' => 'Cash', 'bank_transfer' => 'Bank Transfer', 'mobile_money' => 'Mobile Money'];
 
+/** What the borrower receives: the loan amount less the processing fee. */
+function loan_net_payout(array $loan): float
+{
+    if (($loan['net_disbursement'] ?? null) !== null) {
+        return (float)$loan['net_disbursement'];
+    }
+    $fee = ($loan['processing_fee'] ?? null) !== null ? (float)$loan['processing_fee'] : 0.0;
+    return max(0.0, (float)($loan['amount'] ?? 0) - $fee);
+}
+
 /**
- * Record the payout of an approved loan.
+ * Record the payout of an approved loan. $fromYo: called by includes/yo_payments.php
+ * once Yo! Payments confirmed the payout; otherwise a payout Yo is still
+ * handling blocks recording it by hand.
  *
  * @throws DomainException with a message for staff
  * @return array{loan_id: int, net_payout: float, due_date: string, reference: string}
  */
-function loan_disburse(mysqli $conn, int $loanId, int $actorId, int $role, string $method, string $reference, string $notes): array
+function loan_disburse(mysqli $conn, int $loanId, int $actorId, int $role, string $method, string $reference, string $notes, bool $fromYo = false): array
 {
     loan_offers_ensure_schema($conn);
     $method = trim($method);
@@ -52,12 +64,18 @@ function loan_disburse(mysqli $conn, int $loanId, int $actorId, int $role, strin
     if (($loan['status'] ?? '') !== 'APPROVED') {
         throw new DomainException('This loan is not awaiting disbursement');
     }
+    if (!$fromYo) {
+        require_once __DIR__ . '/yo_payments.php';
+        if (yo_active_payout($conn, $loanId)) {
+            throw new DomainException('A Yo! Payments payout for this loan is in progress. Check it on Loans > Yo Payments before recording a payout by hand.');
+        }
+    }
 
     $loanPeriod = max(1, (int)$loan['loan_period']);
     $amountRaw = (float)$loan['amount'];
     // The processing fee is kept from the payout; repayments stay on the full amount.
     $processingFee = $loan['processing_fee'] !== null ? (float)$loan['processing_fee'] : 0.0;
-    $netPayout = $loan['net_disbursement'] !== null ? (float)$loan['net_disbursement'] : max(0.0, $amountRaw - $processingFee);
+    $netPayout = loan_net_payout($loan);
     $periodUnit = loan_term_unit((string)($loan['loan_period_unit'] ?? 'month'));
 
     // The loan term starts now - funds are actually moving today.

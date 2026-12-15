@@ -218,6 +218,14 @@ $hrLinks = (int)$role === 1
 // Staff discussions: new messages for me plus my follow-ups that are due.
 require_once dirname(__DIR__) . '/includes/staff_discussions.php';
 $discussion_badge = $admin_id ? discussion_badge_count($conn, (int)$admin_id) : 0;
+// Yo! Payments on: approved loans are paid from Loans > Yo Payments.
+$yo_on = false;
+try {
+  require_once dirname(__DIR__) . '/includes/yo_payments.php';
+  $yo_on = yo_enabled($conn);
+} catch (Throwable $ignored) {
+  // Yo tables are created on first use.
+}
 // [label, [[href, icon, text, badge, badge class, other pages that mark it active]]]
 $navSections = [
   'loans' => ['Loans', [
@@ -229,6 +237,7 @@ $navSections = [
     ...(role_does_officer_work((int)$role) ? [['officer_topup_requests.php', 'fa-plus-circle', 'Top-Up Reviews', $count_topups_officer, 'red']] : []),
     ['payment_slips.php', 'fa-receipt', 'Payment Slips', $payment_slips_pending, 'red', ['payment_slip_file.php']],
     ...(role_can_disburse($conn, (int)$role, (int)($_SESSION['user_id'] ?? 0)) ? [['disbursement.php', 'fa-hand-holding-usd', 'Disbursement']] : []),
+    ...($yo_on && role_can_disburse($conn, (int)$role, (int)($_SESSION['user_id'] ?? 0)) ? [['yo_payouts.php', 'fa-mobile-alt', 'Yo Payments', $count_approved, 'red']] : []),
     ...($count_payouts > 0 || $cp === 'payout_check.php' ? [['payout_check.php', 'fa-search-dollar', 'Payouts to Check', $count_payouts, 'red']] : []),
     ['outstanding.php', 'fa-exclamation-circle', 'Outstanding'],
     ['overdue.php', 'fa-clock', 'Overdue'],
@@ -270,6 +279,7 @@ $navSections = [
     ['ai_settings.php', 'fa-microchip', 'AI Settings'],
     ...((int)$role === 1 ? [['voice_settings.php', 'fa-volume-up', 'App Voices']] : []),
     ['email_settings.php', 'fa-at', 'Email'],
+    ...((int)$role === 1 ? [['yo_settings.php', 'fa-mobile-alt', 'Yo! Payments']] : []),
     ['manage-score-weights.php', 'fa-briefcase', 'Manage Score Weights'],
     ['manage-sectors.php', 'fa-industry', 'Manage Sectors'],
     ['business_types.php', 'fa-tags', 'Business Types', $bt_unscored, ''],
