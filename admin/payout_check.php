@@ -134,20 +134,6 @@ $self = $listUrl($show, $page);
 if (!$partial):
 ?>
 
-<style>
-.pc-scroll { width: 100%; overflow-x: auto; }
-.pc-scroll table { min-width: 1050px; margin-bottom: 0; }
-.pc-scroll th, .pc-scroll td { vertical-align: middle; white-space: nowrap; }
-.pc-scroll td.pc-client { white-space: normal; min-width: 180px; }
-.pc-scroll .pc-answer-row > td { background: #f8fafc; white-space: normal; }
-.pc-answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: .8rem; max-width: 900px; }
-.pc-answers form { border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; padding: .8rem 1rem; }
-.pc-bulk { border: 1px solid #bfdbfe; border-radius: 14px; background: #eff6ff; padding: .7rem 1rem; margin-bottom: 1rem; }
-.pc-answers[hidden] { display: none; }
-.pc-bulk-head { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; justify-content: space-between; }
-#pcBulkForms { margin-top: .8rem; }
-.pc-answers label { display: block; font-size: .82rem; font-weight: 600; margin: .6rem 0 .2rem; }
-</style>
 
 <div class="page-header mb-4">
     <div>
@@ -229,47 +215,16 @@ if (!$partial):
     <div class="card"><div class="card-body"><div class="empty-state"><i class="fas fa-check-circle"></i><h3><?= $filtered ? 'No loans found' : 'Nothing to check' ?></h3><p><?= $filtered ? 'No loan waiting for an answer matches. It may already have a payout recorded, or be outside the dates chosen.' : 'Every loan in this list has a payout recorded.' ?></p></div></div></div>
 <?php else: ?>
 <?php if ($canAnswer): ?>
-<div class="pc-bulk" id="pcBulk" hidden>
-    <div class="pc-bulk-head">
-        <span role="status"><i class="fas fa-check-square"></i> <strong id="pcCount"></strong></span>
-        <span class="d-flex gap-2">
-            <button type="button" class="btn btn-ghost btn-sm" id="pcClear">Clear</button>
-            <button type="button" class="btn btn-primary btn-sm" data-answer="pcBulkForms" data-label="Answer selected" aria-controls="pcBulkForms" aria-expanded="false">Answer selected</button>
-        </span>
-    </div>
-    <div class="pc-answers" id="pcBulkForms" hidden>
-        <form method="post" action="<?= h($self) ?>" data-bulk="Record this payout date and method for">
-            <strong>The money was sent</strong>
-            <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
-            <input type="hidden" name="action" value="confirm">
-            <label for="dateAll">Date sent (the same for all selected)</label>
-            <input id="dateAll" class="form-control" type="date" name="date" required max="<?= date('Y-m-d') ?>">
-            <label for="methodAll">How it was sent</label>
-            <select id="methodAll" class="form-select" name="method" required>
-                <option value="">Select...</option>
-                <?php foreach (PAYOUT_METHODS as $key => $label): ?><option value="<?= $key ?>"><?= $label ?></option><?php endforeach; ?>
-            </select>
-            <label for="refAll">Reference (optional, only if they share one)</label>
-            <input id="refAll" class="form-control" name="reference" maxlength="60">
-            <label for="notesAll">Notes (optional)</label>
-            <input id="notesAll" class="form-control" name="notes" maxlength="500">
-            <p class="text-muted fs-sm mt-2">Balances and due dates stay the same. Clients are not emailed.</p>
-            <button class="btn btn-success btn-sm" type="submit">Record payouts</button>
-        </form>
-        <form method="post" action="<?= h($self) ?>" data-bulk="Move back to Approved - Pending Disbursement:">
-            <strong>The money was not sent</strong>
-            <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
-            <input type="hidden" name="action" value="move_back">
-            <label for="reasonAll">How you know (the same for all selected)</label>
-            <input id="reasonAll" class="form-control" name="reason" required maxlength="500">
-            <p class="text-muted fs-sm mt-2">The loans go back to Approved - Pending Disbursement and late penalties are removed. Loans with repayments are skipped.</p>
-            <button class="btn btn-warning btn-sm" type="submit">Move back</button>
-        </form>
-    </div>
+<div class="select-bar" id="pcBulk" hidden>
+    <span role="status"><i class="fas fa-check-square"></i> <strong id="pcCount"></strong></span>
+    <span class="btn-row">
+        <button type="button" class="btn btn-ghost btn-sm" id="pcClear">Clear</button>
+        <button type="button" class="btn btn-primary btn-sm" data-pc-answer="bulk">Answer selected</button>
+    </span>
 </div>
 <?php endif; ?>
-<div class="card mb-3"><div class="card-body no-pad"><div class="pc-scroll">
-<table class="table">
+<div class="card mb-3"><div class="card-body no-pad"><div class="table-wide">
+<table class="table table-nowrap">
     <thead>
         <tr>
             <?php if ($canAnswer): ?><th><input type="checkbox" id="pcAll" aria-label="Select all loans on this page"></th><?php endif; ?>
@@ -288,7 +243,7 @@ if (!$partial):
         <tr id="loan-<?= $id ?>">
             <?php if ($canAnswer): ?><td><input type="checkbox" class="pc-pick" value="<?= $id ?>" data-balance="<?= (float)$loan['loan_balance'] ?>" aria-label="Select loan #<?= $id ?>"></td><?php endif; ?>
             <td><a href="view_loan.php?id=<?= $id ?>">#<?= $id ?></a></td>
-            <td class="pc-client td-dark"><?= h(loan_borrower($conn, $loan)['name']) ?></td>
+            <td class="td-wrap td-dark"><?= h(loan_borrower($conn, $loan)['name']) ?></td>
             <td>UGX <?= number_format((float)$loan['amount']) ?></td>
             <td>UGX <?= number_format((float)$loan['loan_balance']) ?></td>
             <td>UGX <?= number_format((float)$loan['repaid']) ?></td>
@@ -297,48 +252,11 @@ if (!$partial):
             <td><?= h($day($loan['due_date'] ?? null)) ?></td>
             <td><span class="badge <?= strtoupper((string)$loan['status']) === 'OUTSTANDING' ? 'badge-warning' : 'badge-danger' ?>"><?= h($loan['status']) ?></span></td>
             <?php if ($canAnswer): ?>
-                <td><button type="button" class="btn btn-primary btn-sm" data-answer="answer-<?= $id ?>" aria-controls="answer-<?= $id ?>" aria-expanded="false">Answer</button></td>
+                <td><button type="button" class="btn btn-primary btn-sm" data-pc-answer="<?= $id ?>"
+                        data-label="Loan #<?= $id ?> - <?= h(loan_borrower($conn, $loan)['name']) ?>"
+                        data-balance="<?= (float)$loan['loan_balance'] ?>" data-repaid="<?= (int)$loan['has_payment'] ?>">Answer</button></td>
             <?php endif; ?>
         </tr>
-        <?php if ($canAnswer): ?>
-        <tr class="pc-answer-row" id="answer-<?= $id ?>" hidden>
-            <td colspan="11">
-            <div class="pc-answers">
-                    <form method="post" action="<?= h($self) ?>">
-                        <strong>The money was sent</strong>
-                        <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
-                        <input type="hidden" name="action" value="confirm">
-                        <input type="hidden" name="loan_id" value="<?= $id ?>">
-                        <label for="date<?= $id ?>">Date sent</label>
-                        <input id="date<?= $id ?>" class="form-control" type="date" name="date" required max="<?= date('Y-m-d') ?>">
-                        <label for="method<?= $id ?>">How it was sent</label>
-                        <select id="method<?= $id ?>" class="form-select" name="method" required>
-                            <option value="">Select...</option>
-                            <?php foreach (PAYOUT_METHODS as $key => $label): ?><option value="<?= $key ?>"><?= $label ?></option><?php endforeach; ?>
-                        </select>
-                        <label for="ref<?= $id ?>">Reference (optional)</label>
-                        <input id="ref<?= $id ?>" class="form-control" name="reference" maxlength="60">
-                        <label for="notes<?= $id ?>">Notes (optional)</label>
-                        <input id="notes<?= $id ?>" class="form-control" name="notes" maxlength="500">
-                        <p class="text-muted fs-sm mt-2">The balance and due date stay the same. The client is not emailed.</p>
-                        <button class="btn btn-success btn-sm" type="submit">Record payout</button>
-                    </form>
-                <?php if ((int)$loan['has_payment'] === 0): ?>
-                    <form method="post" action="<?= h($self) ?>">
-                        <strong>The money was not sent</strong>
-                        <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
-                        <input type="hidden" name="action" value="move_back">
-                        <input type="hidden" name="loan_id" value="<?= $id ?>">
-                        <label for="reason<?= $id ?>">How you know</label>
-                        <input id="reason<?= $id ?>" class="form-control" name="reason" required maxlength="500">
-                        <p class="text-muted fs-sm mt-2">The loan goes back to Approved - Pending Disbursement, late penalties are removed, and it can be paid out from the Disbursement page.</p>
-                        <button class="btn btn-warning btn-sm" type="submit">Move back</button>
-                    </form>
-                <?php endif; ?>
-            </div>
-            </td>
-        </tr>
-        <?php endif; ?>
 <?php endforeach; ?>
     </tbody>
 </table>
@@ -355,6 +273,75 @@ if (!$partial):
 
 <?php if ($partial) { exit; } ?>
 </div>
+
+<?php if ($canAnswer): ?>
+<!-- Answer for one loan or the ticked ones: filled in by the page's script -->
+<div class="modal-overlay pc-modal" id="pcAnswerModal" aria-hidden="true">
+    <div class="modal-box sm" role="dialog" aria-modal="true" aria-labelledby="pcAnswerTitle">
+        <div class="modal-header">
+            <div class="modal-title"><div class="modal-ico"><i class="fas fa-search-dollar"></i></div>
+                <span class="modal-title-text" id="pcAnswerTitle">Answer for this payout</span></div>
+            <button type="button" class="modal-close" data-pc-close aria-label="Close"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="modal-body">
+            <div class="detail-grid mb-4">
+                <div class="detail-item"><div class="lbl">For</div><div class="val" id="pcAnswerFor"></div></div>
+                <div class="detail-item"><div class="lbl">Balance</div><div class="val" id="pcAnswerBalance"></div></div>
+            </div>
+            <div class="modal-choice" role="tablist">
+                <button type="button" class="pill active" data-pc-pane="pcSent" role="tab" aria-selected="true"><i class="fas fa-check"></i> The money was sent</button>
+                <button type="button" class="pill" data-pc-pane="pcNotSent" role="tab" aria-selected="false"><i class="fas fa-undo"></i> It was not sent</button>
+            </div>
+            <form method="post" class="modal-pane" id="pcSent">
+                <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+                <input type="hidden" name="action" value="confirm">
+                <div class="form-group">
+                    <label class="form-label" for="pcDate">Date sent <span data-pc-many>(the same for all)</span></label>
+                    <input id="pcDate" class="form-control" type="date" name="date" required max="<?= date('Y-m-d') ?>">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="pcMethod">How it was sent</label>
+                    <select id="pcMethod" class="form-select" name="method" required>
+                        <option value="">Select...</option>
+                        <?php foreach (PAYOUT_METHODS as $key => $label): ?><option value="<?= $key ?>"><?= $label ?></option><?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="pcRef">Reference <span class="fw-400">(optional)</span></label>
+                        <input id="pcRef" class="form-control" name="reference" maxlength="60">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="pcNotes">Notes <span class="fw-400">(optional)</span></label>
+                        <input id="pcNotes" class="form-control" name="notes" maxlength="500">
+                    </div>
+                </div>
+                <div class="form-help">Balances and due dates stay the same. Clients are not emailed.</div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-ghost" data-pc-close>Cancel</button>
+                    <button type="submit" class="btn btn-success"><i class="fas fa-check"></i> Record payout</button>
+                </div>
+            </form>
+            <form method="post" class="modal-pane" id="pcNotSent" hidden>
+                <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+                <input type="hidden" name="action" value="move_back">
+                <div class="alert alert-warning" id="pcRepaidNote" hidden><i class="fas fa-exclamation-triangle"></i>
+                    <span>This loan has repayments, so the money was almost certainly sent. It cannot be moved back.</span></div>
+                <div class="form-group">
+                    <label class="form-label" for="pcReason">How you know <span data-pc-many>(the same for all)</span></label>
+                    <input id="pcReason" class="form-control" name="reason" required maxlength="500">
+                </div>
+                <div class="form-help">The loan goes back to Approved - Pending Disbursement, late penalties are removed, and it can be paid out
+                    from the Disbursement page. <span data-pc-many>Loans with repayments are skipped.</span></div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-ghost" data-pc-close>Cancel</button>
+                    <button type="submit" class="btn btn-warning" id="pcMoveBack"><i class="fas fa-undo"></i> Move back</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <script>
 (function () {
@@ -382,27 +369,65 @@ if (!$partial):
         if (e.target.id === 'pcAll') setAll(e.target.checked);
         else if (e.target.classList.contains('pc-pick')) refresh();
     });
-    results.addEventListener('click', function (e) {
-        if (e.target.closest('#pcClear')) return setAll(false);
-        var button = e.target.closest('[data-answer]');
-        if (!button) return;
-        var row = document.getElementById(button.dataset.answer);
-        row.hidden = !row.hidden;
-        button.setAttribute('aria-expanded', String(!row.hidden));
-        button.textContent = row.hidden ? (button.dataset.label || 'Answer') : 'Close';
-    });
-    results.addEventListener('submit', function (e) {
-        var f = e.target;
-        if (!f.dataset.bulk) return;
-        if (!picked().length || !confirm(f.dataset.bulk + ' ' + label() + '?')) { e.preventDefault(); return; }
-        f.querySelectorAll('[name="loan_ids[]"]').forEach(function (i) { i.remove(); });
-        picked().forEach(function (b) {
-            var input = document.createElement('input');
-            input.type = 'hidden';
-            input.name = 'loan_ids[]';
-            input.value = b.value;
-            f.appendChild(input);
+    /* ---------- The Answer modal: one loan, or every ticked one ---------- */
+    var modal = document.getElementById('pcAnswerModal');
+    function money(n) { return 'UGX ' + Math.round(n).toLocaleString(); }
+    function showPane(id) {
+        modal.querySelectorAll('[data-pc-pane]').forEach(function (b) {
+            var on = b.dataset.pcPane === id;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', String(on));
         });
+        modal.querySelectorAll('.modal-pane').forEach(function (p) { p.hidden = p.id !== id; });
+    }
+    function openAnswer(button) {
+        var bulk = button.dataset.pcAnswer === 'bulk';
+        var ids = bulk ? picked().map(function (b) { return b.value; }) : [button.dataset.pcAnswer];
+        if (!ids.length) return;
+        var balance = bulk ? picked().reduce(function (sum, b) { return sum + Number(b.dataset.balance); }, 0) : Number(button.dataset.balance);
+        var repaid = !bulk && button.dataset.repaid === '1';
+        document.getElementById('pcAnswerTitle').textContent = bulk ? 'Answer for ' + label() : 'Answer for this payout';
+        document.getElementById('pcAnswerFor').textContent = bulk ? label() + ' selected' : button.dataset.label;
+        document.getElementById('pcAnswerBalance').textContent = money(balance);
+        modal.querySelectorAll('[data-pc-many]').forEach(function (el) { el.hidden = !bulk; });
+        document.getElementById('pcRepaidNote').hidden = !repaid;
+        document.getElementById('pcReason').disabled = repaid;
+        document.getElementById('pcMoveBack').disabled = repaid;
+        modal.querySelectorAll('form').forEach(function (f) {
+            f.reset();
+            f.action = location.pathname + location.search; // the list as filtered now
+            f.querySelectorAll('[name="loan_ids[]"]').forEach(function (i) { i.remove(); });
+            ids.forEach(function (id) {
+                var input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'loan_ids[]';
+                input.value = id;
+                f.appendChild(input);
+            });
+        });
+        showPane('pcSent');
+        if (window.Modal) { Modal.open(modal.id); } else { modal.classList.add('open'); }
+        modal.setAttribute('aria-hidden', 'false');
+    }
+    function closeAnswer() {
+        if (window.Modal) { Modal.close(modal.id); } else { modal.classList.remove('open'); }
+        modal.setAttribute('aria-hidden', 'true');
+    }
+    document.addEventListener('click', function (e) {
+        if (e.target.closest('#pcClear')) return setAll(false);
+        var button = e.target.closest('[data-pc-answer]');
+        if (button && modal) return openAnswer(button);
+        if (!modal || !modal.contains(e.target)) return;
+        var pane = e.target.closest('[data-pc-pane]');
+        if (pane) return showPane(pane.dataset.pcPane);
+        if (e.target === modal || e.target.closest('[data-pc-close]')) closeAnswer();
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && modal && modal.classList.contains('open')) closeAnswer();
+    });
+    if (modal) modal.addEventListener('submit', function (e) {
+        var button = e.target.querySelector('button[type=submit]');
+        setTimeout(function () { button.disabled = true; button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving'; }, 0);
     });
     refresh(); // the browser may restore ticks on Back
 

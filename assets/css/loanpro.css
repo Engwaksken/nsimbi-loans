@@ -3058,3 +3058,41 @@ a.profile-tab-btn{text-decoration:none;}
     .stat-card .stat-ico,.stat-card .stat-icon{width:34px !important;height:34px !important;min-width:34px;font-size:.85rem !important}
     .stat-card .stat-value,.stat-card .stat-value.sm{font-size:.95rem !important}
 }
+
+/* -- SHARED PAGE PARTS ---------------------------------------
+   Generic pieces for admin pages, so pages need no <style> of
+   their own. Build new pages from these and the classes above:
+   page-header, card, table, badge-*, detail-grid, empty-state,
+   form-label/form-control/form-help, modal-overlay/modal-box. */
+
+/* Wide tables scroll sideways instead of squashing columns. */
+.table-wide{width:100%;overflow-x:auto}
+.table-wide > .table{min-width:1050px;margin-bottom:0}
+.table-nowrap th,.table-nowrap td{white-space:nowrap}
+.table td.td-wrap{white-space:normal;min-width:180px}
+.table td.num,.table th.num{text-align:right;white-space:nowrap}
+.td-note{font-size:.72rem;color:var(--text-muted);margin-top:2px;white-space:normal}
+
+/* Bar shown while rows are ticked, with the actions for them. */
+.select-bar{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between;
+  border:1px solid var(--primary-light);border-radius:var(--r-lg);background:var(--primary-xlight);padding:.7rem 1rem;margin-bottom:1rem}
+.select-bar[hidden]{display:none}
+
+/* Keys, references and other text to copy exactly. */
+.code-block{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.75rem;white-space:pre;overflow:auto;
+  background:var(--body-bg);border:1px solid var(--border);border-radius:var(--r);padding:.65rem .8rem;max-height:240px;margin:0}
+
+/* Two or more choices at the top of a modal; each shows its own form. */
+.modal-choice{display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:1rem}
+.modal-choice .pill{flex:1;justify-content:center}
+.modal-pane[hidden]{display:none}
+
+/* A row of buttons, e.g. in a card header. */
+.btn-row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+
+/* A checkbox or radio with its words, and a row of them. */
+.check-line{display:inline-flex;align-items:center;gap:.5rem;font-size:.86rem;font-weight:600;color:var(--text-dark);cursor:pointer}
+.check-line input{width:16px;height:16px;accent-color:var(--primary);margin:0}
+.choice-row{display:flex;gap:1.25rem;flex-wrap:wrap}
+/* Buttons at the end of a form that is not the whole modal (e.g. in a .modal-pane). */
+.form-actions{display:flex;justify-content:flex-end;gap:.62rem;flex-wrap:wrap;margin-top:1.1rem;padding-top:.9rem;border-top:1px solid var(--border-light)}

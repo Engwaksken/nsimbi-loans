@@ -79,81 +79,76 @@ unset($_SESSION['yo_settings_flash']);
 
 require "nav-head.php";
 ?>
-<style>
-.yo-page{padding:1rem;max-width:900px}
-.yo-card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:1.1rem;margin-bottom:1rem}
-.yo-muted{color:#64748b;font-size:.84rem}
-.yo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:.6rem;margin-top:.8rem}
-.yo-item{background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:.55rem .8rem}
-.yo-item .l{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#64748b}
-.yo-item .v{font-weight:600;overflow-wrap:anywhere}
-.yo-key{font-family:monospace;font-size:.75rem;white-space:pre;overflow:auto;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:.6rem;max-height:220px}
-</style>
-
-<div class="yo-page">
-    <div class="mb-3">
-        <h4 class="mb-0 fw-bold">Yo! Payments</h4>
-        <div class="yo-muted">Pay approved loans and top-ups to the borrower's mobile money through Yo! Payments. When it is on, they wait on
-            <strong>Loans &gt; Yo Payments</strong>, where staff who disburse check the number and click Send.</div>
+<div class="page-header">
+    <div>
+        <div class="title">Yo! Payments</div>
+        <div class="sub">Pay approved loans and top-ups to the borrower's mobile money through Yo! Payments. When it is on, they wait on
+            Loans &gt; Yo Payments, where staff who disburse check the number and click Send.</div>
     </div>
-
-    <?php if ($flashMsg !== '' && $reopenModal === ''): ?>
-        <div class="alert alert-<?= h($flashType) ?>"><?= h($flashMsg) ?></div>
-    <?php endif; ?>
-
-    <div class="yo-card">
-        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
-            <div>
-                <span class="badge bg-<?= $on ? 'success' : 'secondary' ?>"><?= $on ? 'ON' : 'OFF' ?></span>
-                <strong class="ms-1"><?= h(YO_MODE_LABELS[$s['mode']]) ?></strong>
-                <?php if ($problem !== ''): ?><div class="yo-muted mt-1"><?= h($problem) ?></div><?php endif; ?>
-            </div>
-            <div class="d-flex gap-2 flex-wrap">
-                <form method="post" class="m-0">
-                    <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
-                    <input type="hidden" name="action" value="test">
-                    <button class="btn btn-outline-primary btn-sm mb-0" <?= $s['api_username'] === '' ? 'disabled' : '' ?>><i class="fas fa-plug me-1"></i> Check connection</button>
-                </form>
-                <button type="button" class="btn btn-primary btn-sm mb-0" data-yo-open="yoSettingsModal"><i class="fas fa-edit me-1"></i> Change settings</button>
-            </div>
-        </div>
-        <div class="yo-grid">
-            <div class="yo-item"><div class="l">Payouts</div><div class="v"><?= $s['enabled'] ? 'Switched on' : 'Switched off' ?></div></div>
-            <div class="yo-item"><div class="l">Account</div><div class="v"><?= h(YO_MODE_LABELS[$s['mode']]) ?></div></div>
-            <div class="yo-item"><div class="l">API username</div><div class="v"><?= h($s['api_username'] !== '' ? $s['api_username'] : '-') ?></div></div>
-            <div class="yo-item"><div class="l">API password</div><div class="v"><?= $s['api_password'] !== '' ? 'Saved' : 'Not set' ?></div></div>
-            <div class="yo-item"><div class="l">Signing key</div><div class="v"><?= $publicKey !== '' ? 'Saved' : 'Not set' ?></div></div>
-        </div>
-        <div class="yo-muted mt-2">Check connection reads the account balance; it moves no money.</div>
+    <div class="btn-row">
+        <form method="post">
+            <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+            <input type="hidden" name="action" value="test">
+            <button class="btn btn-ghost btn-sm" <?= $s['api_username'] === '' ? 'disabled' : '' ?>><i class="fas fa-plug"></i> Check connection</button>
+        </form>
+        <button type="button" class="btn btn-primary btn-sm" data-yo-open="yoSettingsModal"><i class="fas fa-edit"></i> Change settings</button>
     </div>
+</div>
 
-    <div class="yo-card">
-        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
-            <h6 class="fw-bold mb-1"><i class="fas fa-key me-1"></i> Public key for Yo</h6>
-            <?php if ($publicKey !== ''): ?>
-                <button type="button" class="btn btn-outline-secondary btn-sm mb-0" data-yo-open="yoKeyModal"><i class="fas fa-sync me-1"></i> Create a new key pair</button>
-            <?php else: ?>
-                <form method="post" class="m-0">
-                    <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
-                    <input type="hidden" name="action" value="generate_key">
-                    <button class="btn btn-outline-secondary btn-sm mb-0"><i class="fas fa-key me-1"></i> Create a key pair</button>
-                </form>
-            <?php endif; ?>
+<?php if ($flashMsg !== '' && $reopenModal === ''): ?>
+    <div class="alert alert-<?= h($flashType) ?>"><?= h($flashMsg) ?></div>
+<?php endif; ?>
+<?php if ($problem !== ''): ?>
+    <div class="alert alert-warning"><i class="fas fa-exclamation-triangle"></i> <?= h($problem) ?></div>
+<?php endif; ?>
+
+<div class="card mb-4">
+    <div class="card-header">
+        <div class="card-title"><span class="card-dot"></span> Settings in use</div>
+        <span class="badge <?= $on ? 'badge-success' : 'badge-muted' ?>"><?= $on ? 'On' : 'Off' ?></span>
+    </div>
+    <div class="card-body">
+        <div class="detail-grid">
+            <div class="detail-item"><div class="lbl">Payouts</div><div class="val"><?= $s['enabled'] ? 'Switched on' : 'Switched off' ?></div></div>
+            <div class="detail-item"><div class="lbl">Account</div><div class="val"><?= h(YO_MODE_LABELS[$s['mode']]) ?></div></div>
+            <div class="detail-item"><div class="lbl">API username</div><div class="val"><?= h($s['api_username'] !== '' ? $s['api_username'] : 'Not set') ?></div></div>
+            <div class="detail-item"><div class="lbl">API password</div><div class="val"><?= $s['api_password'] !== '' ? 'Saved' : 'Not set' ?></div></div>
+            <div class="detail-item full"><div class="lbl">Signing key</div><div class="val"><?= $publicKey !== '' ? 'Saved' : 'Not set' ?></div></div>
+        </div>
+        <div class="form-help">Check connection reads the account balance; it moves no money.</div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header">
+        <div>
+            <div class="card-title"><span class="card-dot"></span> Public key for Yo</div>
+            <div class="card-sub">Send this to Yo! Payments (it is safe to share). The private key never leaves this server.</div>
         </div>
         <?php if ($publicKey !== ''): ?>
-            <div class="yo-muted mb-2">Send this to Yo! Payments (it is safe to share). The private key never leaves this server.</div>
-            <div class="yo-key"><?= h($publicKey) ?></div>
+            <button type="button" class="btn btn-ghost btn-sm" data-yo-open="yoKeyModal"><i class="fas fa-sync"></i> Create a new key pair</button>
         <?php else: ?>
-            <div class="yo-muted">No key yet. Create one here, or paste your own private key under Change settings.</div>
+            <form method="post">
+                <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+                <input type="hidden" name="action" value="generate_key">
+                <button class="btn btn-ghost btn-sm"><i class="fas fa-key"></i> Create a key pair</button>
+            </form>
         <?php endif; ?>
     </div>
-
-    <div class="yo-muted">Yo! Payments may also need this server's IP address on its allow list, and payouts need Yo's API access letter for your account.</div>
+    <div class="card-body">
+        <?php if ($publicKey !== ''): ?>
+            <pre class="code-block"><?= h($publicKey) ?></pre>
+        <?php else: ?>
+            <div class="empty-state"><i class="fas fa-key"></i><h3>No key yet</h3><p>Create one here, or paste your own private key under Change settings.</p></div>
+        <?php endif; ?>
+    </div>
 </div>
+
+<p class="text-muted fs-sm">Yo! Payments may also need this server's IP address on its allow list, and payouts need Yo's API access letter for your account.</p>
 
 <!-- Change settings -->
 <div class="modal-overlay yo-modal" id="yoSettingsModal" aria-hidden="true">
-    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="yoSettingsTitle" style="max-width:640px">
+    <div class="modal-box sm" role="dialog" aria-modal="true" aria-labelledby="yoSettingsTitle">
         <form method="post">
             <div class="modal-header">
                 <div class="modal-title"><div class="modal-ico"><i class="fas fa-mobile-alt"></i></div>
@@ -167,39 +162,40 @@ require "nav-head.php";
                 <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
                 <input type="hidden" name="action" value="save">
 
-                <div class="form-check form-switch mb-3">
-                    <input class="form-check-input" type="checkbox" role="switch" id="yoEnabled" name="enabled" value="1" <?= $s['enabled'] ? 'checked' : '' ?>>
-                    <label class="form-check-label" for="yoEnabled"><strong>Pay approved loans and top-ups through Yo! Payments</strong></label>
+                <div class="form-group">
+                    <label class="check-line"><input type="checkbox" name="enabled" value="1" <?= $s['enabled'] ? 'checked' : '' ?>>
+                        Pay approved loans and top-ups through Yo! Payments</label>
                 </div>
-
-                <label class="form-label fs-sm">Account</label>
-                <div class="mb-3">
-                    <?php foreach (YO_MODE_LABELS as $mode => $label): ?>
-                        <label class="me-3"><input type="radio" name="mode" value="<?= h($mode) ?>" <?= $s['mode'] === $mode ? 'checked' : '' ?>> <?= h($label) ?></label>
-                    <?php endforeach; ?>
-                    <div class="yo-muted">Test sends to Yo's sandbox: no real money moves. Switch to Live with the live account's details.</div>
+                <div class="form-group">
+                    <span class="form-label">Account</span>
+                    <div class="choice-row">
+                        <?php foreach (YO_MODE_LABELS as $mode => $label): ?>
+                            <label class="check-line"><input type="radio" name="mode" value="<?= h($mode) ?>" <?= $s['mode'] === $mode ? 'checked' : '' ?>> <?= h($label) ?></label>
+                        <?php endforeach; ?>
+                    </div>
+                    <div class="form-help">Test sends to Yo's sandbox: no real money moves. Switch to Live with the live account's details.</div>
                 </div>
-
-                <div class="row g-2">
-                    <div class="col-md-6">
-                        <label class="form-label fs-sm" for="yoUser">API username</label>
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="yoUser">API username</label>
                         <input type="text" class="form-control" id="yoUser" name="api_username" value="<?= h($s['api_username']) ?>" autocomplete="off">
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label fs-sm" for="yoPass">API password</label>
+                    <div class="form-group">
+                        <label class="form-label" for="yoPass">API password</label>
                         <input type="password" class="form-control" id="yoPass" name="api_password" value="" autocomplete="new-password"
                                placeholder="<?= $s['api_password'] !== '' ? 'Saved - leave blank to keep' : '' ?>">
                     </div>
                 </div>
-
-                <label class="form-label fs-sm mt-3" for="yoKey">Private key for signing payouts</label>
-                <textarea class="form-control" id="yoKey" name="private_key" rows="3" style="font-family:monospace;font-size:.78rem"
-                          placeholder="<?= $s['private_key'] !== '' ? 'Saved - leave blank to keep, or paste a new key' : '-----BEGIN PRIVATE KEY----- ...' ?>"></textarea>
-                <div class="yo-muted">Yo checks a signature on every payout. Paste your own key, or leave this blank and use Create a key pair.</div>
+                <div class="form-group">
+                    <label class="form-label" for="yoKey">Private key for signing payouts</label>
+                    <textarea class="form-control code-block" id="yoKey" name="private_key" rows="3"
+                              placeholder="<?= $s['private_key'] !== '' ? 'Saved - leave blank to keep, or paste a new key' : '-----BEGIN PRIVATE KEY----- ...' ?>"></textarea>
+                    <div class="form-help">Yo checks a signature on every payout. Paste your own key, or leave this blank and use Create a key pair.</div>
+                </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary mb-0" data-yo-close>Cancel</button>
-                <button type="submit" class="btn btn-primary mb-0"><i class="fas fa-save me-1"></i> Save settings</button>
+                <button type="button" class="btn btn-ghost" data-yo-close>Cancel</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Save settings</button>
             </div>
         </form>
     </div>
@@ -218,11 +214,12 @@ require "nav-head.php";
             <div class="modal-body">
                 <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
                 <input type="hidden" name="action" value="generate_key">
-                <p class="mb-2">The current key is replaced. <strong>Payouts fail until Yo! Payments has the new public key</strong>, so only do this when you can send it to Yo straight away.</p>
+                <div class="alert alert-warning"><i class="fas fa-exclamation-triangle"></i>
+                    <span>The current key is replaced. Payouts fail until Yo! Payments has the new public key, so only do this when you can send it to Yo straight away.</span></div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary mb-0" data-yo-close>Cancel</button>
-                <button type="submit" class="btn btn-danger mb-0"><i class="fas fa-sync me-1"></i> Replace the key</button>
+                <button type="button" class="btn btn-ghost" data-yo-close>Cancel</button>
+                <button type="submit" class="btn btn-danger"><i class="fas fa-sync"></i> Replace the key</button>
             </div>
         </form>
     </div>
