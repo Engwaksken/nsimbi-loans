@@ -1510,9 +1510,9 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                                 $termLabel = loan_term_label((int)($loan['loan_period'] ?? 1), (string)($loan['loan_period_unit'] ?? 'month'));
                                 $ninDone = !empty($loan['assess_nin_verified_at']);
                                 $product = loan_product_get($conn, (int)($loan['loan_product_id'] ?? 0));
-                                $offerMin = $product ? max(10000.0, $product['minimum_amount']) : 10000.0;
+                                $offerMin = LOAN_STAFF_MINIMUM_AMOUNT;
                                 $offerMax = $product ? $product['maximum_amount'] : 0.0;
-                                $outside = static fn(float $a): bool => $product !== null && loan_product_amount_error($product, $a) !== '';
+                                $outside = static fn(float $a): bool => $product !== null && loan_staff_amount_error($product, $a) !== '';
                             ?>
                             <?php if ($product): ?>
                                 <div class="fs-sm mb-2 p-2" style="background:#f1f5ff;border-radius:8px">

@@ -346,7 +346,7 @@ if ($clientType === 'customer' || $clientType === 'member') {
         );
     }
 
-    $productError = loan_product_amount_error($product, $amount);
+    $productError = loan_staff_amount_error($product, $amount);
 
     if ($productError !== '') {
         loanRespond(false, $productError);

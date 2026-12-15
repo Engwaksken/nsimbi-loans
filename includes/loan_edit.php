@@ -104,7 +104,7 @@ function loan_edit_apply(mysqli $conn, int $actorId, int $role, int $loanId, flo
         }
         $limitsProduct = $product ?? ($currentProductId > 0 ? loan_product_get($conn, $currentProductId) : null);
         if ($limitsProduct) {
-            $limitError = loan_product_amount_error($limitsProduct, $amount);
+            $limitError = loan_staff_amount_error($limitsProduct, $amount);
             if ($limitError !== '') {
                 throw new DomainException($limitError);
             }

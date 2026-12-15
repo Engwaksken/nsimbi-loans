@@ -602,12 +602,12 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
             var productMax = chosenProduct.maximum_amount;
 
             if (
-                chosenAmount < chosenProduct.minimum_amount ||
+                chosenAmount < 10000 ||
                 (productMax > 0 && chosenAmount > productMax)
             ) {
                 messageBox.className = 'alert alert-danger';
                 messageBox.textContent = chosenProduct.name + ' allows UGX '
-                    + Number(chosenProduct.minimum_amount).toLocaleString()
+                    + Number(10000).toLocaleString()
                     + (productMax > 0 ? ' to UGX ' + Number(productMax).toLocaleString() : ' or more') + '.';
                 messageBox.style.display = 'block';
 
@@ -990,10 +990,10 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
                         rateDisplay.value = (+p.interest_rate.toFixed(2)) + '% per month (' + p.interest_type + ')';
                         help.textContent = p.term_label + ', ' + p.repayment_frequency + ' repayments, processing fee UGX '
                             + Number(p.processing_fee).toLocaleString() + ', ' + p.penalty_note + '. Amount: UGX '
-                            + Number(p.minimum_amount).toLocaleString()
+                            + Number(10000).toLocaleString()
                             + (p.maximum_amount > 0 ? ' to UGX ' + Number(p.maximum_amount).toLocaleString() : ' or more') + '.';
                         var amount = form.querySelector('[name=amount]');
-                        amount.min = p.minimum_amount;
+                        amount.min = 10000; // staff may give less than the product minimum
                         if (p.maximum_amount > 0) { amount.max = p.maximum_amount; } else { amount.removeAttribute('max'); }
                     "
                 >

@@ -184,7 +184,7 @@ function bo_pending_loans(mysqli $conn): void
             'loan_limit' => $limit,
             'term' => loan_term_label(max(1, (int)($loan['loan_period'] ?? 1)), loan_term_unit((string)($loan['loan_period_unit'] ?? 'month'))),
             'product' => (string)($product['name'] ?? ''),
-            'min_amount' => (float)($product['minimum_amount'] ?? 0),
+            'min_amount' => LOAN_STAFF_MINIMUM_AMOUNT,
             'max_amount' => (float)($product['maximum_amount'] ?? 0),
             'reason' => trim((string)($loan['notes'] ?? '')),
             'expected_impact' => trim((string)($loan['expected_impact'] ?? '')),
@@ -249,7 +249,7 @@ function bo_product_rows(array $products): array
     return array_map(static fn(array $p): array => [
         'id' => (int)$p['id'],
         'name' => (string)$p['name'],
-        'min_amount' => (float)($p['minimum_amount'] ?? 0),
+        'min_amount' => LOAN_STAFF_MINIMUM_AMOUNT,
         'max_amount' => (float)($p['maximum_amount'] ?? 0),
         'term' => loan_term_label((int)$p['period'], (string)$p['period_unit']),
     ], array_values($products));

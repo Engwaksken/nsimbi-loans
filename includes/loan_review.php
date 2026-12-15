@@ -190,10 +190,10 @@ function loan_review_apply(mysqli $conn, int $actorId, int $role, string $action
                     throw new RuntimeException("offer amount {$offer} too small ({$offerChoice})");
                 }
 
-                // Offers must stay within the loan product's minimum and maximum.
+                // Staff may offer less than the product minimum, never more than its maximum.
                 $product = loan_product_get($conn, (int)($loan['loan_product_id'] ?? 0));
                 if ($product) {
-                    $limitError = loan_product_amount_error($product, $offer);
+                    $limitError = loan_staff_amount_error($product, $offer);
                     if ($limitError !== '') {
                         $conn->rollback(); $skipped++; $explainedSkips++;
                         if (count($errors) < 5) $errors[] = '#'.$id.' ('.$limitError.')';

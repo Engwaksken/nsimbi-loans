@@ -179,10 +179,10 @@ check('offer refused until the NIN is checked', $r['code'] === 409 && str_contai
 $r = call('bo_review_loan', ['loan_id' => 21, 'decision' => 'approve', 'offer_choice' => 'custom', 'custom_amount' => '5000',
     'nin_verified' => true], $admin);
 check('custom offer under 10,000 refused', $r['code'] === 422, $r);
-$r = call('bo_review_loan', ['loan_id' => 21, 'decision' => 'approve', 'offer_choice' => 'custom', 'custom_amount' => '450,000',
+$r = call('bo_review_loan', ['loan_id' => 21, 'decision' => 'approve', 'offer_choice' => 'custom', 'custom_amount' => '30,000',
     'nin_verified' => true, 'nin_reference' => 'STREAM-1', 'comments' => 'Welcome'], $admin);
 $loan = loan_row($db, 21);
-check('custom offer sent', $r['code'] === 200 && $loan['status'] === 'OFFERED' && (float)$loan['offer_amount'] === 450000.0
+check('custom offer below the product minimum sent', $r['code'] === 200 && $loan['status'] === 'OFFERED' && (float)$loan['offer_amount'] === 30000.0
     && $loan['offer_choice'] === 'custom', [$r, $loan]);
 check('NIN recorded as checked', $db->query("SELECT nin_verification_ref FROM customers WHERE user_id = 10")->fetch_row()[0] === 'STREAM-1');
 check('offer audited', (int)$db->query("SELECT COUNT(*) FROM loan_audit_trail WHERE loan_id = 21 AND action = 'approved' AND actor_id = 1")->fetch_row()[0] === 1);
