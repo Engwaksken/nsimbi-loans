@@ -141,12 +141,48 @@ function loan_topup_disburse_pricing(array $loan, string $clientType, float $amo
 }
 
 /**
+ * '' when an approved top-up can be recorded as paid out now, otherwise why
+ * not: its loan must still be outstanding and the top-up within the client's
+ * loan limit. $loan: the top-up's loan if the caller already has it locked.
+ */
+function loan_topup_disburse_problem(mysqli $conn, array $topup, ?array $loan = null): string
+{
+    $clientId = (int)$topup['client_id'];
+    if ($loan === null) {
+        $loanId = (int)$topup['loan_id'];
+        $stmt = $conn->prepare("SELECT * FROM loan WHERE id = ? AND client_id = ? AND status = 'OUTSTANDING' LIMIT 1");
+        $stmt->bind_param('ii', $loanId, $clientId);
+        $stmt->execute();
+        $loan = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+    }
+    if (!$loan) {
+        return 'No outstanding loan found for this client.';
+    }
+    // Authoritative loan-limit check, re-verified now in case it changed
+    // since the request was first submitted.
+    $limitTable = match ((string)$topup['client_type']) { 'customer' => 'customers', 'member' => 'members', default => '' };
+    if ($limitTable !== '') {
+        $stmt = $conn->prepare("SELECT loan_limit FROM {$limitTable} WHERE user_id = ? LIMIT 1");
+        $stmt->bind_param('i', $clientId);
+        $stmt->execute();
+        $loanLimit = (float)($stmt->get_result()->fetch_assoc()['loan_limit'] ?? 0);
+        $stmt->close();
+        if ($loanLimit > 0 && ((float)($loan['loan_balance'] ?? 0) + (float)$topup['amount']) > $loanLimit) {
+            return 'Top-up exceeds client loan limit.';
+        }
+    }
+    return '';
+}
+
+/**
  * Record the payout of an approved top-up and merge it into its loan.
+ * $fromYo: as for loan_disburse().
  *
  * @throws DomainException with a message for staff
  * @return array{topup_id: int, loan_id: int, new_balance: float, due_date: string}
  */
-function loan_topup_disburse(mysqli $conn, int $topupId, int $actorId, int $role, string $method, string $reference, string $notes): array
+function loan_topup_disburse(mysqli $conn, int $topupId, int $actorId, int $role, string $method, string $reference, string $notes, bool $fromYo = false): array
 {
     $method = trim($method);
     $reference = trim($reference);
@@ -170,6 +206,12 @@ function loan_topup_disburse(mysqli $conn, int $topupId, int $actorId, int $role
         $stmt->close();
         if (!$topup) {
             throw new DomainException('This top-up is not awaiting disbursement.');
+        }
+        if (!$fromYo) {
+            require_once __DIR__ . '/yo_payments.php';
+            if (yo_active_topup_payout($conn, $topupId)) {
+                throw new DomainException('A Yo! Payments payout for this top-up is in progress. Check it on Loans > Yo Payments before recording a payout by hand.');
+            }
         }
 
         $loanId     = (int)$topup['loan_id'];
@@ -196,18 +238,9 @@ function loan_topup_disburse(mysqli $conn, int $topupId, int $actorId, int $role
         $oldInterest = (float)($loan['interest'] ?? 0);
         $oldPeriod   = (int)($loan['loan_period'] ?? 0);
 
-        // Authoritative loan-limit check, re-verified now in case it changed
-        // since the request was first submitted.
-        $limitTable = match ($clientType) { 'customer' => 'customers', 'member' => 'members', default => '' };
-        if ($limitTable !== '') {
-            $stmt = $conn->prepare("SELECT loan_limit FROM {$limitTable} WHERE user_id = ? LIMIT 1");
-            $stmt->bind_param('i', $clientId);
-            $stmt->execute();
-            $loanLimit = (float)($stmt->get_result()->fetch_assoc()['loan_limit'] ?? 0);
-            $stmt->close();
-            if ($loanLimit > 0 && ($oldBalance + $newAmount) > $loanLimit) {
-                throw new DomainException('Top-up exceeds client loan limit.');
-            }
+        $problem = loan_topup_disburse_problem($conn, $topup, $loan);
+        if ($problem !== '') {
+            throw new DomainException($problem);
         }
 
         $totalAmount   = $oldAmount + $newAmount;

@@ -342,7 +342,7 @@ foreach ($pendingTopups as $topup) {
 </div>
 
 <?php require_once dirname(__DIR__) . '/includes/yo_payments.php'; if (yo_enabled($conn)): ?>
-    <div class="alert alert-info"><i class="fas fa-mobile-alt me-1"></i> Yo! Payments is on: send approved loans to mobile money from
+    <div class="alert alert-info"><i class="fas fa-mobile-alt me-1"></i> Yo! Payments is on: send approved loans and top-ups to mobile money from
         <a href="yo_payouts.php" class="alert-link">Loans &gt; Yo Payments</a>. Record a payout here only for cash or bank transfers.</div>
 <?php endif; ?>
 <h5 class="mb-3">New Loans - Ready to Disburse</h5>

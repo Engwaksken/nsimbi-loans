@@ -2,8 +2,8 @@
 declare(strict_types=1);
 
 /*
- * Loans > Yo Payments: approved loans waiting to be paid to the borrower's
- * mobile money through Yo! Payments. Staff who may disburse check the number
+ * Loans > Yo Payments: approved loans and top-ups waiting to be paid to the
+ * borrower's mobile money through Yo! Payments. Staff who may disburse check the number
  * and click Send; a payout Yo confirms is recorded as the disbursement. Payouts
  * still pending or unclear are settled with "Check status".
  * Rules: includes/yo_payments.php. Settings: System > Yo! Payments (admins).
@@ -50,6 +50,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $action = (string)($_POST['action'] ?? '');
             if ($action === 'send') {
                 $r = yo_payout_send($conn, (int)($_POST['loan_id'] ?? 0), (string)($_POST['phone'] ?? ''), $actorId, $role);
+            } elseif ($action === 'send_topup') {
+                $r = yo_topup_payout_send($conn, (int)($_POST['topup_id'] ?? 0), (string)($_POST['phone'] ?? ''), $actorId, $role);
             } elseif ($action === 'check') {
                 $r = yo_payout_check($conn, (int)($_POST['payout_id'] ?? 0), $actorId, $role);
             } elseif ($action === 'balance') {
@@ -93,10 +95,70 @@ while ($result && ($row = $result->fetch_assoc())) {
     $loans[] = $row;
 }
 $latest = yo_latest_payouts($conn, array_column($loans, 'id'));
+
+// Approved top-ups: paid to the number on their loan; no processing fee.
+$topups = [];
+$result = $conn->query("
+    SELECT t.*, l.phone, l.loan_method, l.organisation_id, l.loan_balance AS current_balance,
+        COALESCE(org.company_name, NULLIF(u.fname, ''), '') AS client_fname, COALESCE(NULLIF(u.lname, ''), '') AS client_lname
+    FROM loan_topup_requests t
+    INNER JOIN loan l ON l.id = t.loan_id
+    LEFT JOIN organisations org ON org.id = l.organisation_id
+    LEFT JOIN user u ON u.id = t.client_id AND l.organisation_id IS NULL
+    WHERE t.status = 'APPROVED'
+    ORDER BY t.id ASC
+");
+while ($result && ($row = $result->fetch_assoc())) {
+    $asLoan = ['id' => $row['loan_id']] + $row;
+    if (empty($row['organisation_id']) && strtolower(trim((string)($row['client_type'] ?? ''))) === 'startup') {
+        $row['client_fname'] = loan_borrower($conn, $asLoan)['name'];
+        $row['client_lname'] = '';
+    }
+    $row['loan_phone'] = yo_loan_phone($conn, $asLoan);
+    $topups[] = $row;
+}
+$latestTopups = yo_latest_topup_payouts($conn, array_column($topups, 'id'));
 $history = $conn->query('SELECT * FROM yo_payouts ORDER BY id DESC LIMIT 50')->fetch_all(MYSQLI_ASSOC);
 
 [$flashMsg, $flashType] = ($_SESSION['yo_payouts_flash'] ?? []) + ['', ''];
 unset($_SESSION['yo_payouts_flash']);
+
+/** The number / Send or Check status cell and the last-payout cell of one row. */
+$payCells = static function (string $action, string $idField, int $id, ?array $payout, string $phone, float $amount, string $label, string $borrower) use ($csrf, $enabled): void {
+    $active = $payout && in_array($payout['status'], YO_ACTIVE_STATUSES, true);
+    ?>
+    <td>
+        <?php if ($active): ?>
+            <?= h($payout['phone']) ?>
+            <form method="post" class="mt-1 m-0">
+                <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+                <input type="hidden" name="action" value="check">
+                <input type="hidden" name="payout_id" value="<?= (int)$payout['id'] ?>">
+                <button class="btn btn-warning btn-sm mb-0"><i class="fas fa-sync me-1"></i> Check status</button>
+            </form>
+        <?php elseif ($enabled): ?>
+            <?= h($phone !== '' ? $phone : 'No number') ?>
+            <div class="mt-1">
+                <button type="button" class="btn btn-primary btn-sm mb-0 text-nowrap" data-yo-send
+                        data-action="<?= h($action) ?>" data-id-field="<?= h($idField) ?>" data-id="<?= $id ?>"
+                        data-label="<?= h(ucfirst($label)) ?>" data-borrower="<?= h($borrower) ?>"
+                        data-amount="<?= h(money($amount)) ?>" data-phone="<?= h($phone) ?>">
+                    <i class="fas fa-paper-plane me-1"></i> <?= $payout ? 'Send again' : 'Send' ?></button>
+            </div>
+        <?php else: ?>
+            <?= h($phone !== '' ? $phone : '-') ?>
+        <?php endif; ?>
+    </td>
+    <td>
+        <?php if ($payout): ?>
+            <span class="yo-status yo-<?= h($payout['status']) ?>"><?= h(YO_STATUS_LABELS[$payout['status']] ?? $payout['status']) ?></span>
+            <div class="yo-muted"><?= h((string)$payout['message']) ?></div>
+        <?php else: ?>
+            <span class="yo-muted">Not sent</span>
+        <?php endif; ?>
+    </td>
+    <?php
+};
 
 require "nav-head.php";
 ?>
@@ -117,8 +179,8 @@ require "nav-head.php";
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
         <div>
             <h4 class="mb-0 fw-bold">Yo Payments</h4>
-            <div class="yo-muted">Approved loans paid to the borrower's mobile money through Yo! Payments
-                (<?= h(YO_MODE_LABELS[$settings['mode']]) ?>). The amount sent is the loan less the processing fee.</div>
+            <div class="yo-muted">Approved loans and top-ups paid to the borrower's mobile money through Yo! Payments
+                (<?= h(YO_MODE_LABELS[$settings['mode']]) ?>). A loan is sent less its processing fee; a top-up is sent in full.</div>
         </div>
         <?php if ($enabled): ?>
             <form method="post" class="m-0">
@@ -135,18 +197,18 @@ require "nav-head.php";
 
     <?php if (!$enabled): ?>
         <div class="alert alert-secondary">
-            Yo! Payments is off, so approved loans are paid out on the <a href="disbursement.php">Disbursement</a> page.
+            Yo! Payments is off, so approved loans and top-ups are paid out on the <a href="disbursement.php">Disbursement</a> page.
             <?php if ($role === 1): ?>Switch it on under <a href="yo_settings.php">System &gt; Yo! Payments</a>.<?php endif; ?>
         </div>
     <?php endif; ?>
 
     <?php if ($settings['mode'] === 'sandbox' && $enabled): ?>
         <div class="alert alert-warning py-2"><i class="fas fa-flask me-1"></i> Test account: payouts go to Yo's sandbox and no real money moves,
-            but a confirmed test payout still marks the loan as disbursed.</div>
+            but a confirmed test payout still marks the loan or top-up as disbursed.</div>
     <?php endif; ?>
 
     <div class="yo-card">
-        <h6 class="fw-bold mb-2">Waiting to be paid (<?= count($loans) ?>)</h6>
+        <h6 class="fw-bold mb-2">Loans waiting to be paid (<?= count($loans) ?>)</h6>
         <?php if (!$loans): ?>
             <div class="yo-muted">No approved loans are waiting.</div>
         <?php else: ?>
@@ -158,7 +220,6 @@ require "nav-head.php";
             <?php foreach ($loans as $loan):
                 $loanId = (int)$loan['id'];
                 $payout = $latest[$loanId] ?? null;
-                $active = $payout && in_array($payout['status'], YO_ACTIVE_STATUSES, true);
                 $net = loan_net_payout($loan);
                 $method = trim((string)($loan['loan_method'] ?? ''));
                 $phone = $payout && $payout['status'] === 'FAILED' ? (string)$payout['phone'] : yo_loan_phone($conn, $loan);
@@ -172,36 +233,40 @@ require "nav-head.php";
                     <td class="num"><strong><?= money(round($net)) ?></strong></td>
                     <td><?= h($method !== '' ? $method : '-') ?>
                         <?php if (strcasecmp($method, 'Bank Transfer') === 0): ?><div class="yo-muted text-warning">Asked for a bank transfer</div><?php endif; ?></td>
-                    <td>
-                        <?php if ($active): ?>
-                            <?= h($payout['phone']) ?>
-                            <form method="post" class="mt-1 m-0">
-                                <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
-                                <input type="hidden" name="action" value="check">
-                                <input type="hidden" name="payout_id" value="<?= (int)$payout['id'] ?>">
-                                <button class="btn btn-warning btn-sm mb-0"><i class="fas fa-sync me-1"></i> Check status</button>
-                            </form>
-                        <?php elseif ($enabled): ?>
-                            <form method="post" class="d-flex gap-1 m-0"
-                                  onsubmit="return confirm('Send <?= h(money(round($net))) ?> to ' + this.phone.value + ' for loan #<?= $loanId ?>?');">
-                                <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
-                                <input type="hidden" name="action" value="send">
-                                <input type="hidden" name="loan_id" value="<?= $loanId ?>">
-                                <input type="tel" name="phone" class="form-control form-control-sm" style="max-width:150px" value="<?= h($phone) ?>" placeholder="07XXXXXXXX" required>
-                                <button class="btn btn-primary btn-sm mb-0 text-nowrap"><i class="fas fa-paper-plane me-1"></i> <?= $payout ? 'Send again' : 'Send' ?></button>
-                            </form>
-                        <?php else: ?>
-                            <?= h($phone !== '' ? $phone : '-') ?>
-                        <?php endif; ?>
-                    </td>
-                    <td>
-                        <?php if ($payout): ?>
-                            <span class="yo-status yo-<?= h($payout['status']) ?>"><?= h(YO_STATUS_LABELS[$payout['status']] ?? $payout['status']) ?></span>
-                            <div class="yo-muted"><?= h((string)$payout['message']) ?></div>
-                        <?php else: ?>
-                            <span class="yo-muted">Not sent</span>
-                        <?php endif; ?>
-                    </td>
+                    <?php $payCells('send', 'loan_id', $loanId, $payout, $phone, round($net), 'loan #' . $loanId, trim($loan['client_fname'] . ' ' . $loan['client_lname'])); ?>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+        </div>
+        <?php endif; ?>
+    </div>
+
+    <div class="yo-card">
+        <h6 class="fw-bold mb-2">Top-ups waiting to be paid (<?= count($topups) ?>)</h6>
+        <?php if (!$topups): ?>
+            <div class="yo-muted">No approved top-ups are waiting.</div>
+        <?php else: ?>
+        <div class="table-responsive">
+        <table class="yo-table">
+            <thead><tr><th>Top-up</th><th>Borrower</th><th class="num">Current balance</th><th class="num">To send</th>
+                <th>Paid by</th><th>Mobile money number</th><th>Last payout</th></tr></thead>
+            <tbody>
+            <?php foreach ($topups as $topup):
+                $topupId = (int)$topup['id'];
+                $payout = $latestTopups[$topupId] ?? null;
+                $method = trim((string)($topup['loan_method'] ?? ''));
+                $phone = $payout && $payout['status'] === 'FAILED' ? (string)$payout['phone'] : (string)$topup['loan_phone'];
+            ?>
+                <tr id="topup-<?= $topupId ?>">
+                    <td>#<?= $topupId ?><div class="yo-muted">on loan #<?= (int)$topup['loan_id'] ?></div></td>
+                    <td><?= h(trim($topup['client_fname'] . ' ' . $topup['client_lname'])) ?>
+                        <div class="yo-muted"><?= h(ucfirst(!empty($topup['organisation_id']) ? 'organisation' : (string)($topup['client_type'] ?? ''))) ?></div></td>
+                    <td class="num"><?= money($topup['current_balance']) ?></td>
+                    <td class="num"><strong><?= money(round((float)$topup['amount'])) ?></strong></td>
+                    <td><?= h($method !== '' ? $method : '-') ?>
+                        <?php if (strcasecmp($method, 'Bank Transfer') === 0): ?><div class="yo-muted text-warning">Asked for a bank transfer</div><?php endif; ?></td>
+                    <?php $payCells('send_topup', 'topup_id', $topupId, $payout, $phone, round((float)$topup['amount']), 'top-up #' . $topupId, trim($topup['client_fname'] . ' ' . $topup['client_lname'])); ?>
                 </tr>
             <?php endforeach; ?>
             </tbody>
@@ -217,12 +282,12 @@ require "nav-head.php";
         <?php else: ?>
         <div class="table-responsive">
         <table class="yo-table">
-            <thead><tr><th>When</th><th>Loan</th><th>Number</th><th class="num">Amount</th><th>Account</th><th>Status</th><th>Yo reference</th><th>Note</th></tr></thead>
+            <thead><tr><th>When</th><th>For</th><th>Number</th><th class="num">Amount</th><th>Account</th><th>Status</th><th>Yo reference</th><th>Note</th></tr></thead>
             <tbody>
             <?php foreach ($history as $p): ?>
                 <tr>
                     <td class="text-nowrap"><?= h(date('d M Y H:i', strtotime((string)$p['created_at']))) ?></td>
-                    <td>#<?= (int)$p['loan_id'] ?></td>
+                    <td><?= !empty($p['topup_id']) ? 'Top-up #' . (int)$p['topup_id'] . '<div class="yo-muted">loan #' . (int)$p['loan_id'] . '</div>' : 'Loan #' . (int)$p['loan_id'] ?></td>
                     <td><?= h($p['phone']) ?></td>
                     <td class="num"><?= money($p['amount']) ?></td>
                     <td><?= h(YO_MODE_LABELS[$p['mode']] ?? $p['mode']) ?></td>
@@ -245,4 +310,82 @@ require "nav-head.php";
         <?php endif; ?>
     </div>
 </div>
+
+<?php if ($enabled): ?>
+<!-- Send a payout: filled in from the row's Send button -->
+<div class="modal-overlay yo-modal" id="yoSendModal" aria-hidden="true">
+    <div class="modal-box sm" role="dialog" aria-modal="true" aria-labelledby="yoSendTitle">
+        <form method="post">
+            <div class="modal-header">
+                <div class="modal-title"><div class="modal-ico"><i class="fas fa-paper-plane"></i></div>
+                    <span class="modal-title-text" id="yoSendTitle">Send payout</span></div>
+                <button type="button" class="modal-close" data-yo-close aria-label="Close"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+                <input type="hidden" name="action" id="yoSendAction" value="">
+                <input type="hidden" id="yoSendId" value="">
+                <table class="yo-table mb-3">
+                    <tr><th style="width:40%">For</th><td id="yoSendLabel"></td></tr>
+                    <tr><th>Borrower</th><td id="yoSendBorrower"></td></tr>
+                    <tr><th>Amount</th><td><strong id="yoSendAmount"></strong></td></tr>
+                    <tr><th>Account</th><td><?= h(YO_MODE_LABELS[$settings['mode']]) ?></td></tr>
+                </table>
+                <label class="form-label fs-sm" for="yoSendPhone">Mobile money number</label>
+                <input type="tel" class="form-control" id="yoSendPhone" name="phone" placeholder="07XXXXXXXX" required>
+                <div class="yo-muted mt-2">Check the number with the borrower if in doubt: money sent to the wrong number may not come back.
+                    <?= $settings['mode'] === 'sandbox' ? 'Test account: no real money moves.' : '' ?></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary mb-0" data-yo-close>Cancel</button>
+                <button type="submit" class="btn btn-primary mb-0" id="yoSendSubmit"><i class="fas fa-paper-plane me-1"></i> Send</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
+<script>
+(function () {
+    function openModal(id) {
+        var m = document.getElementById(id);
+        if (!m) return;
+        if (window.Modal) { Modal.open(id); } else { m.classList.add('open'); }
+        m.setAttribute('aria-hidden', 'false');
+    }
+    function closeModal(m) {
+        if (window.Modal) { Modal.close(m.id); } else { m.classList.remove('open'); }
+        m.setAttribute('aria-hidden', 'true');
+    }
+    document.addEventListener('click', function (e) {
+        var send = e.target.closest('[data-yo-send]');
+        if (send) {
+            var d = send.dataset;
+            document.getElementById('yoSendAction').value = d.action;
+            var id = document.getElementById('yoSendId');
+            id.name = d.idField;
+            id.value = d.id;
+            document.getElementById('yoSendLabel').textContent = d.label;
+            document.getElementById('yoSendBorrower').textContent = d.borrower;
+            document.getElementById('yoSendAmount').textContent = d.amount;
+            document.getElementById('yoSendPhone').value = d.phone;
+            document.getElementById('yoSendSubmit').innerHTML = '<i class="fas fa-paper-plane me-1"></i> Send ' + d.amount;
+            openModal('yoSendModal');
+            return;
+        }
+        var modal = e.target.closest('.yo-modal');
+        if (modal && (e.target === modal || e.target.closest('[data-yo-close]'))) closeModal(modal);
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') document.querySelectorAll('.yo-modal.open').forEach(closeModal);
+    });
+    // One click only: a payout can take a while to come back.
+    document.addEventListener('submit', function (e) {
+        var button = e.target.querySelector('button[type=submit], button:not([type])');
+        if (button) {
+            setTimeout(function () { button.disabled = true; button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Please wait'; }, 0);
+        }
+    });
+})();
+</script>
 <?php require "footer.php"; ?>

@@ -6,12 +6,12 @@ declare(strict_types=1);
  *
  * System > Yo! Payments (admins) holds the API username, password and the
  * private key Yo checks payout signatures with, plus Test (sandbox) or Live.
- * Once it is switched on, approved loans wait on Loans > Yo Payments, where
- * staff who may disburse check the phone number and click Send. A payout Yo
- * confirms is recorded as the disbursement (loan_disburse), so the loan
- * becomes OUTSTANDING exactly as when the payout is recorded by hand.
+ * Once it is switched on, approved loans and top-ups wait on Loans > Yo
+ * Payments, where staff who may disburse check the phone number and click
+ * Send. A payout Yo confirms is recorded as the disbursement (loan_disburse or
+ * loan_topup_disburse), exactly as when the payout is recorded by hand.
  *
- * No money moves without a person clicking Send, and a loan never has two
+ * No money moves without a person clicking Send, and a loan or top-up never has two
  * payouts in flight: while one is sending, pending or unclear, Send and the
  * hand-recorded disbursement are both refused until "Check status" settles it.
  *
@@ -61,6 +61,7 @@ function yo_ensure_schema(mysqli $conn): void
         CREATE TABLE IF NOT EXISTS yo_payouts (
             id INT AUTO_INCREMENT PRIMARY KEY,
             loan_id INT NOT NULL,
+            topup_id INT NULL,
             phone VARCHAR(20) NOT NULL,
             amount DECIMAL(15,2) NOT NULL,
             mode VARCHAR(10) NOT NULL,
@@ -73,9 +74,15 @@ function yo_ensure_schema(mysqli $conn): void
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             UNIQUE KEY uq_yo_payouts_ref (external_ref),
-            KEY idx_yo_payouts_loan (loan_id)
+            KEY idx_yo_payouts_loan (loan_id),
+            KEY idx_yo_payouts_topup (topup_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     ");
+    // Tables made before top-ups were paid through Yo.
+    $res = $conn->query("SHOW COLUMNS FROM yo_payouts LIKE 'topup_id'");
+    if ($res && $res->num_rows === 0) {
+        $conn->query('ALTER TABLE yo_payouts ADD COLUMN topup_id INT NULL AFTER loan_id, ADD KEY idx_yo_payouts_topup (topup_id)');
+    }
 }
 
 /* ---------------------------------------------------------------------------
@@ -333,28 +340,51 @@ function yo_loan_phone(mysqli $conn, array $loan): string
     return $phone;
 }
 
-/** The latest payout of each loan, keyed by loan id. */
+/** The latest payout of each loan (not its top-ups), keyed by loan id. */
 function yo_latest_payouts(mysqli $conn, array $loanIds): array
 {
+    return yo_latest_by($conn, 'loan_id', $loanIds);
+}
+
+/** The latest payout of each top-up, keyed by top-up id. */
+function yo_latest_topup_payouts(mysqli $conn, array $topupIds): array
+{
+    return yo_latest_by($conn, 'topup_id', $topupIds);
+}
+
+function yo_latest_by(mysqli $conn, string $column, array $ids): array
+{
     yo_ensure_schema($conn);
-    $ids = array_values(array_filter(array_map('intval', $loanIds)));
+    $ids = array_values(array_filter(array_map('intval', $ids)));
     if (!$ids) {
         return [];
     }
-    $rows = $conn->query('
+    $onlyLoans = $column === 'loan_id' ? ' AND topup_id IS NULL' : '';
+    $rows = $conn->query("
         SELECT p.* FROM yo_payouts p
-        INNER JOIN (SELECT loan_id, MAX(id) AS id FROM yo_payouts WHERE loan_id IN (' . implode(',', $ids) . ') GROUP BY loan_id) last
+        INNER JOIN (SELECT {$column}, MAX(id) AS id FROM yo_payouts WHERE {$column} IN (" . implode(',', $ids) . "){$onlyLoans} GROUP BY {$column}) last
             ON last.id = p.id
-    ')->fetch_all(MYSQLI_ASSOC);
-    return array_column($rows, null, 'loan_id');
+    ")->fetch_all(MYSQLI_ASSOC);
+    return array_column($rows, null, $column);
 }
 
-/** A payout of this loan that is still sending, pending or unclear. */
+/** A payout of this loan (not a top-up) that is still sending, pending or unclear. */
 function yo_active_payout(mysqli $conn, int $loanId): ?array
 {
+    return yo_active_by($conn, "loan_id = ? AND topup_id IS NULL", $loanId);
+}
+
+/** A payout of this top-up that is still sending, pending or unclear. */
+function yo_active_topup_payout(mysqli $conn, int $topupId): ?array
+{
+    return yo_active_by($conn, 'topup_id = ?', $topupId);
+}
+
+function yo_active_by(mysqli $conn, string $where, int $id): ?array
+{
     yo_ensure_schema($conn);
-    $stmt = $conn->prepare("SELECT * FROM yo_payouts WHERE loan_id = ? AND status IN ('SENDING','PENDING','UNKNOWN') ORDER BY id DESC LIMIT 1");
-    $stmt->bind_param('i', $loanId);
+    $stmt = $conn->prepare("SELECT * FROM yo_payouts WHERE {$where} AND status IN ('SENDING','PENDING','UNKNOWN') ORDER BY id DESC LIMIT 1");
+    $stmt->bind_param('i', $id);
     $stmt->execute();
     $row = $stmt->get_result()->fetch_assoc();
     $stmt->close();
@@ -386,13 +416,8 @@ function yo_payout_status(array $r): string
     };
 }
 
-/**
- * Send an approved loan's payout to the borrower's mobile money.
- *
- * @throws DomainException with a message for staff
- * @return array{status:string, message:string}
- */
-function yo_payout_send(mysqli $conn, int $loanId, string $phone, int $actorId, int $role): array
+/** Settings ready for a payout, and the number in Yo's format. */
+function yo_payout_prepare(mysqli $conn, string $phone): array
 {
     $s = yo_settings($conn);
     $problem = yo_settings_problem($s);
@@ -404,7 +429,33 @@ function yo_payout_send(mysqli $conn, int $loanId, string $phone, int $actorId, 
     if ($msisdn === '') {
         throw new DomainException('Enter a Uganda mobile money number, for example 0772123456.');
     }
+    return [$s, $msisdn];
+}
 
+/** Record a payout as SENDING (inside the caller's transaction). @return array{0:int, 1:string} id and reference */
+function yo_payout_insert(mysqli $conn, array $s, int $loanId, ?int $topupId, string $msisdn, int $amount, int $actorId): array
+{
+    if ($amount < 500) {
+        throw new DomainException('The amount is too small to send.');
+    }
+    $externalRef = 'NSB-' . ($topupId ? 'T' . $topupId : 'L' . $loanId) . '-' . date('YmdHis') . '-' . bin2hex(random_bytes(3));
+    $stmt = $conn->prepare("INSERT INTO yo_payouts (loan_id, topup_id, phone, amount, mode, external_ref, status, sent_by) VALUES (?, ?, ?, ?, ?, ?, 'SENDING', ?)");
+    $stmt->bind_param('iisdssi', $loanId, $topupId, $msisdn, $amount, $s['mode'], $externalRef, $actorId);
+    $stmt->execute();
+    $payoutId = (int)$conn->insert_id;
+    $stmt->close();
+    return [$payoutId, $externalRef];
+}
+
+/**
+ * Send an approved loan's payout to the borrower's mobile money.
+ *
+ * @throws DomainException with a message for staff
+ * @return array{status:string, message:string}
+ */
+function yo_payout_send(mysqli $conn, int $loanId, string $phone, int $actorId, int $role): array
+{
+    [$s, $msisdn] = yo_payout_prepare($conn, $phone);
     // Lock the loan so two clicks cannot both start a payout.
     $conn->begin_transaction();
     try {
@@ -420,37 +471,72 @@ function yo_payout_send(mysqli $conn, int $loanId, string $phone, int $actorId, 
             throw new DomainException('A payout for this loan is already in progress. Use "Check status".');
         }
         $amount = (int)round(loan_net_payout($loan));
-        if ($amount < 500) {
-            throw new DomainException('The payout after the processing fee is too small to send.');
-        }
-        $externalRef = 'NSB-L' . $loanId . '-' . date('YmdHis') . '-' . bin2hex(random_bytes(3));
-        $amountText = (string)$amount;
-        $stmt = $conn->prepare("INSERT INTO yo_payouts (loan_id, phone, amount, mode, external_ref, status, sent_by) VALUES (?, ?, ?, ?, ?, 'SENDING', ?)");
-        $stmt->bind_param('isdssi', $loanId, $msisdn, $amount, $s['mode'], $externalRef, $actorId);
-        $stmt->execute();
-        $payoutId = (int)$conn->insert_id;
-        $stmt->close();
+        [$payoutId, $externalRef] = yo_payout_insert($conn, $s, $loanId, null, $msisdn, $amount, $actorId);
         $conn->commit();
     } catch (Throwable $e) {
         $conn->rollback();
         throw $e;
     }
+    return yo_payout_withdraw($conn, $s, $payoutId, $externalRef, $amount, $msisdn, 'Nsimbi Impact loan #' . $loanId, $actorId, $role);
+}
 
-    $narrative = 'Nsimbi Impact loan #' . $loanId;
+/**
+ * Send an approved top-up to the borrower's mobile money. Top-ups carry no
+ * processing fee: the whole amount is sent. The checks recording it would
+ * make (loan still outstanding, within the loan limit) run first, so money
+ * is not sent for a top-up that could not then be recorded.
+ *
+ * @throws DomainException with a message for staff
+ * @return array{status:string, message:string}
+ */
+function yo_topup_payout_send(mysqli $conn, int $topupId, string $phone, int $actorId, int $role): array
+{
+    [$s, $msisdn] = yo_payout_prepare($conn, $phone);
+    $conn->begin_transaction();
+    try {
+        $stmt = $conn->prepare('SELECT * FROM loan_topup_requests WHERE id = ? FOR UPDATE');
+        $stmt->bind_param('i', $topupId);
+        $stmt->execute();
+        $topup = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$topup || ($topup['status'] ?? '') !== 'APPROVED') {
+            throw new DomainException('This top-up is not awaiting disbursement.');
+        }
+        if (yo_active_topup_payout($conn, $topupId)) {
+            throw new DomainException('A payout for this top-up is already in progress. Use "Check status".');
+        }
+        $problem = loan_topup_disburse_problem($conn, $topup);
+        if ($problem !== '') {
+            throw new DomainException($problem);
+        }
+        $amount = (int)round((float)$topup['amount']);
+        [$payoutId, $externalRef] = yo_payout_insert($conn, $s, (int)$topup['loan_id'], $topupId, $msisdn, $amount, $actorId);
+        $conn->commit();
+    } catch (Throwable $e) {
+        $conn->rollback();
+        throw $e;
+    }
+    return yo_payout_withdraw($conn, $s, $payoutId, $externalRef, $amount, $msisdn, 'Nsimbi Impact top-up #' . $topupId, $actorId, $role);
+}
+
+/** The acwithdrawfunds call for a payout already recorded as SENDING. */
+function yo_payout_withdraw(mysqli $conn, array $s, int $payoutId, string $externalRef, int $amount, string $msisdn, string $narrative, int $actorId, int $role): array
+{
+    $amountText = (string)$amount;
     $nonce = bin2hex(random_bytes(16));
     try {
         $r = yo_request($s, 'acwithdrawfunds', [
-            'NonBlocking'                           => 'FALSE',
-            'Amount'                                => $amountText,
-            'Account'                               => $msisdn,
-            'Narrative'                             => $narrative,
-            'ExternalReference'                     => $externalRef,
-            'PublicKeyAuthenticationNonce'          => $nonce,
-            'PublicKeyAuthenticationSignatureBase64'=> yo_payout_signature($s, $amountText, $msisdn, $narrative, $externalRef, $nonce),
+            'NonBlocking'                            => 'FALSE',
+            'Amount'                                 => $amountText,
+            'Account'                                => $msisdn,
+            'Narrative'                              => $narrative,
+            'ExternalReference'                      => $externalRef,
+            'PublicKeyAuthenticationNonce'           => $nonce,
+            'PublicKeyAuthenticationSignatureBase64' => yo_payout_signature($s, $amountText, $msisdn, $narrative, $externalRef, $nonce),
         ]);
     } catch (Throwable $e) {
         // The request may or may not have reached Yo: never resend blindly.
-        error_log("Yo payout for loan #{$loanId} ({$externalRef}): " . $e->getMessage());
+        error_log("Yo payout {$externalRef}: " . $e->getMessage());
         yo_payout_update($conn, $payoutId, 'UNKNOWN', null, null, $e->getMessage() . ' Use "Check status" before trying again.');
         return ['status' => 'UNKNOWN', 'message' => 'No clear answer from Yo! Payments. Use "Check status" before trying again.'];
     }
@@ -514,19 +600,22 @@ function yo_payout_apply(mysqli $conn, int $payoutId, array $r, int $actorId, in
     require_once __DIR__ . '/loan_disbursement.php';
     $payout = $conn->query('SELECT * FROM yo_payouts WHERE id = ' . $payoutId)->fetch_assoc();
     $loanId = (int)$payout['loan_id'];
+    $topupId = (int)($payout['topup_id'] ?? 0);
+    $reference = (string)($yoRef ?? $payout['external_ref']);
+    $notes = 'Paid by Yo! Payments (' . (YO_MODE_LABELS[$payout['mode']] ?? $payout['mode']) . ') to ' . $payout['phone']
+        . ($networkRef ? ', network ref ' . $networkRef : '') . '.';
     try {
-        loan_disburse(
-            $conn, $loanId, $actorId, $role, 'mobile_money',
-            (string)($yoRef ?? $payout['external_ref']),
-            'Paid by Yo! Payments (' . (YO_MODE_LABELS[$payout['mode']] ?? $payout['mode']) . ') to ' . $payout['phone']
-                . ($networkRef ? ', network ref ' . $networkRef : '') . '.',
-            true
-        );
+        if ($topupId > 0) {
+            loan_topup_disburse($conn, $topupId, $actorId, $role, 'mobile_money', $reference, $notes, true);
+        } else {
+            loan_disburse($conn, $loanId, $actorId, $role, 'mobile_money', $reference, $notes, true);
+        }
     } catch (DomainException $e) {
-        // Already recorded by someone else: the money still went out once.
-        $message = 'Paid. The loan was not updated: ' . $e->getMessage();
+        // Already recorded by someone else, or no longer recordable: the money still went out once.
+        $message = 'Paid. The ' . ($topupId > 0 ? 'top-up' : 'loan') . ' was not updated: ' . $e->getMessage() . ' Record it by hand.';
         yo_payout_update($conn, $payoutId, 'SUCCEEDED', null, null, $message);
         return ['status' => 'SUCCEEDED', 'message' => $message];
     }
-    return ['status' => 'SUCCEEDED', 'message' => 'Paid UGX ' . number_format((float)$payout['amount']) . ' to ' . $payout['phone'] . '. Loan #' . $loanId . ' is now disbursed.'];
+    return ['status' => 'SUCCEEDED', 'message' => 'Paid UGX ' . number_format((float)$payout['amount']) . ' to ' . $payout['phone'] . '. '
+        . ($topupId > 0 ? 'Top-up #' . $topupId . ' is now disbursed and added to loan #' . $loanId . '.' : 'Loan #' . $loanId . ' is now disbursed.')];
 }
