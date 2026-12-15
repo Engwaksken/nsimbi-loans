@@ -559,26 +559,8 @@ if (!$clientResult || $clientResult->num_rows === 0) {
 $client = $clientResult->fetch_assoc();
 $clientStatement->close();
 
-$loanLimit = (float)($client['loan_limit'] ?? 0);
-
-/*
-|--------------------------------------------------------------------------
-| Enforce loan limit
-|--------------------------------------------------------------------------
-*/
-if (
-    !in_array($clientType, ['startup', 'organisation'], true) &&
-    $loanLimit > 0 &&
-    $amount > $loanLimit
-) {
-    loanRespond(
-        false,
-        sprintf(
-            'The requested amount exceeds the client loan limit of UGX %s.',
-            number_format($loanLimit, 0)
-        )
-    );
-}
+// The client's loan limit binds what clients request, not loans an admin
+// adds: the form shows the limit, and the admin may go above it.
 
 /*
 |--------------------------------------------------------------------------
