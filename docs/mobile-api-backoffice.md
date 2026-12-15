@@ -17,6 +17,7 @@ trail, notices and emails are the same whichever one is used:
 | `disburse` | accountants (6), admins, Esther Kayondo (2) | `includes/loan_disbursement.php` |
 | `payment_slips` | accountants, admins | `includes/payment_slips.php` |
 | `check_payouts` | accountants, admins, Esther Kayondo | `includes/payout_check.php` |
+| `yo_payouts` | as `disburse`, once Yo! Payments is switched on | `includes/yo_payments.php` |
 
 Who may do which job is `includes/roles.php`. Any other account gets **403**.
 
@@ -31,8 +32,10 @@ Who may do which job is `includes/roles.php`. Any other account gets **403**.
 | `bo_edit_loan` | `edit_loans` | `loan_id`, `amount`, `product_id` (0 keeps it), `reason`, `note` (sent with a new offer) | `status`, `offered` |
 | `bo_pending_topups` | `review_topups` | | `topups` (PENDING and INFO_PROVIDED, oldest first), `officers` |
 | `bo_review_topup` | `review_topups` | `topup_id`, `decision` (`approve`, `reject`, `request_info`), `comments`; reject: `reason`; request_info: `info_details`, `officer_id` | |
-| `bo_disbursements` | `disburse` | | `loans` (APPROVED), `topups` (APPROVED), `methods` |
+| `bo_disbursements` | `disburse` | | `loans` (APPROVED), `topups` (APPROVED), `methods`, `yo` (`enabled`, `mode`, `mode_label`); each loan and top-up has `yo` (null when Yo is off): `phone` (number to suggest), `payout` (latest Yo payout or null) |
 | `bo_disburse` | `disburse` | `kind` (`loan` or `topup`), `id`, `method`, `reference` (optional), `notes` | |
+| `bo_yo_send` | `disburse` | `kind` (`loan` or `topup`), `id`, `phone` | `payout_status`, `payout` |
+| `bo_yo_check` | `disburse` | `payout_id` | `payout_status`, `payout` |
 | `bo_payment_slips` | `payment_slips` | | `slips` (PENDING, oldest first) |
 | `bo_payment_slip_file` | `payment_slips` | `payment_id` | `mime`, `base64` |
 | `bo_review_slip` | `payment_slips` | `payment_id`, `decision` (`approve`, `reject`), `note` (needed to reject), `approved_amount` (optional) | `status` |
@@ -48,4 +51,35 @@ and organisation loans are approved straight to payout. An offer needs the
 client's NIN checked once: send `nin_verified: true` (and the reference) the
 first time.
 
-Test: `tests/backoffice_api_test.php`.
+## Yo! Payments payouts
+
+When an admin switches on Yo! Payments on the website (System > Yo! Payments),
+approved loans and top-ups can be paid to the borrower's mobile money from the
+app as well as from Loans > Yo Payments. `caps.yo_payouts` says whether to
+offer it; `bo_disbursements` gives each row's `yo.phone` and latest
+`yo.payout`.
+
+- **Send** (`bo_yo_send`): show the borrower, amount (`net_payout` for a loan,
+  `amount` for a top-up: top-ups have no fee) and an editable number, and ask
+  to confirm. Any Uganda mobile number works (0772123456, +256772123456).
+  Disable the button until the answer comes back: Yo can take up to about
+  90 seconds.
+- **Answer**: `payout_status` is `SUCCEEDED` (paid and recorded as paid out:
+  the loan is now OUTSTANDING, or the top-up added to its loan), `PENDING` or
+  `UNKNOWN` (not settled yet), or `FAILED` (Yo's reason is in `message`; Send
+  can be used again). Show `message` in every case.
+- **In progress** (`payout.active` true: `SENDING`, `PENDING` or `UNKNOWN`):
+  show Check status (`bo_yo_check` with `payout.id`) instead of Send. Send and
+  `bo_disburse` both answer **409** for that loan or top-up until it settles,
+  so it can never be paid twice.
+- `yo.mode` `sandbox` is Yo's test account: no real money moves, but a
+  confirmed payout still marks the loan paid out. Show `mode_label`.
+
+`payout`: `id`, `status`, `status_label`, `active`, `phone` (2567XXXXXXXX),
+`amount`, `message`, `yo_reference`, `sent_at`.
+
+**409** also when Yo is off, the number is not a Uganda mobile number, or a
+top-up would go over the client's loan limit (checked before any money is sent).
+
+Test: `tests/backoffice_api_test.php` (the payouts themselves:
+`tests/yo_payments_test.php`).

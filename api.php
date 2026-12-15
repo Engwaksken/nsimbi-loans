@@ -2050,6 +2050,14 @@ switch ($action) {
         bo_disburse($conn, $input);
         break;
 
+    case "bo_yo_send":
+        bo_yo_send($conn, $input);
+        break;
+
+    case "bo_yo_check":
+        bo_yo_check($conn, $input);
+        break;
+
     case "bo_payment_slips":
         bo_payment_slips($conn);
         break;

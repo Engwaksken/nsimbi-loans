@@ -4,7 +4,10 @@ declare(strict_types=1);
 /**
  * Repeatable check of the back-office actions in the mobile API
  * (backoffice_api.php): loan reviews, editing unpaid loans, top-up reviews,
- * payouts, payment slips and Payouts to Check, and who may use each.
+ * payouts (by hand and the Yo! Payments actions), payment slips and Payouts to
+ * Check, and who may use each. The Yo payouts themselves are checked in
+ * tests/yo_payments_test.php; here Yo is switched on only to check the
+ * actions' answers, so start the server with OPENSSL_CONF set on Windows.
  *
  * It DROPS and creates tables, so it only runs against a database whose
  * name contains "test". Start a server with the same DB_* variables and no
@@ -78,7 +81,7 @@ foreach ([
         (10, 'Cara', 'Client', 'cara', 3, 'cara@example.test'),
         (11, 'Moses', 'Member', 'moses', 4, 'moses@example.test')",
     "INSERT INTO customers (user_id, phone, nin, nin_verified_at, loan_limit) VALUES (10, '0772000111', 'CM900', NULL, 800000)",
-    "INSERT INTO members (user_id, loan_limit) VALUES (11, 2000000)",
+    "INSERT INTO members (user_id, phone, loan_limit) VALUES (11, '0701000222', 2000000)",
 ] as $sql) {
     $db->query($sql);
 }
@@ -137,14 +140,14 @@ echo "Who may do what\n";
 // The first call runs the schema helpers (loan_products, offers, info requests...).
 $r = call('bo_summary', [], $admin);
 check('admin: summary', $r['code'] === 200 && $r['body']['data']['caps'] === [
-    'review_loans' => true, 'edit_loans' => true, 'review_topups' => true, 'disburse' => true, 'payment_slips' => true, 'check_payouts' => true,
+    'review_loans' => true, 'edit_loans' => true, 'review_topups' => true, 'disburse' => true, 'yo_payouts' => false, 'payment_slips' => true, 'check_payouts' => true,
 ], $r);
 $r = call('bo_summary', [], $accountant);
 check('accountant: no loan reviews', $r['code'] === 200 && $r['body']['data']['caps']['review_loans'] === false
     && $r['body']['data']['caps']['disburse'] === true && $r['body']['data']['caps']['payment_slips'] === true, $r);
 $r = call('bo_summary', [], $esther);
 check('Esther: disburse and payouts only', $r['code'] === 200 && $r['body']['data']['caps'] === [
-    'review_loans' => false, 'edit_loans' => false, 'review_topups' => false, 'disburse' => true, 'payment_slips' => false, 'check_payouts' => true,
+    'review_loans' => false, 'edit_loans' => false, 'review_topups' => false, 'disburse' => true, 'yo_payouts' => false, 'payment_slips' => false, 'check_payouts' => true,
 ], $r);
 check('other officer: refused', call('bo_summary', [], $otto)['code'] === 403);
 check('client: refused', call('bo_summary', [], $client)['code'] === 403);
@@ -213,6 +216,37 @@ $r = call('bo_disbursements', [], $esther);
 check('Esther sees loans and top-ups to pay', $r['code'] === 200 && array_column($r['body']['data']['loans'] ?? [], 'id') === [22]
     && array_column($r['body']['data']['topups'] ?? [], 'id') === [5], $r);
 check('net payout after the fee', (float)($r['body']['data']['loans'][0]['net_payout'] ?? 0) === 290000.0, $r);
+check('Yo off: no Yo details', ($r['body']['data']['yo']['enabled'] ?? null) === false && array_key_exists('yo', $r['body']['data']['loans'][0] ?? [])
+    && $r['body']['data']['loans'][0]['yo'] === null, $r['body']['data'] ?? $r);
+$r = call('bo_yo_send', ['kind' => 'loan', 'id' => 22, 'phone' => '0701000222'], $esther);
+check('Yo off: Send refused', $r['code'] === 409 && str_contains($r['body']['message'] ?? '', 'not switched on'), $r);
+
+echo "Yo! Payments\n";
+// Switch Yo on with a key made here; no payout is sent in this test.
+$key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+openssl_pkey_export($key, $privateKey);
+$stmt = $db->prepare("INSERT INTO yo_settings (id, enabled, mode, api_username, api_password, private_key) VALUES (1, 1, 'sandbox', 'yo-user', 'yo-pass', ?)");
+$stmt->bind_param('s', $privateKey);
+$stmt->execute();
+$r = call('bo_summary', [], $esther);
+check('Yo on: Esther may send Yo payouts', ($r['body']['data']['caps']['yo_payouts'] ?? null) === true, $r);
+check('Yo on: an officer who cannot disburse may not', call('bo_summary', [], $otto)['code'] === 403);
+$r = call('bo_disbursements', [], $esther);
+$loanYo = $r['body']['data']['loans'][0]['yo'] ?? null;
+$topupYo = $r['body']['data']['topups'][0]['yo'] ?? null;
+check('Yo on: account shown', ($r['body']['data']['yo'] ?? null) === ['enabled' => true, 'mode' => 'sandbox', 'mode_label' => 'Test (sandbox)'], $r['body']['data']['yo'] ?? $r);
+check('Yo on: number to pay from the borrower, not sent yet', $loanYo === ['phone' => '0701000222', 'payout' => null]
+    && ($topupYo['phone'] ?? null) === '0701000222' && $topupYo['payout'] === null, [$loanYo, $topupYo]);
+$r = call('bo_yo_send', ['kind' => 'loan', 'id' => 22, 'phone' => '12345'], $esther);
+check('Send: not a mobile number refused', $r['code'] === 409 && str_contains($r['body']['message'] ?? '', 'Uganda mobile'), $r);
+$r = call('bo_yo_send', ['kind' => 'topup', 'id' => 999, 'phone' => '0701000222'], $esther);
+check('Send: unknown top-up refused', $r['code'] === 409 && str_contains($r['body']['message'] ?? '', 'not awaiting'), $r);
+check('Send: officer refused', call('bo_yo_send', ['kind' => 'loan', 'id' => 22, 'phone' => '0701000222'], $otto)['code'] === 403);
+$r = call('bo_yo_check', ['payout_id' => 999], $accountant);
+check('Check status: unknown payout refused', $r['code'] === 409 && str_contains($r['body']['message'] ?? '', 'not found'), $r);
+check('no payout was started', (int)$db->query('SELECT COUNT(*) FROM yo_payouts')->fetch_row()[0] === 0);
+$db->query('UPDATE yo_settings SET enabled = 0');
+
 check('payout method needed', call('bo_disburse', ['id' => 22, 'method' => 'pigeon'], $esther)['code'] === 409);
 $r = call('bo_disburse', ['id' => 22, 'method' => 'mobile_money', 'reference' => 'MM-0772', 'notes' => 'Sent'], $esther);
 $loan = loan_row($db, 22);

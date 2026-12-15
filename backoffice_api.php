@@ -10,6 +10,8 @@ declare(strict_types=1);
  *   (role_can_disburse in includes/roles.php).
  * - Payment slips: accountants and admins.
  * - Payouts to Check: as disbursing.
+ * - Yo! Payments payouts to mobile money: as disbursing, once Yo is switched
+ *   on (System > Yo! Payments on the website).
  *
  * Every action calls the same functions as the website, so the rules,
  * audit trail and emails are the same whichever one is used. The contract
@@ -22,6 +24,7 @@ require_once __DIR__ . '/includes/loan_edit.php';
 require_once __DIR__ . '/includes/topup_review.php';
 require_once __DIR__ . '/includes/loan_disbursement.php';
 require_once __DIR__ . '/includes/payout_check.php';
+require_once __DIR__ . '/includes/yo_payments.php';
 require_once __DIR__ . '/includes/officer_assignment.php';
 require_once __DIR__ . '/includes/client_documents.php';
 
@@ -54,6 +57,7 @@ function bo_caps(mysqli $conn, int $role, int $userId): array
         'edit_loans' => $role === 1,
         'review_topups' => $role === 1,
         'disburse' => role_can_disburse($conn, $role, $userId),
+        'yo_payouts' => role_can_disburse($conn, $role, $userId) && yo_enabled($conn),
         'payment_slips' => role_does_accountant_work($role),
         'check_payouts' => role_can_check_payouts($conn, $role, $userId),
     ];
@@ -392,8 +396,11 @@ function bo_disbursements(mysqli $conn): void
 {
     bo_user($conn, 'disburse');
     loan_offers_ensure_schema($conn);
+    $yoOn = yo_enabled($conn);
+    $loanRows = $conn->query("SELECT * FROM loan WHERE status = 'APPROVED' ORDER BY id ASC LIMIT 200")->fetch_all(MYSQLI_ASSOC);
+    $yoLatest = $yoOn ? yo_latest_payouts($conn, array_column($loanRows, 'id')) : [];
     $loans = [];
-    foreach ($conn->query("SELECT * FROM loan WHERE status = 'APPROVED' ORDER BY id ASC LIMIT 200")->fetch_all(MYSQLI_ASSOC) as $loan) {
+    foreach ($loanRows as $loan) {
         $b = bo_borrower($conn, $loan);
         $amount = (float)($loan['amount'] ?? 0);
         $fee = $loan['processing_fee'] !== null ? (float)$loan['processing_fee'] : 0.0;
@@ -410,6 +417,7 @@ function bo_disbursements(mysqli $conn): void
                 (string)($loan['loan_method'] ?? ''), (string)($loan['bank_name'] ?? ''), (string)($loan['bank_account'] ?? ''),
             ]))),
             'approved_on' => bo_date($loan['offer_response_at'] ?? ($loan['updated_at'] ?? null)),
+            'yo' => $yoOn ? bo_yo_row($conn, $loan, $yoLatest[(int)$loan['id']] ?? null) : null,
         ];
     }
     $topups = [];
@@ -422,6 +430,7 @@ function bo_disbursements(mysqli $conn): void
             ORDER BY t.id ASC
             LIMIT 200
         ")->fetch_all(MYSQLI_ASSOC);
+        $yoTopups = $yoOn ? yo_latest_topup_payouts($conn, array_column($rows, 'id')) : [];
         foreach ($rows as $t) {
             $b = bo_borrower($conn, [
                 'client_id' => $t['client_id'],
@@ -438,6 +447,10 @@ function bo_disbursements(mysqli $conn): void
                 'amount' => (float)$t['amount'],
                 'months' => (int)$t['loan_period'],
                 'current_balance' => (float)$t['current_balance'],
+                'yo' => $yoOn ? bo_yo_row($conn, [
+                    'id' => $t['loan_id'], 'client_id' => $t['client_id'], 'client_type' => $t['loan_client_type'] ?: $t['client_type'],
+                    'organisation_id' => $t['organisation_id'], 'phone' => $t['phone'],
+                ], $yoTopups[(int)$t['id']] ?? null) : null,
             ];
         }
     }
@@ -445,6 +458,88 @@ function bo_disbursements(mysqli $conn): void
         'loans' => $loans,
         'topups' => $topups,
         'methods' => array_map(static fn($k, $v) => ['code' => $k, 'label' => $v], array_keys(DISBURSEMENT_METHODS), DISBURSEMENT_METHODS),
+        'yo' => bo_yo_state($conn),
+    ]]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Yo! Payments payouts (as disbursing, once Yo is switched on)        */
+/* ------------------------------------------------------------------ */
+
+function bo_yo_state(mysqli $conn): array
+{
+    $mode = yo_settings($conn)['mode'];
+    return ['enabled' => yo_enabled($conn), 'mode' => $mode, 'mode_label' => YO_MODE_LABELS[$mode]];
+}
+
+/** The number to pay and the latest Yo payout, for a row of bo_disbursements. */
+function bo_yo_row(mysqli $conn, array $loan, ?array $payout): array
+{
+    return [
+        // After a failed payout, suggest the number it was sent to.
+        'phone' => $payout && $payout['status'] === 'FAILED' ? (string)$payout['phone'] : yo_loan_phone($conn, $loan),
+        'payout' => $payout ? bo_yo_payout($payout) : null,
+    ];
+}
+
+function bo_yo_payout(array $p): array
+{
+    return [
+        'id' => (int)$p['id'],
+        'status' => (string)$p['status'],
+        'status_label' => YO_STATUS_LABELS[$p['status']] ?? (string)$p['status'],
+        // In progress: the app shows Check status, not Send.
+        'active' => in_array($p['status'], YO_ACTIVE_STATUSES, true),
+        'phone' => (string)$p['phone'],
+        'amount' => (float)$p['amount'],
+        'message' => (string)($p['message'] ?? ''),
+        'yo_reference' => (string)($p['yo_reference'] ?? ''),
+        'sent_at' => (string)$p['created_at'],
+    ];
+}
+
+/** Send a loan's or top-up's payout to mobile money through Yo. */
+function bo_yo_send(mysqli $conn, array $input): void
+{
+    [$userId, $role] = bo_user($conn, 'disburse');
+    $id = (int)($input['id'] ?? 0);
+    $phone = bo_text($input, 'phone', 30);
+    $topup = bo_text($input, 'kind', 10) === 'topup';
+    @set_time_limit(150);
+    try {
+        $r = $topup
+            ? yo_topup_payout_send($conn, $id, $phone, $userId, $role)
+            : yo_payout_send($conn, $id, $phone, $userId, $role);
+    } catch (DomainException $e) {
+        bo_error($e->getMessage(), 409);
+    } catch (Throwable $e) {
+        error_log('bo_yo_send: ' . $e->getMessage());
+        bo_error('The payout could not be started. Check the payout list before trying again.', 500);
+    }
+    $latest = $topup ? yo_latest_topup_payouts($conn, [$id]) : yo_latest_payouts($conn, [$id]);
+    bo_respond(['status' => 'success', 'message' => $r['message'], 'data' => [
+        'payout_status' => $r['status'],
+        'payout' => isset($latest[$id]) ? bo_yo_payout($latest[$id]) : null,
+    ]]);
+}
+
+/** Ask Yo where a payout stands; a confirmed one is recorded as paid out. */
+function bo_yo_check(mysqli $conn, array $input): void
+{
+    [$userId, $role] = bo_user($conn, 'disburse');
+    $payoutId = (int)($input['payout_id'] ?? 0);
+    try {
+        $r = yo_payout_check($conn, $payoutId, $userId, $role);
+    } catch (DomainException $e) {
+        bo_error($e->getMessage(), 409);
+    } catch (Throwable $e) {
+        error_log('bo_yo_check: ' . $e->getMessage());
+        bo_error('The status could not be checked. Please try again.', 500);
+    }
+    $row = $conn->query('SELECT * FROM yo_payouts WHERE id = ' . $payoutId)->fetch_assoc();
+    bo_respond(['status' => 'success', 'message' => $r['message'], 'data' => [
+        'payout_status' => $r['status'],
+        'payout' => $row ? bo_yo_payout($row) : null,
     ]]);
 }
 
