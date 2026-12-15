@@ -55,18 +55,6 @@ $phead = 'Cron Jobs';
 require 'nav-head.php';
 ?>
 
-<style>
-.cj-page { padding: 1rem; }
-.cj-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 1.1rem; margin-bottom: 1rem; }
-.cj-muted { color: #64748b; font-size: .82rem; }
-.cj-cmd { display: flex; gap: .4rem; align-items: stretch; margin: .3rem 0 .8rem; }
-.cj-cmd code { flex: 1; display: block; background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: .55rem .75rem; font-size: .8rem; overflow-x: auto; white-space: nowrap; }
-.cj-label { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #64748b; }
-.cj-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
-.cj-steps { margin: 0; padding-left: 1.2rem; font-size: .88rem; }
-.cj-steps li { margin-bottom: .3rem; }
-</style>
-
 <div class="cj-page">
     <div class="mb-3">
         <h4 class="mb-0 fw-bold">Cron Jobs</h4>

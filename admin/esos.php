@@ -186,23 +186,11 @@ $phead = 'ESOs';
 require 'nav-head.php';
 ?>
 
-<style>
-.eso-page { padding: 1rem; }
-.eso-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 1.1rem; }
-.eso-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
-.eso-table th, .eso-table td { padding: .55rem .6rem; border-bottom: 1px solid #f0f1f3; text-align: left; vertical-align: middle; }
-.eso-table th { font-size: .74rem; text-transform: uppercase; color: #64748b; background: #f8fafc; }
-.eso-muted { color: #64748b; font-size: .8rem; }
-.eso-actions { display: flex; gap: .35rem; justify-content: flex-end; }
-.eso-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .75rem; }
-.eso-grid .wide { grid-column: 1 / -1; }
-</style>
-
-<div class="eso-page">
+<div class="pg-esos">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <div>
             <h4 class="mb-0 fw-bold">ESOs</h4>
-            <div class="eso-muted">Enterprise Support Organisations. Active ESOs appear under "Who referred you?" on the client sign-up form, next to the loan officers.
+            <div class="text-secondary fs-sm">Enterprise Support Organisations. Active ESOs appear under "Who referred you?" on the client sign-up form, next to the loan officers.
                 ESOs can apply at <a href="/eso-apply" target="_blank" rel="noopener">/eso-apply</a>; once approved they sign in and register the startups they support.</div>
         </div>
         <button type="button" class="btn btn-primary" data-eso-add>
@@ -240,21 +228,21 @@ require 'nav-head.php';
     </div>
 
     <?php if ($pendingEsos): ?>
-    <div class="eso-card mb-3" style="border-color:#f59e0b">
+    <div class="card card-body mb-3" style="border-color:#f59e0b">
         <h6 class="fw-bold mb-2"><i class="fas fa-inbox me-1 text-warning"></i> ESO applications waiting for approval</h6>
         <div class="table-responsive">
-            <table class="eso-table">
+            <table class="table">
                 <thead><tr><th>ESO</th><th>Contact</th><th>Location</th><th>Businesses supported</th><th>Applied</th><th class="text-end">Decision</th></tr></thead>
                 <tbody>
                 <?php foreach ($pendingEsos as $eso): ?>
                     <tr>
                         <td>
                             <strong><?= eso_e($eso['name']) ?></strong>
-                            <?php if (!empty($eso['registration_number'])): ?><div class="eso-muted">Reg. <?= eso_e($eso['registration_number']) ?></div><?php endif; ?>
-                            <?php if (!empty($eso['website'])): ?><div class="eso-muted"><a href="<?= eso_e($eso['website']) ?>" target="_blank" rel="noopener nofollow"><?= eso_e($eso['website']) ?></a></div><?php endif; ?>
-                            <div class="eso-muted" style="max-width:380px;white-space:pre-line"><?= eso_e($eso['services']) ?></div>
+                            <?php if (!empty($eso['registration_number'])): ?><div class="text-secondary fs-sm">Reg. <?= eso_e($eso['registration_number']) ?></div><?php endif; ?>
+                            <?php if (!empty($eso['website'])): ?><div class="text-secondary fs-sm"><a href="<?= eso_e($eso['website']) ?>" target="_blank" rel="noopener nofollow"><?= eso_e($eso['website']) ?></a></div><?php endif; ?>
+                            <div class="text-secondary fs-sm" style="max-width:380px;white-space:pre-line"><?= eso_e($eso['services']) ?></div>
                         </td>
-                        <td><?= eso_e($eso['contact_person']) ?><div class="eso-muted"><?= eso_e($eso['phone']) ?> | <?= eso_e($eso['email']) ?></div></td>
+                        <td><?= eso_e($eso['contact_person']) ?><div class="text-secondary fs-sm"><?= eso_e($eso['phone']) ?> | <?= eso_e($eso['email']) ?></div></td>
                         <td><?= eso_e($eso['location'] ?: '-') ?></td>
                         <td><?= $eso['businesses_supported'] !== null ? number_format((int)$eso['businesses_supported']) : '-' ?></td>
                         <td><?= eso_e(date('j M Y', strtotime((string)$eso['created_at']))) ?></td>
@@ -277,18 +265,18 @@ require 'nav-head.php';
     </div>
     <?php endif; ?>
 
-    <div class="eso-card">
+    <div class="card card-body">
         <?= bulk_form('esoBulk', 'esos.php', 'ESO', 'ESOs',
             'ESOs that brought clients or startups are skipped; portal logins of deleted ESOs are removed.', false,
             '<input type="hidden" name="csrf_token" value="' . eso_e($csrf) . '">') ?>
         <div class="table-responsive">
-            <table class="eso-table">
+            <table class="table">
                 <thead>
                 <tr><?= bulk_th('esoBulk') ?><th>ESO</th><th>Contact</th><th>Location</th><th>Clients referred</th><th>Startups</th><th>Status</th><th class="text-end">Actions</th></tr>
                 </thead>
                 <tbody>
                 <?php if (!$esos): ?>
-                    <tr><td colspan="8" class="text-center eso-muted py-4">No ESOs yet. Click "Add ESO" to add one.</td></tr>
+                    <tr><td colspan="8" class="text-center text-secondary fs-sm py-4">No ESOs yet. Click "Add ESO" to add one.</td></tr>
                 <?php endif; ?>
                 <?php foreach ($esos as $eso):
                     $active = $eso['status'] === 'active';
@@ -304,22 +292,22 @@ require 'nav-head.php';
                         <td>
                             <strong><?= eso_e($eso['name']) ?></strong>
                             <?php if (trim((string)$eso['services']) !== ''): ?>
-                                <div class="eso-muted"><?= eso_e(mb_strimwidth((string)$eso['services'], 0, 90, '...', 'UTF-8')) ?></div>
+                                <div class="text-secondary fs-sm"><?= eso_e(mb_strimwidth((string)$eso['services'], 0, 90, '...', 'UTF-8')) ?></div>
                             <?php endif; ?>
                         </td>
                         <td>
                             <?= eso_e($eso['contact_person'] ?: '-') ?>
-                            <div class="eso-muted"><?= eso_e(trim($eso['phone'] . ($eso['phone'] !== '' && $eso['email'] !== '' ? ' | ' : '') . $eso['email'])) ?></div>
+                            <div class="text-secondary fs-sm"><?= eso_e(trim($eso['phone'] . ($eso['phone'] !== '' && $eso['email'] !== '' ? ' | ' : '') . $eso['email'])) ?></div>
                         </td>
                         <td><?= eso_e($eso['location'] ?: '-') ?></td>
                         <td><?= number_format($counts[(int)$eso['id']] ?? 0) ?></td>
                         <td><?= number_format($startupCounts[(int)$eso['id']] ?? 0) ?></td>
                         <td>
                             <span class="badge <?= $active ? 'bg-success' : ($eso['status'] === 'rejected' ? 'bg-danger' : 'bg-secondary') ?>"><?= $active ? 'Active' : ($eso['status'] === 'rejected' ? 'Rejected' : 'Inactive') ?></span>
-                            <?php if (!empty($eso['user_id'])): ?><div class="eso-muted">Has portal login</div><?php endif; ?>
+                            <?php if (!empty($eso['user_id'])): ?><div class="text-secondary fs-sm">Has portal login</div><?php endif; ?>
                         </td>
                         <td>
-                            <div class="eso-actions">
+                            <div class="d-flex gap-1 justify-end">
                                 <button type="button" class="btn btn-sm btn-outline-primary" data-eso-edit="<?= $json ?>" title="Edit" aria-label="Edit <?= eso_e($eso['name']) ?>"><i class="fas fa-edit"></i></button>
                                 <button type="button" class="btn btn-sm btn-outline-danger" data-eso-delete="<?= $json ?>" title="Delete" aria-label="Delete <?= eso_e($eso['name']) ?>"><i class="fas fa-trash"></i></button>
                             </div>

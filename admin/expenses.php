@@ -81,228 +81,6 @@ $reportTitle = $selected_month > 0
     : "All Expenses Report";
 ?>
 
-<style>
-.expense-stats-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1rem;
-    margin-bottom: 1rem;
-}
-
-.expense-stat-card {
-    background: #fff;
-    border: 0;
-    border-left: 5px solid #2563eb;
-    border-radius: 16px;
-    padding: 1rem;
-    box-shadow: 0 6px 20px rgba(15,23,42,.06);
-}
-
-.expense-stat-card.success { border-left-color: #16a34a; }
-.expense-stat-card.warning { border-left-color: #f59e0b; }
-.expense-stat-card.dark { border-left-color: #111827; }
-
-.expense-stat-flex {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-}
-
-.expense-stat-label {
-    font-size: .72rem;
-    font-weight: 800;
-    color: #64748b;
-    text-transform: uppercase;
-    letter-spacing: .05em;
-}
-
-.expense-stat-value {
-    font-size: 1.2rem;
-    font-weight: 900;
-    color: #111827;
-    margin-top: .3rem;
-}
-
-.expense-stat-icon {
-    width: 50px;
-    height: 50px;
-    border-radius: 14px;
-    background: #2563eb;
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
-.expense-stat-card.success .expense-stat-icon { background: #16a34a; }
-.expense-stat-card.warning .expense-stat-icon { background: #f59e0b; }
-.expense-stat-card.dark .expense-stat-icon { background: #111827; }
-
-.expense-card {
-    background: #fff;
-    border-radius: 18px;
-    border: 0;
-    box-shadow: 0 8px 24px rgba(15,23,42,.08);
-    overflow: hidden;
-}
-
-.expense-card-header {
-    padding: 1rem 1.2rem;
-    border-bottom: 1px solid #e5e7eb;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    flex-wrap: wrap;
-}
-
-.expense-table-scroll {
-    width: 100%;
-    overflow-x: auto;
-}
-
-.expense-table {
-    min-width: 1050px;
-    width: 100%;
-    margin-bottom: 0;
-}
-
-.expense-table th {
-    background: #f8fafc;
-    color: #64748b;
-    font-size: .72rem;
-    text-transform: uppercase;
-    letter-spacing: .05em;
-    padding: .9rem 1rem;
-    white-space: nowrap;
-}
-
-.expense-table td {
-    padding: .85rem 1rem;
-    vertical-align: middle;
-    white-space: nowrap;
-}
-
-.expense-category {
-    font-weight: 800;
-    color: #111827;
-}
-
-.expense-description {
-    display: block;
-    max-width: 280px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: #64748b;
-    font-size: .8rem;
-}
-
-.expense-modal-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 99999;
-    background: rgba(15, 23, 42, .55);
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 1rem;
-}
-
-.expense-modal-overlay.show {
-    display: flex;
-}
-
-.expense-modal-box {
-    width: 100%;
-    max-width: 720px;
-    background: #fff;
-    border-radius: 18px;
-    box-shadow: 0 24px 60px rgba(15,23,42,.25);
-    overflow: hidden;
-}
-
-.expense-modal-header {
-    padding: 1rem 1.2rem;
-    border-bottom: 1px solid #e5e7eb;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.expense-modal-title {
-    margin: 0;
-    font-weight: 900;
-    color: #111827;
-}
-
-.expense-modal-close {
-    border: 0;
-    background: #f3f4f6;
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    cursor: pointer;
-    font-size: 1.2rem;
-}
-
-.expense-modal-body {
-    padding: 1.2rem;
-}
-
-.expense-modal-footer {
-    padding: 1rem 1.2rem;
-    border-top: 1px solid #e5e7eb;
-    display: flex;
-    justify-content: flex-end;
-    gap: .5rem;
-}
-
-.expense-form-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
-}
-
-.expense-alert {
-    display: none;
-    padding: .75rem .9rem;
-    border-radius: 10px;
-    margin-bottom: 1rem;
-}
-
-.expense-alert.success {
-    display: block;
-    background: #dcfce7;
-    color: #166534;
-    border: 1px solid #bbf7d0;
-}
-
-.expense-alert.error {
-    display: block;
-    background: #fef2f2;
-    color: #991b1b;
-    border: 1px solid #fecaca;
-}
-
-@media (max-width: 992px) {
-    .expense-stats-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-@media (max-width: 576px) {
-    .expense-stats-grid,
-    .expense-form-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .expense-modal-box {
-        max-width: 100%;
-    }
-}
-</style>
 
 <div class="container-fluid py-4">
 
@@ -331,60 +109,60 @@ $reportTitle = $selected_month > 0
         </div>
     </div>
 
-    <div class="expense-stats-grid">
-        <div class="expense-stat-card">
-            <div class="expense-stat-flex">
+    <div class="stats-grid">
+        <div class="stat-card c-blue">
+            <div class="stat-flex">
                 <div>
-                    <div class="expense-stat-label">Total Expenses</div>
-                    <div class="expense-stat-value"><?= number_format(count($expenses)) ?></div>
+                    <div class="stat-label">Total Expenses</div>
+                    <div class="stat-value"><?= number_format(count($expenses)) ?></div>
                 </div>
-                <div class="expense-stat-icon">
+                <div class="stat-ico c-blue">
                     <i class="fas fa-receipt"></i>
                 </div>
             </div>
         </div>
 
-        <div class="expense-stat-card success">
-            <div class="expense-stat-flex">
+        <div class="stat-card c-green">
+            <div class="stat-flex">
                 <div>
-                    <div class="expense-stat-label">Total Amount</div>
-                    <div class="expense-stat-value"><?= money($totalAmount) ?></div>
+                    <div class="stat-label">Total Amount</div>
+                    <div class="stat-value"><?= money($totalAmount) ?></div>
                 </div>
-                <div class="expense-stat-icon">
+                <div class="stat-ico c-green">
                     <i class="fas fa-coins"></i>
                 </div>
             </div>
         </div>
 
-        <div class="expense-stat-card warning">
-            <div class="expense-stat-flex">
+        <div class="stat-card c-orange">
+            <div class="stat-flex">
                 <div>
-                    <div class="expense-stat-label">Cash Payments</div>
-                    <div class="expense-stat-value"><?= money($cashTotal) ?></div>
+                    <div class="stat-label">Cash Payments</div>
+                    <div class="stat-value"><?= money($cashTotal) ?></div>
                 </div>
-                <div class="expense-stat-icon">
+                <div class="stat-ico c-orange">
                     <i class="fas fa-money-bill-wave"></i>
                 </div>
             </div>
         </div>
 
-        <div class="expense-stat-card dark">
-            <div class="expense-stat-flex">
+        <div class="stat-card c-indigo">
+            <div class="stat-flex">
                 <div>
-                    <div class="expense-stat-label">Bank / Mobile</div>
-                    <div class="expense-stat-value"><?= money($bankTotal + $mobileTotal) ?></div>
+                    <div class="stat-label">Bank / Mobile</div>
+                    <div class="stat-value"><?= money($bankTotal + $mobileTotal) ?></div>
                 </div>
-                <div class="expense-stat-icon">
+                <div class="stat-ico c-indigo">
                     <i class="fas fa-university"></i>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="expense-card">
-        <div class="expense-card-header">
+    <div class="card">
+        <div class="card-header">
             <div>
-                <h5 class="mb-0"><?= h($reportTitle) ?></h5>
+                <h5 class="card-title mb-0"><?= h($reportTitle) ?></h5>
                 <small class="text-muted">Filter, add, and edit expenses without leaving this page.</small>
             </div>
 
@@ -414,8 +192,8 @@ $reportTitle = $selected_month > 0
             </form>
         </div>
 
-        <div class="expense-table-scroll">
-            <table class="table expense-table" id="report">
+        <div class="table-wide">
+            <table class="table table-nowrap" id="report">
                 <thead>
                 <tr>
                     <th>#</th>
@@ -436,7 +214,7 @@ $reportTitle = $selected_month > 0
                             <td><?= number_format($index + 1) ?></td>
                             <td><?= h($row['expense_date'] ?? '') ?></td>
                             <td>
-                                <div class="expense-category"><?= h($row['category'] ?? '') ?></div>
+                                <div class="fw-700 text-dark"><?= h($row['category'] ?? '') ?></div>
                             </td>
                             <td>
                                 <span class="expense-description"><?= h($row['description'] ?? '') ?></span>
@@ -471,21 +249,21 @@ $reportTitle = $selected_month > 0
 </div>
 
 <!-- Add/Edit Expense Modal -->
-<div class="expense-modal-overlay" id="expenseModal">
-    <div class="expense-modal-box">
+<div class="modal-overlay" id="expenseModal" aria-hidden="true">
+    <div class="modal-box lg" role="dialog" aria-modal="true" aria-labelledby="expenseModalTitle">
         <form id="expenseForm">
-            <div class="expense-modal-header">
-                <h5 class="expense-modal-title" id="expenseModalTitle">Add Expense</h5>
-                <button type="button" class="expense-modal-close js-close-expense-modal">&times;</button>
+            <div class="modal-header">
+                <h5 class="modal-title"><span class="modal-ico"><i class="fas fa-receipt"></i></span><span class="modal-title-text" id="expenseModalTitle">Add Expense</span></h5>
+                <button type="button" class="modal-close js-close-expense-modal" aria-label="Close"><i class="fas fa-times"></i></button>
             </div>
 
-            <div class="expense-modal-body">
-                <div id="expenseFormAlert" class="expense-alert"></div>
+            <div class="modal-body">
+                <div id="expenseFormAlert" class="d-none"></div>
 
                 <input type="hidden" name="id" id="expense_id">
                 <input type="hidden" name="action" id="expense_action" value="create">
 
-                <div class="expense-form-grid">
+                <div class="grid-2">
                     <div>
                         <label class="form-label fw-bold">Category *</label>
                         <select name="category_name" id="expense_category" class="form-select" required>
@@ -528,7 +306,7 @@ $reportTitle = $selected_month > 0
                 </div>
             </div>
 
-            <div class="expense-modal-footer">
+            <div class="modal-footer">
                 <button type="button" class="btn btn-light js-close-expense-modal">Cancel</button>
                 <button type="submit" class="btn btn-success" id="saveExpenseBtn">
                     <i class="fas fa-save me-1"></i> Save Expense
@@ -545,22 +323,23 @@ document.addEventListener('DOMContentLoaded', function () {
     const alertBox = document.getElementById('expenseFormAlert');
 
     function openModal() {
-        modal.classList.add('show');
-        document.body.style.overflow = 'hidden';
+        if (window.Modal) { Modal.open(modal.id); } else { modal.classList.add('open'); document.body.style.overflow = 'hidden'; }
+        modal.setAttribute('aria-hidden', 'false');
     }
 
     function closeModal() {
-        modal.classList.remove('show');
+        if (window.Modal) { Modal.close(modal.id); } else { modal.classList.remove('open'); }
+        modal.setAttribute('aria-hidden', 'true');
         document.body.style.overflow = '';
     }
 
     function showAlert(message, type = 'error') {
-        alertBox.className = 'expense-alert ' + type;
+        alertBox.className = 'alert ' + (type === 'success' ? 'alert-success' : 'alert-danger');
         alertBox.textContent = message;
     }
 
     function clearAlert() {
-        alertBox.className = 'expense-alert';
+        alertBox.className = 'd-none';
         alertBox.textContent = '';
     }
 

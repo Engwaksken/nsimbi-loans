@@ -119,328 +119,8 @@ foreach ($sectors as $sector) {
 $avgScore = $totalSectors > 0 ? $totalScore / $totalSectors : 0;
 ?>
 
-<style>
-.sector-page {
-    padding: 1rem;
-}
 
-.sector-stats-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1rem;
-    margin-bottom: 1rem;
-}
-
-.sector-stat-card {
-    background: #fff;
-    border-radius: 16px;
-    border: 1px solid #e5e7eb;
-    border-left: 5px solid #2563eb;
-    padding: 1rem;
-    box-shadow: 0 8px 24px rgba(15,23,42,.05);
-}
-
-.sector-stat-card.danger {
-    border-left-color: #dc2626;
-}
-
-.sector-stat-card.warning {
-    border-left-color: #f59e0b;
-}
-
-.sector-stat-card.success {
-    border-left-color: #16a34a;
-}
-
-.sector-stat-flex {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-}
-
-.sector-stat-label {
-    margin: 0;
-    color: #64748b;
-    font-size: .72rem;
-    font-weight: 800;
-    letter-spacing: .05em;
-    text-transform: uppercase;
-}
-
-.sector-stat-value {
-    margin: .35rem 0 0;
-    color: #111827;
-    font-size: 1.35rem;
-    font-weight: 900;
-}
-
-.sector-stat-icon {
-    width: 48px;
-    height: 48px;
-    border-radius: 14px;
-    background: #2563eb;
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
-.sector-stat-card.danger .sector-stat-icon {
-    background: #dc2626;
-}
-
-.sector-stat-card.warning .sector-stat-icon {
-    background: #f59e0b;
-}
-
-.sector-stat-card.success .sector-stat-icon {
-    background: #16a34a;
-}
-
-.sector-card {
-    background: #fff;
-    border-radius: 18px;
-    border: 1px solid #e5e7eb;
-    box-shadow: 0 8px 24px rgba(15,23,42,.06);
-    overflow: hidden;
-}
-
-.sector-card-header {
-    padding: 1rem 1.2rem;
-    border-bottom: 1px solid #e5e7eb;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    flex-wrap: wrap;
-}
-
-.sector-card-title {
-    margin: 0;
-    font-weight: 900;
-    color: #111827;
-}
-
-.sector-card-sub {
-    margin: .2rem 0 0;
-    color: #64748b;
-    font-size: .85rem;
-}
-
-.sector-toolbar {
-    display: flex;
-    gap: .6rem;
-    flex-wrap: wrap;
-    align-items: center;
-}
-
-.sector-search {
-    width: 260px;
-    max-width: 100%;
-    border: 1px solid #d1d5db;
-    border-radius: 10px;
-    padding: .55rem .75rem;
-}
-
-.sector-table-scroll {
-    width: 100%;
-    overflow-x: auto;
-}
-
-.sector-table {
-    width: 100%;
-    min-width: 760px;
-    margin: 0;
-    border-collapse: collapse;
-}
-
-.sector-table th {
-    background: #f8fafc;
-    color: #475569;
-    font-size: .72rem;
-    text-transform: uppercase;
-    letter-spacing: .05em;
-    padding: .9rem 1rem;
-    border-bottom: 1px solid #e5e7eb;
-    text-align: left;
-}
-
-.sector-table td {
-    padding: .9rem 1rem;
-    border-bottom: 1px solid #f1f5f9;
-    vertical-align: middle;
-}
-
-.sector-name {
-    font-weight: 800;
-    color: #111827;
-}
-
-.sector-score-bar {
-    width: 150px;
-    height: 8px;
-    background: #e5e7eb;
-    border-radius: 999px;
-    overflow: hidden;
-}
-
-.sector-score-fill {
-    height: 100%;
-    background: #2563eb;
-    border-radius: 999px;
-}
-
-.sector-score-fill.warning {
-    background: #f59e0b;
-}
-
-.sector-score-fill.danger {
-    background: #dc2626;
-}
-
-.sector-actions {
-    display: flex;
-    justify-content: center;
-    gap: .4rem;
-}
-
-.sector-empty {
-    padding: 2.5rem;
-    text-align: center;
-    color: #64748b;
-}
-
-/* Custom modal */
-.sector-modal-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 99999;
-    background: rgba(15, 23, 42, .55);
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 1rem;
-}
-
-.sector-modal-overlay.show {
-    display: flex;
-}
-
-.sector-modal-box {
-    background: #fff;
-    width: 100%;
-    max-width: 520px;
-    border-radius: 18px;
-    box-shadow: 0 24px 60px rgba(15,23,42,.25);
-    overflow: hidden;
-}
-
-.sector-modal-header {
-    padding: 1rem 1.2rem;
-    border-bottom: 1px solid #e5e7eb;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-
-.sector-modal-title {
-    margin: 0;
-    font-weight: 900;
-    color: #111827;
-}
-
-.sector-modal-close {
-    border: 0;
-    background: #f3f4f6;
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    cursor: pointer;
-    font-size: 1.2rem;
-}
-
-.sector-modal-body {
-    padding: 1.2rem;
-}
-
-.sector-modal-footer {
-    padding: 1rem 1.2rem;
-    border-top: 1px solid #e5e7eb;
-    display: flex;
-    justify-content: flex-end;
-    gap: .5rem;
-}
-
-.sector-form-label {
-    display: block;
-    font-weight: 800;
-    margin-bottom: .35rem;
-    color: #111827;
-}
-
-.sector-form-control {
-    width: 100%;
-    border: 1px solid #d1d5db;
-    border-radius: 10px;
-    padding: .7rem .8rem;
-}
-
-.sector-alert {
-    display: none;
-    padding: .75rem .9rem;
-    border-radius: 10px;
-    margin-bottom: 1rem;
-}
-
-.sector-alert.error {
-    display: block;
-    background: #fef2f2;
-    color: #991b1b;
-    border: 1px solid #fecaca;
-}
-
-.sector-alert.success {
-    display: block;
-    background: #dcfce7;
-    color: #166534;
-    border: 1px solid #bbf7d0;
-}
-
-.badge-muted {
-    background: #f1f5f9;
-    color: #475569;
-}
-
-@media (max-width: 992px) {
-    .sector-stats-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-@media (max-width: 576px) {
-    .sector-stats-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .sector-toolbar {
-        width: 100%;
-    }
-
-    .sector-search {
-        width: 100%;
-    }
-}
-.sector-source { border-radius: 12px; padding: .85rem 1rem; margin-bottom: 1rem; font-size: .88rem; }
-.sector-source.off { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; }
-.sector-source.on { background: #f0fdf4; border: 1px solid #bbf7d0; color: #14532d; }
-.sector-source-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .7rem; }
-.sector-diff table { font-size: .82rem; border-collapse: collapse; }
-.sector-diff th, .sector-diff td { padding: .2rem .8rem .2rem 0; text-align: left; }
-</style>
-
-<div class="container-fluid py-4 sector-page">
+<div class="container-fluid py-4">
 
     <div class="page-header mb-4">
         <div>
@@ -454,10 +134,10 @@ $avgScore = $totalSectors > 0 ? $totalScore / $totalSectors : 0;
     </div>
 
     <?php if ($sectorFlash !== ''): ?>
-        <div class="sector-source <?= $sectorFlashType === 'error' ? 'off' : 'on' ?>" role="status"><?= h($sectorFlash) ?></div>
+        <div class="alert <?= $sectorFlashType === 'error' ? 'alert-danger' : 'alert-success' ?>" role="status"><?= h($sectorFlash) ?></div>
     <?php endif; ?>
 
-    <div class="sector-source <?= $sectorFromTable ? 'on' : 'off' ?>">
+    <div class="alert d-block <?= $sectorFromTable ? 'alert-success' : 'alert-warning' ?>">
         <?php if ($sectorFromTable): ?>
             <strong><i class="fas fa-check-circle me-1"></i>Credit scoring uses this table.</strong>
             Changes here change clients' scores and loan recommendations straight away. Saved scores and limits update the next time they are recalculated (Recalculate Loan Limits).
@@ -485,7 +165,7 @@ $avgScore = $totalSectors > 0 ? $totalScore / $totalSectors : 0;
             <?php endif; ?>
         <?php endif; ?>
         <?php if ($canEditSectors): ?>
-            <form method="post" class="sector-source-actions">
+            <form method="post" class="d-flex flex-wrap gap-2 mt-3">
                 <input type="hidden" name="csrf_token" value="<?= h($sectorCsrf) ?>">
                 <?php if ($sectorFromTable): ?>
                     <button class="btn btn-sm btn-secondary" name="sector_source" value="stop" type="submit"
@@ -502,65 +182,65 @@ $avgScore = $totalSectors > 0 ? $totalScore / $totalSectors : 0;
         <?php endif; ?>
     </div>
 
-    <div class="sector-stats-grid">
-        <div class="sector-stat-card">
-            <div class="sector-stat-flex">
+    <div class="stats-grid">
+        <div class="stat-card c-blue">
+            <div class="stat-flex">
                 <div>
-                    <p class="sector-stat-label">Total Sectors</p>
-                    <h4 class="sector-stat-value"><?= number_format($totalSectors) ?></h4>
+                    <p class="stat-label">Total Sectors</p>
+                    <h4 class="stat-value"><?= number_format($totalSectors) ?></h4>
                 </div>
-                <div class="sector-stat-icon">
+                <div class="stat-ico c-blue">
                     <i class="fas fa-layer-group"></i>
                 </div>
             </div>
         </div>
 
-        <div class="sector-stat-card danger">
-            <div class="sector-stat-flex">
+        <div class="stat-card c-red">
+            <div class="stat-flex">
                 <div>
-                    <p class="sector-stat-label">Strong (7+)</p>
-                    <h4 class="sector-stat-value"><?= number_format($highRisk) ?></h4>
+                    <p class="stat-label">Strong (7+)</p>
+                    <h4 class="stat-value"><?= number_format($highRisk) ?></h4>
                 </div>
-                <div class="sector-stat-icon">
+                <div class="stat-ico c-red">
                     <i class="fas fa-exclamation-triangle"></i>
                 </div>
             </div>
         </div>
 
-        <div class="sector-stat-card warning">
-            <div class="sector-stat-flex">
+        <div class="stat-card c-orange">
+            <div class="stat-flex">
                 <div>
-                    <p class="sector-stat-label">Average (5-6.9)</p>
-                    <h4 class="sector-stat-value"><?= number_format($mediumRisk) ?></h4>
+                    <p class="stat-label">Average (5-6.9)</p>
+                    <h4 class="stat-value"><?= number_format($mediumRisk) ?></h4>
                 </div>
-                <div class="sector-stat-icon">
+                <div class="stat-ico c-orange">
                     <i class="fas fa-chart-line"></i>
                 </div>
             </div>
         </div>
 
-        <div class="sector-stat-card success">
-            <div class="sector-stat-flex">
+        <div class="stat-card c-green">
+            <div class="stat-flex">
                 <div>
-                    <p class="sector-stat-label">Average Score</p>
-                    <h4 class="sector-stat-value"><?= number_format($avgScore, 1) ?>/10</h4>
+                    <p class="stat-label">Average Score</p>
+                    <h4 class="stat-value"><?= number_format($avgScore, 1) ?>/10</h4>
                 </div>
-                <div class="sector-stat-icon">
+                <div class="stat-ico c-green">
                     <i class="fas fa-calculator"></i>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="sector-card">
-        <div class="sector-card-header">
+    <div class="card">
+        <div class="card-header">
             <div>
-                <h5 class="sector-card-title">Sector Scores</h5>
-                <p class="sector-card-sub">Higher means a safer business to lend to. A client's business type is matched to these names; anything else scores <?= (int)LOAN_ASSESSMENT_DEFAULT_SCORE ?>.</p>
+                <h5 class="card-title">Sector Scores</h5>
+                <p class="card-sub">Higher means a safer business to lend to. A client's business type is matched to these names; anything else scores <?= (int)LOAN_ASSESSMENT_DEFAULT_SCORE ?>.</p>
             </div>
 
-            <div class="sector-toolbar">
-                <input type="text" id="sectorSearch" class="sector-search" placeholder="Search sector...">
+            <div class="btn-row">
+                <input type="text" id="sectorSearch" class="form-control form-control-sm sector-search" placeholder="Search sector...">
 
                 <button type="button" class="btn btn-sm btn-outline-success" onclick="downloadSectorCSV()">
                     <i class="fas fa-file-csv me-1"></i> CSV
@@ -568,8 +248,8 @@ $avgScore = $totalSectors > 0 ? $totalScore / $totalSectors : 0;
             </div>
         </div>
 
-        <div class="sector-table-scroll">
-            <table class="sector-table" id="sectorTable">
+        <div class="table-wrap">
+            <table class="table sector-table" id="sectorTable">
                 <thead>
                 <tr>
                     <th>#</th>
@@ -596,7 +276,7 @@ $avgScore = $totalSectors > 0 ? $totalScore / $totalSectors : 0;
                             <td><?= number_format($index + 1) ?></td>
 
                             <td>
-                                <div class="sector-name"><?= h($name) ?></div>
+                                <div class="fw-700 text-dark"><?= h($name) ?></div>
                             </td>
 
                             <td>
@@ -616,7 +296,7 @@ $avgScore = $totalSectors > 0 ? $totalScore / $totalSectors : 0;
                             </td>
 
                             <td class="text-center">
-                                <div class="sector-actions">
+                                <div class="d-flex justify-center gap-2">
                                     <button type="button"
                                             class="btn btn-sm btn-info js-edit-sector"
                                             data-id="<?= $id ?>"
@@ -638,7 +318,7 @@ $avgScore = $totalSectors > 0 ? $totalScore / $totalSectors : 0;
                 <?php else: ?>
                     <tr>
                         <td colspan="5">
-                            <div class="sector-empty">
+                            <div class="empty-state">
                                 <i class="fas fa-layer-group fa-2x mb-2"></i>
                                 <h6>No sectors found</h6>
                                 <p class="mb-0">Add your first sector to begin.</p>
@@ -653,39 +333,39 @@ $avgScore = $totalSectors > 0 ? $totalScore / $totalSectors : 0;
 </div>
 
 <!-- Add/Edit Sector Modal -->
-<div class="sector-modal-overlay" id="sectorModal">
-    <div class="sector-modal-box">
-        <div class="sector-modal-header">
-            <h5 class="sector-modal-title" id="sectorModalTitle">Add Sector</h5>
-            <button type="button" class="sector-modal-close js-close-sector-modal">&times;</button>
+<div class="modal-overlay sector-modal" id="sectorModal" aria-hidden="true">
+    <div class="modal-box sm" role="dialog" aria-modal="true" aria-labelledby="sectorModalTitle">
+        <div class="modal-header">
+            <h5 class="modal-title"><span class="modal-ico"><i class="fas fa-layer-group"></i></span><span class="modal-title-text" id="sectorModalTitle">Add Sector</span></h5>
+            <button type="button" class="modal-close js-close-sector-modal" aria-label="Close"><i class="fas fa-times"></i></button>
         </div>
 
-        <div class="sector-modal-body">
-            <div id="sectorFormAlert" class="sector-alert"></div>
+        <div class="modal-body">
+            <div id="sectorFormAlert" class="d-none"></div>
 
             <form id="sectorForm">
                 <input type="hidden" id="sectorId">
 
                 <div class="mb-3">
-                    <label class="sector-form-label">Sector Name</label>
-                    <input type="text" class="sector-form-control" id="sectorName" required>
+                    <label class="form-label">Sector Name</label>
+                    <input type="text" class="form-control" id="sectorName" required>
                 </div>
 
                 <div class="mb-3">
-                    <label class="sector-form-label">Score</label>
+                    <label class="form-label">Score</label>
                     <input type="number"
-                           class="sector-form-control"
+                           class="form-control"
                            id="sectorScore"
                            step="0.1"
                            min="0"
                            max="10"
                            required>
-                    <small class="text-muted">0 to 10. Higher means a safer business to lend to.</small>
+                    <small class="form-help d-block">0 to 10. Higher means a safer business to lend to.</small>
                 </div>
             </form>
         </div>
 
-        <div class="sector-modal-footer">
+        <div class="modal-footer">
             <button type="button" class="btn btn-light js-close-sector-modal">Cancel</button>
             <button type="button" class="btn btn-primary" id="saveSector">
                 <i class="fas fa-save me-1"></i> Save Sector
@@ -695,15 +375,15 @@ $avgScore = $totalSectors > 0 ? $totalScore / $totalSectors : 0;
 </div>
 
 <!-- Delete Modal -->
-<div class="sector-modal-overlay" id="deleteModal">
-    <div class="sector-modal-box">
-        <div class="sector-modal-header">
-            <h5 class="sector-modal-title">Delete Sector</h5>
-            <button type="button" class="sector-modal-close js-close-sector-modal">&times;</button>
+<div class="modal-overlay sector-modal" id="deleteModal" aria-hidden="true">
+    <div class="modal-box sm" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+        <div class="modal-header">
+            <h5 class="modal-title"><span class="modal-ico"><i class="fas fa-trash-alt"></i></span><span class="modal-title-text" id="deleteModalTitle">Delete Sector</span></h5>
+            <button type="button" class="modal-close js-close-sector-modal" aria-label="Close"><i class="fas fa-times"></i></button>
         </div>
 
-        <div class="sector-modal-body">
-            <div id="deleteFormAlert" class="sector-alert"></div>
+        <div class="modal-body">
+            <div id="deleteFormAlert" class="d-none"></div>
 
             <p class="mb-0">
                 Are you sure you want to delete this sector:
@@ -711,7 +391,7 @@ $avgScore = $totalSectors > 0 ? $totalScore / $totalSectors : 0;
             </p>
         </div>
 
-        <div class="sector-modal-footer">
+        <div class="modal-footer">
             <button type="button" class="btn btn-light js-close-sector-modal">Cancel</button>
             <button type="button" class="btn btn-danger" id="confirmDelete">
                 <i class="fas fa-trash-alt me-1"></i> Delete
@@ -736,24 +416,25 @@ document.addEventListener('DOMContentLoaded', function () {
     const confirmDelete = document.getElementById('confirmDelete');
 
     function openModal(modal) {
-        modal.classList.add('show');
-        document.body.style.overflow = 'hidden';
+        if (window.Modal) { Modal.open(modal.id); } else { modal.classList.add('open'); document.body.style.overflow = 'hidden'; }
+        modal.setAttribute('aria-hidden', 'false');
     }
 
     function closeModals() {
-        document.querySelectorAll('.sector-modal-overlay').forEach(modal => {
-            modal.classList.remove('show');
+        document.querySelectorAll('.sector-modal').forEach(modal => {
+            if (window.Modal) { Modal.close(modal.id); } else { modal.classList.remove('open'); }
+            modal.setAttribute('aria-hidden', 'true');
         });
         document.body.style.overflow = '';
     }
 
     function showAlert(el, message, type = 'error') {
-        el.className = 'sector-alert ' + type;
+        el.className = 'alert ' + (type === 'success' ? 'alert-success' : 'alert-danger');
         el.textContent = message;
     }
 
     function clearAlert(el) {
-        el.className = 'sector-alert';
+        el.className = 'd-none';
         el.textContent = '';
     }
 
@@ -790,7 +471,7 @@ document.addEventListener('DOMContentLoaded', function () {
         btn.addEventListener('click', closeModals);
     });
 
-    document.querySelectorAll('.sector-modal-overlay').forEach(modal => {
+    document.querySelectorAll('.sector-modal').forEach(modal => {
         modal.addEventListener('click', function (event) {
             if (event.target === modal) {
                 closeModals();

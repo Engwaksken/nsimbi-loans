@@ -178,46 +178,6 @@ unset($_SESSION['ce_flash']);
 require "nav-head.php";
 ?>
 
-<style>
-.ce-page { padding: 1rem; }
-.ce-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 1.1rem; margin-bottom: 1rem; }
-.ce-card h5 { font-weight: 800; margin: 0 0 .25rem; }
-.ce-tabs { display: flex; gap: .5rem; flex-wrap: wrap; border-bottom: 1px solid #e5e7eb; margin-bottom: 1rem; }
-.ce-tab { display: inline-flex; align-items: center; gap: .45rem; padding: .65rem .9rem; border-radius: 10px 10px 0 0; color: #475569; font-weight: 700; text-decoration: none; border-bottom: 3px solid transparent; }
-.ce-tab:hover { background: #f8fafc; color: #1e293b; }
-.ce-tab.active { color: #1d4ed8; border-bottom-color: #2563eb; background: #eff6ff; }
-.ce-count { background: #e2e8f0; color: #334155; border-radius: 999px; padding: 0 .5rem; font-size: .75rem; }
-.ce-tab.active .ce-count { background: #2563eb; color: #fff; }
-.ce-search { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
-.ce-search input { flex: 1; min-width: 220px; border: 1px solid #d1d5db; border-radius: 10px; padding: .55rem .8rem; }
-.ce-item { border: 1px solid #e5e7eb; border-radius: 14px; padding: 1rem; margin-bottom: 1rem; }
-.ce-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-.ce-head .who { font-weight: 800; }
-.ce-sub { color: #64748b; font-size: .85rem; }
-.ce-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .6rem; margin: .8rem 0; }
-.ce-stat { background: #f8fafc; border: 1px solid #eef2f7; border-radius: 10px; padding: .55rem .7rem; }
-.ce-stat .l { font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; color: #64748b; font-weight: 800; }
-.ce-stat .v { font-weight: 800; color: #0f172a; }
-.ce-stat .v.up { color: #15803d; }
-.ce-summary { background: #f8fafc; border-radius: 10px; padding: .7rem .9rem; font-size: .9rem; }
-.ce-list { margin: .4rem 0 0; padding-left: 1.1rem; font-size: .88rem; }
-.ce-busy { display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 10px; padding: .7rem .9rem; margin-bottom: 1rem; font-size: .88rem; }
-.ce-busy form { margin: 0; }
-.ce-wait { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 10px; padding: .6rem .8rem; margin-top: .6rem; font-size: .88rem; }
-.ce-concern { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 10px; padding: .6rem .8rem; margin-top: .6rem; font-size: .88rem; }
-.ce-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: flex-start; margin-top: .8rem; }
-.ce-actions form { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin: 0; }
-.ce-actions input[type=text] { border: 1px solid #d1d5db; border-radius: 8px; padding: .4rem .6rem; min-width: 220px; }
-.ce-flash { padding: .7rem 1rem; border-radius: 10px; margin-bottom: 1rem; }
-.ce-flash.success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
-.ce-flash.error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
-.ce-pages { display: flex; gap: .3rem; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; }
-.ce-pages a, .ce-pages span { display: inline-block; min-width: 2.1rem; text-align: center; padding: .35rem .6rem; border: 1px solid #e2e8f0; border-radius: 8px; color: #334155; text-decoration: none; font-size: .85rem; }
-.ce-pages .current { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 700; }
-.ce-pages .disabled { color: #cbd5e1; }
-.ce-empty { padding: 2rem 1rem; text-align: center; color: #64748b; }
-</style>
-
 <div class="container-fluid ce-page">
     <?php if ($flashMsg !== ''): ?>
         <div class="ce-flash <?= h($flashType) ?>"><?= h($flashMsg) ?></div>

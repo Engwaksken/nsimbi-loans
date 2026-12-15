@@ -237,41 +237,6 @@ unset($_SESSION['message'], $_SESSION['message_type']);
 require "nav-head.php";
 ?>
 
-<style>
-.rl-page { padding: 1rem; }
-.rl-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 1.1rem; margin-bottom: 1rem; }
-.rl-card h5 { font-weight: 800; margin: 0 0 .25rem; }
-.rl-tabs { display: flex; gap: .5rem; flex-wrap: wrap; border-bottom: 1px solid #e5e7eb; margin-bottom: 1rem; }
-.rl-tab { display: inline-flex; align-items: center; gap: .45rem; padding: .65rem .9rem; border-radius: 10px 10px 0 0; color: #475569; font-weight: 700; text-decoration: none; border-bottom: 3px solid transparent; }
-.rl-tab:hover { background: #f8fafc; color: #1e293b; }
-.rl-tab.active { color: #1d4ed8; border-bottom-color: #2563eb; background: #eff6ff; }
-.rl-count { background: #e2e8f0; color: #334155; border-radius: 999px; padding: 0 .5rem; font-size: .75rem; }
-.rl-tab.active .rl-count { background: #2563eb; color: #fff; }
-.rl-tab.tab-higher .rl-count { background: #fee2e2; color: #b91c1c; }
-.rl-tab.tab-higher.active .rl-count { background: #dc2626; color: #fff; }
-.rl-toolbar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: .75rem; }
-.rl-search { display: flex; gap: .5rem; flex-wrap: wrap; flex: 1; min-width: 260px; }
-.rl-search input { flex: 1; min-width: 200px; border: 1px solid #d1d5db; border-radius: 10px; padding: .55rem .8rem; }
-.rl-search select { border: 1px solid #d1d5db; border-radius: 10px; padding: .45rem .6rem; }
-.rl-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
-.rl-table th { background: #f8fafc; color: #475569; font-size: .74rem; text-transform: uppercase; padding: .6rem; text-align: left; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
-.rl-table td { padding: .6rem; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
-.rl-up { color: #b91c1c; font-weight: 700; }
-.rl-down { color: #92400e; font-weight: 700; }
-.rl-new { color: #1d4ed8; font-weight: 800; }
-.rl-flash { padding: .7rem 1rem; border-radius: 10px; margin-bottom: 1rem; }
-.rl-flash.success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
-.rl-flash.error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
-.rl-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
-.rl-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
-.rl-pages { display: flex; gap: .3rem; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; }
-.rl-pages a, .rl-pages span { display: inline-block; min-width: 2.1rem; text-align: center; padding: .35rem .6rem; border: 1px solid #e2e8f0; border-radius: 8px; color: #334155; text-decoration: none; font-size: .85rem; }
-.rl-pages a:hover { background: #f1f5f9; }
-.rl-pages .current { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 700; }
-.rl-pages .disabled { color: #cbd5e1; }
-.rl-empty { padding: 2rem 1rem; text-align: center; color: #64748b; }
-</style>
-
 <div class="container-fluid rl-page">
 
     <?php if ($flash !== ''): ?>
@@ -349,7 +314,7 @@ require "nav-head.php";
                 <input type="hidden" name="scope" id="rlScope" value="selected">
 
                 <div class="table-responsive">
-                    <table class="rl-table" data-no-paginate>
+                    <table class="table" data-no-paginate>
                         <thead>
                         <tr>
                             <?php if ($canUpdateTab): ?>

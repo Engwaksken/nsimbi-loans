@@ -155,23 +155,6 @@ $periodLabel = $period === 'custom'
 
 require 'nav-head.php';
 ?>
-<style>
-.ref-filters { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-.ref-filters .form-select, .ref-filters .form-control { width: auto; min-width: 150px; }
-.ref-rank { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: .8rem; background: #f1f5f9; color: #475569; }
-.ref-rank.r1 { background: #fef3c7; color: #92400e; }
-.ref-rank.r2 { background: #e5e7eb; color: #374151; }
-.ref-rank.r3 { background: #ffedd5; color: #9a3412; }
-.ref-name { font-weight: 700; color: var(--text-dark); }
-.ref-bar { height: 5px; border-radius: 99px; background: #eef2f7; overflow: hidden; margin-top: .3rem; min-width: 70px; }
-.ref-bar span { display: block; height: 100%; background: var(--secondary, #16a34a); }
-.ref-bar.bad span { background: #dc2626; }
-.ref-link { border: 0; background: none; padding: 0; color: #1d4ed8; font-size: .72rem; font-weight: 700; cursor: pointer; }
-.ref-link:hover { text-decoration: underline; }
-.ref-help { font-size: .8rem; color: #64748b; }
-.ref-table td, .ref-table th { white-space: nowrap; }
-.badge-secondary { background: #e5e7eb; color: #374151; }
-</style>
 
 <?php if ($referralAssignFlash !== ''): ?>
     <div class="alert alert-success"><?= h($referralAssignFlash) ?></div>
@@ -369,7 +352,7 @@ require 'nav-head.php';
                                     <?php if ((int)$c['loans'] === 0): ?>
                                         <span class="text-muted">Not applied yet</span>
                                     <?php else: ?>
-                                        <span class="badge <?= (int)$c['has_overdue'] ? 'badge-danger' : 'badge-secondary' ?>"><?= h(ucwords(strtolower(str_replace('_', ' ', (string)$c['latest_status'])))) ?></span>
+                                        <span class="badge <?= (int)$c['has_overdue'] ? 'badge-danger' : 'badge-muted' ?>"><?= h(ucwords(strtolower(str_replace('_', ' ', (string)$c['latest_status'])))) ?></span>
                                     <?php endif; ?>
                                 </td>
                             </tr>

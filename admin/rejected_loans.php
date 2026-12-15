@@ -340,148 +340,7 @@ foreach ($loans as $loan) {
 }
 ?>
 
-<style>
-.ai-recommend-sm { margin-top: .25rem; font-size: .78rem; font-weight: 600; color: #1d4ed8; white-space: nowrap; }
-.stats-grid{
-    display:grid;
-    grid-template-columns:repeat(4,minmax(0,1fr));
-    gap:1rem;
-    margin-bottom:1rem;
-}
-
-.stats-grid.g3{
-    grid-template-columns:repeat(3,minmax(0,1fr));
-}
-
-.stat-card{
-    background:#fff;
-    border-radius:16px;
-    padding:1rem;
-    position:relative;
-    overflow:hidden;
-    box-shadow:0 6px 18px rgba(15,23,42,.06);
-}
-
-.stat-card::before{
-    content:"";
-    position:absolute;
-    left:0;
-    top:0;
-    width:5px;
-    height:100%;
-}
-
-.border-danger-band::before{background:#dc3545;}
-.border-primary-band::before{background:#0d6efd;}
-.border-dark-band::before{background:#111827;}
-.border-purple-band::before{background:#7e22ce;}
-.border-orange-band::before{background:#f97316;}
-
-.stat-flex{
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-}
-
-.stat-label{
-    font-size:.72rem;
-    text-transform:uppercase;
-    color:#64748b;
-    font-weight:700;
-    margin-bottom:.35rem;
-}
-
-.stat-value{
-    font-size:1.15rem;
-    font-weight:800;
-    color:#111827;
-}
-
-.stat-icon{
-    width:50px;
-    height:50px;
-    border-radius:14px;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    color:#fff;
-}
-
-.bg-danger{background:#dc3545;color:#ffffff;}
-.bg-primary{background:#0d6efd;}
-.bg-dark{background:#111827;}
-.bg-purple{background:#7e22ce;}
-.bg-orange{background:#f97316;}
-
-.badge-purple{
-    background:#f3e8ff;
-    color:#7e22ce;
-}
-
-.rejected-table-card{
-    border:0;
-    border-radius:18px;
-    box-shadow:0 8px 24px rgba(15,23,42,.08);
-}
-
-.client-name{
-    font-weight:700;
-    color:#111827;
-}
-
-.table thead th{
-    font-size:.72rem;
-    text-transform:uppercase;
-    letter-spacing:.05em;
-}
-
-.reason-cell,
-.comment-cell {
-    display: block;
-    max-width: 240px;
-    white-space: normal;
-    font-size: .82rem;
-    line-height: 1.35;
-}
-
-.reason-cell {
-    color: #991b1b;
-}
-
-.comment-cell {
-    color: #475569;
-}
-
-.reason-empty,
-.comment-empty {
-    color: #9ca3af;
-    font-style: italic;
-    font-size: .8rem;
-}
-
-.rejected-by {
-    display: block;
-    margin-top: .2rem;
-    font-size: .7rem;
-    color: #9ca3af;
-}
-
-@media(max-width:992px){
-    .stats-grid,
-    .stats-grid.g3{
-        grid-template-columns:repeat(2,minmax(0,1fr));
-    }
-}
-
-@media(max-width:576px){
-    .stats-grid,
-    .stats-grid.g3{
-        grid-template-columns:1fr;
-    }
-}
-</style>
-
-<div class="container-fluid py-4">
+<div class="container-fluid py-4 pg-rejected-loans">
 
     <div class="page-header mb-4">
         <div>
@@ -596,7 +455,7 @@ foreach ($loans as $loan) {
 
     </div>
 
-    <div class="card rejected-table-card mb-4">
+    <div class="card mb-4">
 
         <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-3">
 
@@ -722,7 +581,7 @@ foreach ($loans as $loan) {
 
                                 <td>
 
-                                    <div class="client-name">
+                                    <div class="cell-name">
                                         <i class="fas fa-user-circle me-1 text-secondary"></i>
                                         <?= h($clientName) ?>
                                     </div>
@@ -853,12 +712,11 @@ foreach ($loans as $loan) {
      review_loan_action.php (the same reviewer action handler used on
      pending_loans.php), which moves the loan to APPROVED and hands it to
      an accountant for disbursement - the same path as any fresh approval. -->
-<div class="modal fade"
+<div class="modal-overlay"
      id="actionModal"
-     tabindex="-1"
      aria-hidden="true">
 
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-box sm" role="dialog" aria-modal="true" aria-labelledby="actionModalLabel">
 
         <form method="POST"
               action="review_loan_action.php">
@@ -871,35 +729,32 @@ foreach ($loans as $loan) {
                    name="action"
                    id="actionType">
 
-            <div class="modal-content">
-
-                <div class="modal-header">
-
-                    <h5 class="modal-title"
-                        id="actionModalLabel"></h5>
-
-                    <button type="button"
-                            class="btn-close"
-                            data-bs-dismiss="modal"></button>
-
+            <div class="modal-header">
+                <div class="modal-title">
+                    <div class="modal-ico"><i class="fas fa-check"></i></div>
+                    <span class="modal-title-text" id="actionModalLabel"></span>
                 </div>
 
-                <div class="modal-body text-center"
-                     id="actionModalBody"></div>
+                <button type="button"
+                        class="modal-close"
+                        data-action-close
+                        aria-label="Close"><i class="fas fa-times"></i></button>
+            </div>
 
-                <div class="modal-footer">
+            <div class="modal-body text-center"
+                 id="actionModalBody"></div>
 
-                    <button type="button"
-                            class="btn btn-secondary"
-                            data-bs-dismiss="modal">
-                        Cancel
-                    </button>
+            <div class="modal-footer">
 
-                    <button type="submit"
-                            class="btn"
-                            id="actionModalBtn"></button>
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-action-close>
+                    Cancel
+                </button>
 
-                </div>
+                <button type="submit"
+                        class="btn"
+                        id="actionModalBtn"></button>
 
             </div>
 
@@ -910,6 +765,21 @@ foreach ($loans as $loan) {
 </div>
 
 <script>
+(function () {
+    var m = document.getElementById('actionModal');
+    if (!m) return;
+    function closeActionModal() {
+        if (window.Modal) { Modal.close(m.id); } else { m.classList.remove('open'); }
+        m.setAttribute('aria-hidden', 'true');
+    }
+    m.addEventListener('click', function (e) {
+        if (e.target === m || e.target.closest('[data-action-close]')) closeActionModal();
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && m.classList.contains('open')) closeActionModal();
+    });
+})();
+
 function openActionModal(loanId, action)
 {
     document.getElementById('actionLoanId').value = loanId;
@@ -931,11 +801,10 @@ function openActionModal(loanId, action)
         btn.className = 'btn btn-info';
     }
 
-    const modal = new bootstrap.Modal(
-        document.getElementById('actionModal')
-    );
+    const modal = document.getElementById('actionModal');
 
-    modal.show();
+    if (window.Modal) { Modal.open('actionModal'); } else { modal.classList.add('open'); }
+    modal.setAttribute('aria-hidden', 'false');
 }
 
 function download_table_as_csv(table_id, filename)

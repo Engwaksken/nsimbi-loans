@@ -164,37 +164,6 @@ $pane = static fn(string $key): string => 'id="vg-' . h($key) . '" role="tabpane
 require "nav-head.php";
 ?>
 
-<style>
-.vg-page { padding: 1rem; }
-.vg-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 1.1rem; margin-bottom: 1rem; }
-.vg-tabs { padding-left: 0; margin: 0; list-style: none; }
-.vg-tabs .nav-link { display: inline-flex; align-items: center; gap: .4rem; }
-.vg-card h5 { font-weight: 800; margin: 0 0 .25rem; }
-.vg-note { border-radius: 10px; padding: .7rem 1rem; margin-bottom: 1rem; border: 1px solid; }
-.vg-note.success { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
-.vg-note.error { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
-.vg-note.warn { background: #fffbeb; color: #92400e; border-color: #fde68a; }
-.vg-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }
-.vg-row form { margin: 0; }
-.vg-field { flex: 1 1 260px; }
-.vg-field label { font-weight: 700; font-size: .85rem; display: block; margin-bottom: .25rem; }
-.vg-field input { width: 100%; border: 1px solid #d1d5db; border-radius: 10px; padding: .55rem .7rem; }
-.vg-voices { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .8rem; margin: .8rem 0; }
-.vg-voice { border: 1px solid #e5e7eb; border-radius: 12px; padding: .8rem; display: flex; flex-direction: column; gap: .5rem; }
-.vg-voice.on { border-color: #16a34a; box-shadow: 0 0 0 2px rgba(22,163,74,.15); }
-.vg-voice form { margin: 0; }
-.vg-bar { height: 10px; border-radius: 999px; background: #e5e7eb; overflow: hidden; margin: .5rem 0; }
-.vg-bar span { display: block; height: 100%; background: #16a34a; transition: width .3s; }
-.vg-badge { font-size: .72rem; font-weight: 700; border-radius: 999px; padding: .15rem .6rem; white-space: nowrap; background: #f1f5f9; color: #475569; }
-.vg-badge.ok { background: #dcfce7; color: #166534; }
-.vg-badge.listen { background: #fef3c7; color: #92400e; }
-.vg-scroll { max-height: 480px; overflow: auto; margin-top: .8rem; }
-.vg-scroll td { vertical-align: middle; }
-.vg-scroll small { color: #64748b; display: block; }
-.vg-scroll textarea { width: 100%; min-width: 220px; border: 1px solid #d1d5db; border-radius: 10px; padding: .5rem .7rem; }
-.vg-scroll input[type=checkbox] { width: 1.1rem; height: 1.1rem; }
-</style>
-
 <div class="container-fluid vg-page">
     <?php if ($flashMsg !== ''): ?><div class="vg-note <?= h($flashType) ?>" role="status"><?= h($flashMsg) ?></div><?php endif; ?>
     <?php if ($pageError !== ''): ?><div class="vg-note error"><?= h($pageError) ?></div><?php endif; ?>

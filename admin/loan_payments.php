@@ -317,50 +317,8 @@ if ($openRes) {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
 
-<style>
-.loan-page { background:#f8fafc; }
-.loan-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;padding:1rem}
-.loan-summary-grid.g3{grid-template-columns:repeat(3,minmax(0,1fr));padding-top:0}
-.loan-summary-card{background:#fff;border:1px solid #e2e8f0;border-left:5px solid #2563eb;border-radius:16px;box-shadow:0 6px 20px rgba(15,23,42,.05);overflow:hidden}
-.loan-summary-card.success{border-left-color:#16a34a}
-.loan-summary-card.info{border-left-color:#0891b2}
-.loan-summary-card.danger{border-left-color:#dc2626}
-.loan-summary-card.purple{border-left-color:#7e22ce}
-.loan-summary-card.orange{border-left-color:#f97316}
-.loan-summary-body{padding:1.15rem}
-.loan-summary-flex{display:flex;align-items:center;justify-content:space-between;gap:1rem}
-.loan-summary-title{margin:0 0 .4rem;font-size:.78rem;color:#64748b;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
-.loan-summary-value{margin:0;font-size:1.25rem;font-weight:800;color:#0f172a;line-height:1.1}
-.loan-summary-icon{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:1.2rem;flex-shrink:0}
-.loan-summary-icon.primary{background:linear-gradient(135deg,#2563eb,#1d4ed8)}
-.loan-summary-icon.success{background:linear-gradient(135deg,#22c55e,#15803d)}
-.loan-summary-icon.info{background:linear-gradient(135deg,#06b6d4,#0e7490)}
-.loan-summary-icon.danger{background:linear-gradient(135deg,#ef4444,#b91c1c)}
-.loan-summary-icon.purple{background:linear-gradient(135deg,#9333ea,#6b21a8)}
-.loan-summary-icon.orange{background:linear-gradient(135deg,#f97316,#c2410c)}
-.loan-table-wrap{padding:0 1rem 1rem}
-.loan-table-scroll{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
-.loan-table{margin:0;min-width:1120px}
-.loan-table thead th{background:#f8fafc;border-bottom:1px solid #e2e8f0;color:#334155;font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:.95rem 1rem;white-space:nowrap}
-.loan-table tbody td{padding:.95rem 1rem;vertical-align:middle;border-color:#f1f5f9;white-space:nowrap}
-.loan-client{font-weight:800;color:#0f172a}
-.loan-amount{font-weight:800;color:#0f172a}
-.status-badge{display:inline-flex;align-items:center;justify-content:center;padding:.45rem .8rem;border-radius:999px;font-size:.72rem;font-weight:800;letter-spacing:.3px}
-.status-success{background:#dcfce7;color:#166534}
-.status-failed{background:#fee2e2;color:#991b1b}
-.badge-purple{background:#f3e8ff;color:#7e22ce}
-.badge-muted{background:#f1f5f9;color:#475569}
-.filter-form{display:flex;align-items:end;gap:1rem;flex-wrap:wrap}
-.filter-group label{font-size:.78rem;font-weight:700;color:#475569;margin-bottom:.4rem}
-.filter-group .form-control,.filter-group .form-select{min-width:190px;border-radius:10px;border:1px solid #dbe2ea;box-shadow:none}
-.modal-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
-.receipt-link{font-weight:700;color:#2563eb;text-decoration:none}
-@media(max-width:1200px){.loan-summary-grid,.loan-summary-grid.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:768px){.loan-summary-grid,.loan-summary-grid.g3,.modal-form-grid{grid-template-columns:1fr}.loan-summary-value{font-size:1.1rem}}
-@media print{.btn,.filter-form,.loan-summary-grid{display:none!important}.card{box-shadow:none!important;border:none!important}@page{margin:1cm}}
-</style>
 
-<div class="container-fluid py-4 loan-page">
+<div class="container-fluid py-4 loan-page pg-loan-payments">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white border-0 pb-0">
             <div class="row align-items-center">
@@ -603,19 +561,19 @@ if ($openRes) {
 
 
 
-<div class="rp-modal-overlay" id="repaymentModal">
-    <div class="rp-modal-box">
+<div class="modal-overlay" id="repaymentModal">
+    <div class="modal-box md">
         <form method="POST" action="includes/process-repayment.php" id="repaymentForm">
-            <div class="rp-modal-header">
-                <h5 class="rp-modal-title">
-                    <i class="fas fa-money-bill-wave me-2"></i>Add Loan Repayment
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <span class="modal-ico"><i class="fas fa-money-bill-wave"></i></span><span class="modal-title-text">Add Loan Repayment</span>
                 </h5>
-                <button type="button" class="rp-modal-close" onclick="closeRepaymentModal()">
+                <button type="button" class="modal-close" onclick="closeRepaymentModal()" aria-label="Close">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
 
-            <div class="rp-modal-body">
+            <div class="modal-body">
                 <div id="repaymentMessage"></div>
 
                 <div class="modal-form-grid">
@@ -666,7 +624,7 @@ if ($openRes) {
                 </div>
             </div>
 
-            <div class="rp-modal-footer">
+            <div class="modal-footer">
                 <button type="button" class="btn btn-light" onclick="closeRepaymentModal()">Cancel</button>
                 <button type="submit" class="btn btn-primary">
                     <i class="fas fa-save me-1"></i>Save Repayment
@@ -676,54 +634,6 @@ if ($openRes) {
     </div>
 </div>
 
-<style>
-.rp-modal-overlay {
-    display: none;
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 42, .55);
-    z-index: 1050;
-    align-items: center;
-    justify-content: center;
-    padding: 1.5rem;
-}
-.rp-modal-overlay.open {
-    display: flex;
-}
-.rp-modal-box {
-    background: #fff;
-    border-radius: 16px;
-    width: 100%;
-    max-width: 720px;
-    max-height: 90vh;
-    overflow-y: auto;
-    box-shadow: 0 24px 60px rgba(0,0,0,.25);
-}
-.rp-modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 1.1rem 1.4rem;
-    border-bottom: 1px solid #e2e8f0;
-}
-.rp-modal-title { margin: 0; font-weight: 800; }
-.rp-modal-close {
-    background: none;
-    border: none;
-    font-size: 1rem;
-    color: #64748b;
-    cursor: pointer;
-}
-.rp-modal-body { padding: 1.4rem; }
-.rp-modal-footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: .75rem;
-    padding: 1.1rem 1.4rem;
-    border-top: 1px solid #e2e8f0;
-}
-body.rp-modal-locked { overflow: hidden; }
-</style>
 
 <script>
 function openRepaymentModal() {

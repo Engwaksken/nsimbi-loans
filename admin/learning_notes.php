@@ -149,25 +149,11 @@ $phead = 'Learning Notes';
 require 'nav-head.php';
 ?>
 
-<style>
-.ln-page { padding: 1rem; }
-.ln-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 1.1rem; margin-bottom: 1rem; }
-.ln-muted { color: #64748b; font-size: .8rem; }
-.ln-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .75rem; }
-.ln-grid .wide { grid-column: 1 / -1; }
-.ln-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
-.ln-table th, .ln-table td { padding: .6rem; border-bottom: 1px solid #f0f1f3; text-align: left; vertical-align: top; }
-.ln-table th { font-size: .74rem; text-transform: uppercase; color: #64748b; background: #f8fafc; }
-.ln-send { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
-.ln-send .form-select { width: auto; min-width: 230px; max-width: 100%; }
-.ln-client { border-left: 5px solid #2563eb; background: #eff6ff; }
-</style>
-
-<div class="ln-page">
+<div class="pg-learning-notes">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
         <div>
             <h4 class="mb-0 fw-bold">Learning Notes</h4>
-            <div class="ln-muted">Financial and business literacy notes for clients. Sign-up asks whether a client has had financial/business training; send notes to those who haven't, or to anyone. Clients read them under "Learning Notes" in their portal and get an email.</div>
+            <div class="text-secondary fs-sm">Financial and business literacy notes for clients. Sign-up asks whether a client has had financial/business training; send notes to those who haven't, or to anyone. Clients read them under "Learning Notes" in their portal and get an email.</div>
         </div>
         <button type="button" class="btn btn-primary" data-ln-upload>
             <i class="fas fa-upload me-1"></i> Upload note
@@ -181,11 +167,11 @@ require 'nav-head.php';
     <?php endif; ?>
 
     <?php if ($singleClient): ?>
-        <div class="ln-card ln-client">
+        <div class="card card-body mb-4 ln-client">
             <strong>Sending to one client:</strong>
             <?= ln_e(trim($singleClient['fname'] . ' ' . $singleClient['lname'])) ?>
-            <span class="ln-muted">(<?= ln_e($singleClient['phone']) ?>, training: <?= ln_e(learning_training_label($singleClient['business_training'])) ?>)</span>
-            <div class="ln-muted mt-1">Use "Send to this client" on a note below. <a href="learning_notes.php">Send to groups instead</a> | <a href="client_profile.php?id=<?= (int)$singleClient['user_id'] ?>">Back to profile</a></div>
+            <span class="text-secondary fs-sm">(<?= ln_e($singleClient['phone']) ?>, training: <?= ln_e(learning_training_label($singleClient['business_training'])) ?>)</span>
+            <div class="text-secondary fs-sm mt-1">Use "Send to this client" on a note below. <a href="learning_notes.php">Send to groups instead</a> | <a href="client_profile.php?id=<?= (int)$singleClient['user_id'] ?>">Back to profile</a></div>
         </div>
     <?php endif; ?>
 
@@ -207,17 +193,17 @@ require 'nav-head.php';
         </div>
     </div>
 
-    <div class="ln-card">
+    <div class="card card-body mb-4">
         <h6 class="fw-bold mb-2"><i class="fas fa-book-open me-1"></i> Notes</h6>
         <?= bulk_form('lnBulk', 'learning_notes.php' . $clientQuery, 'note', 'notes',
             'Clients will no longer see them.', false,
             '<input type="hidden" name="csrf_token" value="' . ln_e($csrf) . '">') ?>
         <div class="table-responsive">
-            <table class="ln-table">
+            <table class="table">
                 <thead><tr><?= bulk_th('lnBulk') ?><th>Note</th><th>Sent to</th><th>Send</th><th class="text-end">Actions</th></tr></thead>
                 <tbody>
                 <?php if (!$notes): ?>
-                    <tr><td colspan="5" class="text-center ln-muted py-4">No notes yet. Click "Upload note" to add one.</td></tr>
+                    <tr><td colspan="5" class="text-center text-secondary fs-sm py-4">No notes yet. Click "Upload note" to add one.</td></tr>
                 <?php endif; ?>
                 <?php foreach ($notes as $note): ?>
                     <tr>
@@ -225,14 +211,14 @@ require 'nav-head.php';
                         <td>
                             <strong><?= ln_e($note['title']) ?></strong>
                             <?php if (trim((string)$note['description']) !== ''): ?>
-                                <div class="ln-muted"><?= nl2br(ln_e($note['description'])) ?></div>
+                                <div class="text-secondary fs-sm"><?= nl2br(ln_e($note['description'])) ?></div>
                             <?php endif; ?>
-                            <div class="ln-muted"><?= ln_e($note['original_name']) ?> (<?= ln_e(learning_file_size((int)$note['file_size'])) ?>)
+                            <div class="text-secondary fs-sm"><?= ln_e($note['original_name']) ?> (<?= ln_e(learning_file_size((int)$note['file_size'])) ?>)
                                 | <?= ln_e($note['author'] ?: 'Staff') ?>, <?= ln_e(date('M j, Y', strtotime((string)$note['created_at']))) ?></div>
                         </td>
                         <td class="text-nowrap">
                             <?= number_format((int)$note['shares']) ?> client(s)
-                            <div class="ln-muted"><?= number_format((int)$note['viewed']) ?> opened it</div>
+                            <div class="text-secondary fs-sm"><?= number_format((int)$note['viewed']) ?> opened it</div>
                         </td>
                         <td>
                             <form method="post" class="ln-send">
@@ -274,7 +260,7 @@ require 'nav-head.php';
             </table>
         </div>
         <?php if ($role === 2): ?>
-            <div class="ln-muted mt-2">As a loan officer, "Send" reaches only your own clients.</div>
+            <div class="text-secondary fs-sm mt-2">As a loan officer, "Send" reaches only your own clients.</div>
         <?php endif; ?>
     </div>
 </div>
@@ -305,7 +291,7 @@ require 'nav-head.php';
                         <label class="form-label fs-sm" for="ln_file">File <span class="text-danger">*</span></label>
                         <input class="form-control" id="ln_file" type="file" name="note_file" required
                                accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png">
-                        <div class="ln-muted">PDF, Word, PowerPoint, JPG or PNG, up to 15 MB.</div>
+                        <div class="text-secondary fs-sm">PDF, Word, PowerPoint, JPG or PNG, up to 15 MB.</div>
                     </div>
                     <div class="wide">
                         <label class="form-label fs-sm" for="ln_desc">Short description (optional, included in the email)</label>

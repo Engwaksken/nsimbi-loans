@@ -181,45 +181,7 @@ function action_view(mysqli $conn): never {
     }
 
     ob_start(); ?>
-    <style>
-    .cv-header{display:flex;align-items:center;gap:1.25rem;margin-bottom:1.5rem;flex-wrap:wrap}
-    .cv-av{width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6);
-           display:flex;align-items:center;justify-content:center;color:#fff;font-size:1.4rem;
-           font-weight:700;flex-shrink:0}
-    .cv-name{font-size:1.25rem;font-weight:700;color:#0f172a;line-height:1.2}
-    .cv-meta{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.4rem;align-items:center}
-    .cv-email{color:#64748b;font-size:.85rem}
-    .cv-tabs{display:flex;gap:.25rem;border-bottom:2px solid #e5e7eb;margin-bottom:1.25rem;overflow-x:auto}
-    .cv-tab{padding:.5rem 1rem;cursor:pointer;border:0;background:none;color:#64748b;
-            font-size:.88rem;font-weight:500;white-space:nowrap;border-bottom:2px solid transparent;
-            margin-bottom:-2px;transition:color .15s,border-color .15s}
-    .cv-tab.active{color:#6366f1;border-bottom-color:#6366f1}
-    .cv-pane{display:none}.cv-pane.active{display:block}
-    .info-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:.85rem}
-    .info-item label{display:block;font-size:.74rem;text-transform:uppercase;letter-spacing:.05em;
-                     color:#94a3b8;margin-bottom:.2rem}
-    .info-item .val{font-size:.92rem;color:#1e293b;font-weight:500;word-break:break-word}
-    .info-item .val.empty{color:#cbd5e1;font-style:italic}
-    .score-bar{height:8px;border-radius:4px;background:#e5e7eb;margin-top:.5rem;overflow:hidden}
-    .score-fill{height:100%;border-radius:4px;transition:width .6s ease}
-    .score-fill.success{background:#22c55e}.score-fill.warning{background:#f59e0b}.score-fill.danger{background:#ef4444}
-    .loan-stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin-bottom:1rem}
-    .loan-stat{background:#f8fafc;border-radius:12px;padding:.85rem 1rem;text-align:center}
-    .loan-stat .ls-val{font-size:1.1rem;font-weight:700;color:#0f172a}
-    .loan-stat .ls-lbl{font-size:.78rem;color:#94a3b8;margin-top:.2rem}
-    .docs-grid{display:flex;flex-wrap:wrap;gap:1rem}
-    .doc-thumb{text-align:center}
-    .doc-thumb a{display:block;width:100px;height:80px;border-radius:10px;overflow:hidden;
-                 border:1px solid #e5e7eb;text-decoration:none;background:#f8fafc;
-                 display:flex;align-items:center;justify-content:center;transition:box-shadow .15s}
-    .doc-thumb a:hover{box-shadow:0 4px 14px rgba(99,102,241,.25)}
-    .doc-img{width:100%;height:100%;object-fit:cover}
-    .doc-pdf-icon{display:flex;flex-direction:column;align-items:center;gap:.25rem;color:#ef4444}
-    .doc-pdf-icon i{font-size:1.8rem}.doc-pdf-icon span{font-size:.72rem;font-weight:600}
-    .doc-label{font-size:.76rem;color:#64748b;margin-top:.35rem;max-width:100px;
-               white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .cv-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1.25rem;padding-top:1rem;border-top:1px solid #eef2f7}
-    </style>
+    <div class="pg-process-clients">
 
     <div class="cv-header">
         <div class="cv-av"><?= $initials ?></div>
@@ -421,6 +383,7 @@ function action_view(mysqli $conn): never {
         document.getElementById(paneId).classList.add('active');
     }
     </script>
+    </div>
     <?php
     echo ob_get_clean();
     exit;
@@ -462,29 +425,8 @@ function render_client_form(?array $c): void {
     $genders       = ['Male','Female','Other'];
     $nokRels       = ['Spouse','Parent','Sibling','Child','Friend','Other'];
     ?>
-    <style>
-    .cf-section{margin-bottom:1.5rem}
-    .cf-section-title{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;
-                      color:#94a3b8;font-weight:600;margin-bottom:.75rem;
-                      padding-bottom:.4rem;border-bottom:1px solid #eef2f7}
-    .cf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:.85rem}
-    .cf-grid-2{grid-template-columns:repeat(2,1fr)}
-    .form-label{font-size:.82rem;font-weight:500;color:#475569;margin-bottom:.3rem}
-    .form-label .req{color:#ef4444;margin-left:2px}
-    .form-control,.form-select{border-radius:8px;border:1px solid #e2e8f0;font-size:.88rem;
-                               padding:.5rem .75rem;transition:border-color .15s,box-shadow .15s}
-    .form-control:focus,.form-select:focus{border-color:#6366f1;box-shadow:0 0 0 3px rgba(99,102,241,.15);outline:none}
-    .file-preview{margin-top:.4rem}
-    .file-preview img,.file-preview .pdf-badge{
-        max-height:60px;border-radius:6px;border:1px solid #e5e7eb;object-fit:cover}
-    .pdf-badge{display:inline-flex;align-items:center;gap:.4rem;background:#fff1f2;
-               color:#ef4444;font-size:.78rem;font-weight:600;padding:.25rem .6rem;border-radius:6px}
-    .cf-footer{display:flex;gap:.75rem;justify-content:flex-end;padding-top:1rem;
-               border-top:1px solid #eef2f7;margin-top:.5rem}
-    </style>
-
     <form id="clientForm"
-          class="ajax-form"
+          class="ajax-form pg-process-clients"
           action="process-clients.php?action=<?= $action ?>"
           method="POST"
           enctype="multipart/form-data">
@@ -692,7 +634,7 @@ function render_client_form(?array $c): void {
             </div>
         </div>
 
-        <div class="cf-footer">
+        <div class="form-actions">
             <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
             <button type="submit" class="btn btn-primary">
                 <i class="fas fa-<?= $isEdit ? 'save' : 'user-plus' ?> me-1"></i>
@@ -1056,27 +998,7 @@ function action_loan_details(mysqli $conn): never {
     ];
 
     ob_start(); ?>
-    <style>
-    .ld-header{background:linear-gradient(135deg,#6366f1 0%,#8b5cf6 100%);
-               border-radius:14px;padding:1.25rem 1.5rem;color:#fff;margin-bottom:1.25rem}
-    .ld-name{font-size:1.15rem;font-weight:700;margin-bottom:.2rem}
-    .ld-sub{font-size:.85rem;opacity:.85}
-    .ld-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin-bottom:1.25rem}
-    .ld-sum-card{background:#f8fafc;border-radius:12px;padding:.9rem 1rem;text-align:center;
-                 border:1px solid #e5e7eb}
-    .ld-sum-card .sv{font-size:1.05rem;font-weight:700;color:#0f172a}
-    .ld-sum-card .sl{font-size:.76rem;color:#94a3b8;margin-top:.2rem}
-    .loan-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;
-               margin-bottom:.85rem;overflow:hidden}
-    .loan-card-head{display:flex;align-items:center;justify-content:space-between;
-                    padding:.75rem 1rem;background:#f8fafc;border-bottom:1px solid #e5e7eb;flex-wrap:wrap;gap:.5rem}
-    .loan-card-body{padding:.9rem 1rem}
-    .loan-info-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.65rem}
-    .li-item label{font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8}
-    .li-item .lv{font-size:.88rem;font-weight:500;color:#1e293b}
-    .progress-thin{height:6px;border-radius:3px;background:#e5e7eb;margin-top:.4rem;overflow:hidden}
-    .progress-thin .pf{height:100%;border-radius:3px;background:#6366f1}
-    </style>
+    <div class="pg-process-clients">
 
     <div class="ld-header">
         <div class="ld-name"><?= h(trim($client['fname'] . ' ' . $client['lname'])) ?></div>
@@ -1179,6 +1101,7 @@ function action_loan_details(mysqli $conn): never {
         <?php endforeach; ?>
     <?php endif; ?>
 
+    </div>
     <?php
     echo ob_get_clean();
     exit;

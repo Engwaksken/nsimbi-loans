@@ -126,18 +126,6 @@ $activeTab = isset($tabs[$_GET['tab'] ?? '']) ? (string)$_GET['tab'] : 'fee';
 require "nav-head.php";
 ?>
 
-<style>
-.ls-page { padding: 1rem; max-width: 900px; }
-.ls-pane-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: .75rem; }
-.ls-pane-head h5 { font-weight: 800; margin: 0 0 .25rem; }
-.ls-big { font-size: 1.6rem; font-weight: 800; color: #0f172a; }
-.ls-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-.ls-table th, .ls-table td { padding: .5rem .55rem; border-bottom: 1px solid #f0f1f3; text-align: left; vertical-align: middle; }
-.ls-table th { font-size: .74rem; text-transform: uppercase; color: #64748b; background: #f8fafc; }
-.ls-table td.num, .ls-table th.num { text-align: right; }
-.ls-section-title { font-size: .8rem; font-weight: 700; text-transform: uppercase; color: #64748b; margin: 1.25rem 0 .5rem; }
-</style>
-
 <div class="ls-page">
     <div class="mb-3">
         <h4 class="mb-0 fw-bold">Loan Settings</h4>
@@ -215,7 +203,7 @@ require "nav-head.php";
                     <div class="alert alert-warning fs-sm mb-0">There are no active loan officers (users with the Loan Officer role).</div>
                 <?php else: ?>
                     <div class="ls-section-title">Rules</div>
-                    <table class="ls-table">
+                    <table class="table">
                         <thead><tr><th>District</th><th>Loan officer</th></tr></thead>
                         <tbody>
                         <?php foreach ($officerRules['districts'] as $ruleDistrict => $ruleOfficer): ?>
@@ -234,7 +222,7 @@ require "nav-head.php";
                     </table>
 
                     <div class="ls-section-title">Clients and loans per officer</div>
-                    <table class="ls-table">
+                    <table class="table">
                         <thead><tr><th>Loan officer</th><th class="num">Clients</th><th class="num">Loans</th></tr></thead>
                         <tbody>
                         <?php foreach ($officerOptions as $officerId => $officerName): ?>
@@ -323,7 +311,7 @@ require "nav-head.php";
                 <?php endif; ?>
                 <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
                 <input type="hidden" name="form" value="officers">
-                <table class="ls-table mb-2">
+                <table class="table mb-2">
                     <thead><tr><th>District</th><th>Loan officer</th></tr></thead>
                     <tbody id="lsRuleRows">
                     <?php foreach ($ruleRows as [$ruleDistrict, $ruleOfficer]): ?>

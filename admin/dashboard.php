@@ -477,58 +477,6 @@ if ($es) {
 }
 ?>
 
-<style>
-.dashboard-main-grid {
-    display: grid;
-    grid-template-columns: 1fr 320px;
-    gap: 1.15rem;
-    align-items: start;
-}
-
-.badge-purple {
-    background: #f3e8ff;
-    color: #7e22ce;
-}
-
-.new-loan-client-preview {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: .8rem;
-    margin-bottom: 1.1rem;
-}
-
-.client-source-card {
-    background: #fff;
-    border: 1px solid var(--border-light, #e5e7eb);
-    border-radius: 16px;
-    padding: 1rem;
-    box-shadow: 0 6px 18px rgba(15,23,42,.04);
-}
-
-.client-source-card h6 {
-    margin: 0;
-    font-size: .85rem;
-    color: var(--text-dark, #111827);
-    font-weight: 800;
-}
-
-.client-source-card p {
-    margin: .25rem 0 0;
-    color: var(--text-muted, #64748b);
-    font-size: .78rem;
-}
-
-@media (max-width: 1100px) {
-    .dashboard-main-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .new-loan-client-preview {
-        grid-template-columns: 1fr;
-    }
-}
-</style>
-
 <!-- == MAIN STATS ====================================== -->
 <div class="stats-grid stats-compact">
 

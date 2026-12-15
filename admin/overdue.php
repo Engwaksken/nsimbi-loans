@@ -409,276 +409,7 @@ while ($r = $statsResult->fetch_assoc()) {
 $statsStmt->close();
 ?>
 
-<style>
-.stats-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1rem;
-    margin-bottom: 1rem;
-}
-
-.stats-grid.g3 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.stat-card {
-    border: 0;
-    border-radius: 16px;
-    background: #fff;
-    box-shadow: 0 6px 20px rgba(15,23,42,.06);
-    overflow: hidden;
-    position: relative;
-    padding: 1rem;
-}
-
-.stat-card::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 5px;
-    height: 100%;
-}
-
-.border-danger-band::before { background: #dc3545; }
-.border-primary-band::before { background: #0d6efd; }
-.border-warning-band::before { background: #f59e0b; }
-.border-dark-band::before { background: #111827; }
-.border-purple-band::before { background: #7e22ce; }
-.border-orange-band::before { background: #f97316; }
-
-.stat-flex {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-}
-
-.stat-icon {
-    width: 50px;
-    height: 50px;
-    border-radius: 14px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #fff;
-    flex-shrink: 0;
-}
-
-.stat-icon.bg-danger { background: #dc3545; }
-.stat-icon.bg-primary { background: #0d6efd; }
-.stat-icon.bg-warning { background: #f59e0b; }
-.stat-icon.bg-dark { background: #111827; }
-.stat-icon.bg-purple { background: #7e22ce; }
-.stat-icon.bg-orange { background: #f97316; }
-
-.stat-label {
-    font-size: .72rem;
-    font-weight: 700;
-    color: #6b7280;
-    margin-bottom: .35rem;
-    letter-spacing: .05em;
-    text-transform: uppercase;
-}
-
-.stat-value {
-    font-size: 1.2rem;
-    font-weight: 800;
-    color: #111827;
-    margin: 0;
-    word-break: break-word;
-}
-
-.stat-small {
-    font-size: .78rem;
-    color: #64748b;
-    margin-top: .3rem;
-}
-
-.overdue-table-card {
-    border: 0;
-    border-radius: 18px;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, .08);
-    overflow: hidden;
-}
-
-.overdue-table-scroll {
-    width: 100%;
-    max-width: 100%;
-    overflow-x: auto;
-    overflow-y: hidden;
-    -webkit-overflow-scrolling: touch;
-}
-
-.overdue-table-scroll table {
-    min-width: 1320px;
-    width: 100%;
-    margin-bottom: 0;
-}
-
-.overdue-table-scroll th,
-.overdue-table-scroll td {
-    white-space: nowrap;
-    vertical-align: middle;
-}
-
-.overdue-table-scroll::-webkit-scrollbar {
-    height: 9px;
-}
-
-.overdue-table-scroll::-webkit-scrollbar-track {
-    background: #f1f5f9;
-    border-radius: 999px;
-}
-
-.overdue-table-scroll::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
-    border-radius: 999px;
-}
-
-.overdue-table-scroll::-webkit-scrollbar-thumb:hover {
-    background: #94a3b8;
-}
-
-.search-box {
-    max-width: 580px;
-}
-
-.table thead th {
-    font-size: .72rem;
-    text-transform: uppercase;
-    color: #6c757d;
-    letter-spacing: .04em;
-}
-
-.table td {
-    vertical-align: middle;
-}
-
-.client-name {
-    font-weight: 700;
-    color: #212529;
-}
-
-.client-sub {
-    display: block;
-    max-width: 240px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: #64748b;
-    font-size: .78rem;
-}
-
-.text-money {
-    font-weight: 700;
-}
-
-.badge-purple {
-    background: #f3e8ff;
-    color: #7e22ce;
-}
-
-.loan-modal-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 99999;
-    background: rgba(15, 23, 42, .55);
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 1rem;
-}
-
-.loan-modal-overlay.show {
-    display: flex;
-}
-
-.loan-modal-box {
-    width: 100%;
-    max-width: 560px;
-    background: #fff;
-    border-radius: 16px;
-    box-shadow: 0 25px 60px rgba(15, 23, 42, .25);
-    overflow: hidden;
-}
-
-.loan-modal-header {
-    padding: 1rem 1.2rem;
-    border-bottom: 1px solid #e5e7eb;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-
-.loan-modal-header h5 {
-    margin: 0;
-    font-weight: 800;
-}
-
-.loan-modal-body {
-    padding: 1.2rem;
-}
-
-.loan-modal-footer {
-    padding: 1rem 1.2rem;
-    border-top: 1px solid #e5e7eb;
-    display: flex;
-    justify-content: flex-end;
-    gap: .5rem;
-}
-
-.loan-modal-close {
-    border: 0;
-    background: #f3f4f6;
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    cursor: pointer;
-    font-size: 1.2rem;
-    line-height: 1;
-}
-
-.loan-modal-alert {
-    border-radius: 12px;
-    padding: .85rem;
-    margin-bottom: 1rem;
-    background: #fee2e2;
-    color: #991b1b;
-}
-
-.loan-modal-overlay .form-control,
-.loan-modal-overlay .form-select {
-    width: 100%;
-    border: 1px solid #d1d5db;
-    border-radius: 10px;
-    padding: .65rem .75rem;
-}
-
-.loan-modal-overlay .form-label {
-    display: block;
-    font-weight: 700;
-    margin-bottom: .35rem;
-}
-
-@media (max-width: 992px) {
-    .stats-grid,
-    .stats-grid.g3 {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-@media (max-width: 576px) {
-    .stats-grid,
-    .stats-grid.g3 {
-        grid-template-columns: 1fr;
-    }
-
-    .loan-modal-box {
-        max-width: 100%;
-    }
-}
-</style>
-
+<div class="pg-overdue">
 <div class="container-fluid py-4">
 
     <div class="page-header mb-4">
@@ -796,7 +527,7 @@ $statsStmt->close();
         </div>
     </div>
 
-    <div class="card overdue-table-card mb-4">
+    <div class="card mb-4">
         <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
                 <h5 class="mb-0"><?= h($phead) ?></h5>
@@ -835,8 +566,8 @@ $statsStmt->close();
 
         <div class="card-body p-0">
             <?php if (!empty($loans)): ?>
-                <div class="overdue-table-scroll">
-                    <table class="table align-items-center mb-0" id="report">
+                <div class="table-wide">
+                    <table class="table table-nowrap align-items-center mb-0" id="report">
                         <thead>
                         <tr>
                             <th class="ps-4">#</th>
@@ -882,7 +613,7 @@ $statsStmt->close();
                                 </td>
 
                                 <td>
-                                    <div class="client-name">
+                                    <div class="cell-name">
                                         <i class="fas fa-user-circle me-1 text-secondary"></i>
                                         <?= h($clientName) ?>
                                     </div>
@@ -905,9 +636,9 @@ $statsStmt->close();
                                     <small class="text-muted"><?= h($loan['client_email'] ?? '') ?></small>
                                 </td>
 
-                                <td><span class="text-money"><?= money($loan['amount'] ?? 0) ?></span></td>
-                                <td><span class="text-money"><?= money($loan['interest'] ?? 0) ?></span></td>
-                                <td><span class="text-money text-danger"><?= money($loan['loan_balance'] ?? 0) ?></span></td>
+                                <td><span class="fw-700"><?= money($loan['amount'] ?? 0) ?></span></td>
+                                <td><span class="fw-700"><?= money($loan['interest'] ?? 0) ?></span></td>
+                                <td><span class="fw-700 text-danger"><?= money($loan['loan_balance'] ?? 0) ?></span></td>
 
                                 <td class="text-center">
                                     <?= badgeStatus($loan['status'] ?? 'OVERDUE') ?>
@@ -997,21 +728,21 @@ $statsStmt->close();
     </div>
 </div>
 
-<div class="loan-modal-overlay" id="repayLoanModal">
-    <div class="loan-modal-box">
+<div class="modal-overlay loan-modal-overlay" id="repayLoanModal" aria-hidden="true">
+    <div class="modal-box sm" role="dialog" aria-modal="true" aria-labelledby="repayLoanTitle">
         <form method="POST" action="ajax/loan/process-repayment.php">
-            <div class="loan-modal-header">
-                <h5>
-                    <i class="fas fa-money-bill-wave me-2"></i>
-                    Repay Overdue Loan
-                </h5>
+            <div class="modal-header">
+                <div class="modal-title">
+                    <div class="modal-ico"><i class="fas fa-money-bill-wave"></i></div>
+                    <span class="modal-title-text" id="repayLoanTitle">Repay Overdue Loan</span>
+                </div>
 
-                <button type="button" class="loan-modal-close js-close-loan-modal">
-                   x
+                <button type="button" class="modal-close js-close-loan-modal" aria-label="Close">
+                    <i class="fas fa-times"></i>
                 </button>
             </div>
 
-            <div class="loan-modal-body">
+            <div class="modal-body">
                 <input type="hidden" name="loan_id" id="repay_loan_id">
 
                 <div class="loan-modal-alert">
@@ -1053,7 +784,7 @@ $statsStmt->close();
                 </div>
             </div>
 
-            <div class="loan-modal-footer">
+            <div class="modal-footer">
                 <button type="button" class="btn btn-light js-close-loan-modal">
                     Cancel
                 </button>
@@ -1066,6 +797,7 @@ $statsStmt->close();
         </form>
     </div>
 </div>
+</div>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -1077,13 +809,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const modal = document.getElementById(id);
         if (!modal) return;
 
-        modal.classList.add('show');
-        document.body.style.overflow = 'hidden';
+        if (window.Modal) { Modal.open(id); } else { modal.classList.add('open'); document.body.style.overflow = 'hidden'; }
+        modal.setAttribute('aria-hidden', 'false');
     }
 
     function closeModals() {
         document.querySelectorAll('.loan-modal-overlay').forEach(modal => {
-            modal.classList.remove('show');
+            if (window.Modal) { Modal.close(modal.id); } else { modal.classList.remove('open'); }
+            modal.setAttribute('aria-hidden', 'true');
         });
 
         document.body.style.overflow = '';

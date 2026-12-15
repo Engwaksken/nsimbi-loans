@@ -249,34 +249,6 @@ $psDate = static fn($v): string => !empty($v) ? date('j M Y, g:i A', (int)strtot
 require "nav-head.php";
 ?>
 
-<style>
-.ps-filters { display:grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr .7fr auto; gap:.6rem; align-items:end; padding:1rem 1.35rem; }
-.ps-filters label { font-size:.7rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:.04em; margin-bottom:.2rem; display:block; }
-.ps-filters .btns { display:flex; gap:.4rem; white-space:nowrap; }
-@media (max-width:1100px) { .ps-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ps-filters .ps-search { grid-column: 1 / -1; } }
-@media (max-width:560px)  { .ps-filters { grid-template-columns: 1fr 1fr; } }
-.ps-status-tabs { display:flex; gap:.4rem; flex-wrap:wrap; }
-.ps-status-tabs a { padding:.32rem .85rem; border-radius:999px; border:1px solid var(--border); font-weight:700; font-size:.76rem; text-decoration:none; color:var(--text-secondary); background:#fff; }
-.ps-status-tabs a.active { background:var(--primary); border-color:var(--primary); color:#fff; }
-.ps-status-tabs a .n { opacity:.75; margin-left:.25rem; }
-.ps-thumb { width:46px; height:46px; border-radius:8px; background:#f3f7fb; display:flex; align-items:center; justify-content:center; overflow:hidden; color:#6b7280; flex-shrink:0; }
-.ps-thumb img { width:100%; height:100%; object-fit:cover; }
-.ps-amount { font-weight:800; color:var(--primary); white-space:nowrap; }
-.ps-warn { color:#92400e; font-size:.7rem; }
-.ps-modal-slip { display:block; border-radius:10px; background:#f3f7fb; min-height:160px; max-height:360px; overflow:hidden; text-align:center; }
-.ps-modal-slip img { max-width:100%; max-height:360px; object-fit:contain; }
-.ps-modal-slip .ps-noslip { display:flex; min-height:160px; align-items:center; justify-content:center; flex-direction:column; gap:.3rem; color:#6b7280; font-size:.85rem; }
-.ps-kv { display:flex; justify-content:space-between; gap:.5rem; font-size:.84rem; padding:.2rem 0; border-bottom:1px dashed var(--border-light); }
-.ps-kv span:first-child { color:var(--text-muted); }
-.ps-review-grid { display:grid; grid-template-columns:1fr 1fr; gap:1.1rem; }
-.ps-approve-fields { display:grid; grid-template-columns:1fr 1fr; gap:.8rem 1.1rem; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border); }
-.ps-modal [hidden] { display:none !important; }
-#psRejectModal .modal-body { min-height:0; }
-.ps-modal .modal-footer .ps-left { margin-right:auto; }
-.ps-actions { display:inline-flex; gap:.35rem; }
-@media (max-width:700px) { .ps-review-grid, .ps-approve-fields { grid-template-columns:1fr; } .ps-modal .modal-footer { flex-wrap:wrap; } }
-</style>
-
 <div class="page-header">
     <div>
         <div class="title">Payment Slips</div>
@@ -322,11 +294,11 @@ require "nav-head.php";
 
 <div class="card">
     <div class="card-header">
-        <div class="ps-status-tabs">
+        <div class="pills ps-status-tabs">
             <?php foreach ($statusOptions as $key => $label):
                 $n = match ($key) { 'pending' => $stats['pending'][0], 'approved' => $stats['approved'][0], 'rejected' => $stats['rejected'][0],
                     default => $stats['pending'][0] + $stats['approved'][0] + $stats['rejected'][0] }; ?>
-                <a href="<?= h(ps_url(['status' => $key, 'page' => 1])) ?>" class="<?= $status === $key ? 'active' : '' ?>"><?= h($label) ?><span class="n"><?= number_format($n) ?></span></a>
+                <a href="<?= h(ps_url(['status' => $key, 'page' => 1])) ?>" class="pill<?= $status === $key ? ' active' : '' ?>"><?= h($label) ?><span class="n"><?= number_format($n) ?></span></a>
             <?php endforeach; ?>
         </div>
         <div class="fs-sm text-muted">

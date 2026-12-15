@@ -47,15 +47,6 @@ try {
 $phead = 'Email';
 require 'nav-head.php';
 ?>
-<style>
-.em-page{padding:1rem}
-.em-card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:1.1rem;margin-bottom:1rem}
-.em-muted{color:#64748b;font-size:.84rem}
-.em-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:.6rem;margin-top:.6rem}
-.em-item{background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:.6rem .8rem}
-.em-item .l{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#64748b}
-.em-item .v{font-weight:600;overflow-wrap:anywhere}
-</style>
 
 <div class="em-page">
     <div class="mb-3">

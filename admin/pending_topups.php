@@ -107,82 +107,8 @@ foreach ($topups as $t) {
 }
 ?>
 
-<style>
-.stats-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
-.stat-card { border: 0; border-radius: 16px; background: #fff; box-shadow: 0 6px 20px rgba(15,23,42,.06); overflow: hidden; position: relative; padding: 1rem; }
-.stat-card::before { content: ""; position: absolute; left: 0; top: 0; width: 5px; height: 100%; }
-.border-warning-band::before { background: #f59e0b; }
-.border-primary-band::before { background: #0d6efd; }
-.stat-flex { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.stat-icon { width: 50px; height: 50px; border-radius: 14px; display: flex; align-items: center; justify-content: center; color: #fff; }
-.stat-icon.bg-warning { background: #f59e0b; }
-.stat-icon.bg-primary { background: #0d6efd; }
-.stat-label { font-size: .72rem; font-weight: 700; color: #6b7280; margin-bottom: .35rem; letter-spacing: .05em; text-transform: uppercase; }
-.stat-value { font-size: 1.15rem; font-weight: 800; color: #111827; margin: 0; }
 
-.role-badge { display: inline-flex; align-items: center; gap: .4rem; font-size: .75rem; font-weight: 700; color: #374151; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 999px; padding: .3rem .75rem; }
-
-.pending-table-card { overflow: hidden; }
-.pending-table { margin: 0; }
-.pending-table thead th { white-space: nowrap; }
-.pending-table tr.topup-row td:first-child { box-shadow: inset 4px 0 0 #f59e0b; }
-.pending-table tr.topup-row.status-info_requested td:first-child { box-shadow: inset 4px 0 0 #0ea5e9; }
-.pending-table tr.topup-row.status-info_provided td:first-child { box-shadow: inset 4px 0 0 #7e22ce; }
-.pending-table .applicant-name { font-weight: 700; color: var(--text-dark); font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
-.pending-table .amount-main { font-weight: 800; color: var(--primary); font-family: 'Outfit', sans-serif; }
-.pending-table .ai-amount { font-weight: 700; color: #1d4ed8; }
-.pending-table .row-actions { display: inline-flex; gap: .35rem; flex-wrap: nowrap; justify-content: flex-end; }
-
-.cell-av { width: 34px; height: 34px; font-size: .85rem; border-radius: 50%; background: #f59e0b; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; flex-shrink: 0; }
-
-.review-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .9rem 1.2rem;
-    padding: .9rem 1rem; border: 1px solid #e5e7eb; border-radius: 12px; background: #f8fafc; }
-.review-summary .rs-label { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #64748b; }
-.review-summary .rs-value { font-weight: 700; color: #111827; overflow-wrap: anywhere; }
-.review-summary .amount-main { font-weight: 800; color: var(--primary); font-family: 'Outfit', sans-serif; }
-.review-modal .review-panel { margin-top: 1rem; }
-
-.fs-sm { font-size: .85rem; }
-.fs-xs { font-size: .72rem; }
-.text-muted { color: #64748b !important; }
-
-.badge-purple { background: #f3e8ff; color: #7e22ce; }
-.badge-secondary { background: #e5e7eb; color: #374151; }
-.badge-info { background: #e0f2fe; color: #0369a1; }
-
-.workflow-note { margin-top: .8rem; padding: .6rem .8rem; border-radius: 10px; background: #f8fafc; border: 1px dashed #cbd5e1; font-size: .82rem; color: #334155; }
-.workflow-note strong { color: #111827; }
-
-.audit-entry { border-bottom: 1px solid #eef0f3; padding: .55rem 0; }
-.audit-entry:last-child { border-bottom: 0; }
-.audit-action { font-weight: 700; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; }
-.audit-action.topup_approved { color: #16a34a; }
-.audit-action.topup_rejected { color: #dc2626; }
-.audit-action.topup_info_requested { color: #0369a1; }
-.audit-action.topup_info_provided { color: #7e22ce; }
-.audit-action.topup_requested { color: #6b7280; }
-
-.review-panel { border: 1px solid #e5e7eb; border-radius: 14px; background: #fbfcfd; padding: 1rem; }
-.review-tabs { display: flex; gap: .35rem; border-bottom: 1px solid #e5e7eb; margin-bottom: 1rem; flex-wrap: wrap; }
-.review-tab-btn { border: none; background: transparent; padding: .5rem 1rem; font-size: .8rem; font-weight: 700; color: #64748b; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; cursor: pointer; }
-.review-tab-btn:hover { background: #f1f5f9; }
-.review-tab-btn.tab-approve.active { color: #16a34a; border-bottom-color: #16a34a; background: #f0fdf4; }
-.review-tab-btn.tab-reject.active { color: #dc2626; border-bottom-color: #dc2626; background: #fef2f2; }
-.review-tab-btn.tab-info.active { color: #0369a1; border-bottom-color: #0369a1; background: #f0f9ff; }
-.review-tab-content.d-none { display: none; }
-.d-none { display: none; }
-
-.pending-table .col-pick { width: 44px; padding-right: 0; }
-.pending-table tr.topup-row.selected-topup td { background: #eff6ff; }
-.bulk-bar { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; padding: 1rem;
-    border: 1px solid #cbd5e1; border-left: 5px solid #16a34a; background: #f0fdf4; border-radius: 14px; margin-bottom: 1rem; }
-.bulk-bar .selection-count { font-weight: 800; color: #166534; }
-.bulk-bar .bulk-comment { flex: 1 1 220px; max-width: 360px; }
-.topup-pick { width: 19px; height: 19px; accent-color: #16a34a; cursor: pointer; flex-shrink: 0; }
-
-@media (max-width: 768px) { .stats-grid { grid-template-columns: 1fr; } }
-</style>
-
+<div class="pg-pending-topups">
 <div class="page-header mb-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
     <div>
         <div class="title">Pending Loan Top-Ups</div>
@@ -191,7 +117,7 @@ foreach ($topups as $t) {
     <span class="role-badge"><i class="fas fa-user-shield"></i> Viewing as: <?= h($isReviewer ? 'Reviewer' : ($isOfficer ? 'Loan Officer' : 'Viewer (read-only)')) ?></span>
 </div>
 
-<div class="stats-grid">
+<div class="stats-grid g2">
     <div class="stat-card border-warning-band">
         <div class="stat-flex">
             <div>
@@ -532,6 +458,8 @@ foreach ($topups as $t) {
     <?= implode('', $reviewModals) ?>
 
 <?php endif; ?>
+
+</div>
 
 <script>
 function openReviewModal(id) {

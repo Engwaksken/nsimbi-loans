@@ -268,31 +268,11 @@ $phead = 'Organisations';
 require 'nav-head.php';
 ?>
 
-<style>
-.org-page { padding: 1rem; }
-.org-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 1.1rem; }
-.org-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
-.org-table th, .org-table td { padding: .55rem .6rem; border-bottom: 1px solid #f0f1f3; text-align: left; vertical-align: middle; }
-.org-table th { font-size: .74rem; text-transform: uppercase; color: #64748b; background: #f8fafc; }
-.org-muted { color: #64748b; font-size: .8rem; }
-.org-actions { display: flex; gap: .35rem; justify-content: flex-end; }
-.org-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .75rem; }
-.org-view { display: grid; grid-template-columns: 150px 1fr; gap: .45rem .9rem; font-size: .9rem; margin: 0; }
-.org-view dt { color: #64748b; font-weight: 600; }
-.org-view dd { margin: 0; word-break: break-word; }
-.org-filters { display: flex; align-items: center; gap: .5rem; flex-wrap: nowrap; overflow-x: auto; margin-bottom: .85rem; }
-.org-filters .org-filter-search { flex: 1 1 260px; min-width: 220px; }
-.org-filters .form-select { width: auto; flex: 0 0 auto; max-width: 200px; }
-.org-filters .btn { flex: 0 0 auto; white-space: nowrap; }
-@media (max-width: 991px) { .org-filters { flex-wrap: wrap; } .org-filters .org-filter-search { flex-basis: 100%; } }
-@media (max-width: 520px) { .org-view { grid-template-columns: 1fr; } .org-view dd { margin-bottom: .4rem; } }
-</style>
-
-<div class="org-page">
+<div class="pg-organisations">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <div>
             <h4 class="mb-0 fw-bold">Organisations</h4>
-            <div class="org-muted">Active organisations appear under "Organisations" in the New Loan form (Loans &gt; All Loans &gt; New Loan).</div>
+            <div class="text-secondary fs-sm">Active organisations appear under "Organisations" in the New Loan form (Loans &gt; All Loans &gt; New Loan).</div>
         </div>
         <button type="button" class="btn btn-primary" data-org-add>
             <i class="fas fa-plus-circle me-1"></i> Add organisation
@@ -328,9 +308,9 @@ require 'nav-head.php';
         </div>
     </div>
 
-    <div class="org-card">
-        <form data-auto-filter method="get" class="org-filters">
-            <div class="input-group org-filter-search">
+    <div class="card card-body">
+        <form data-auto-filter method="get" class="clients-filter-form mb-3">
+            <div class="input-group clients-filter-search">
                 <span class="input-group-text"><i class="fas fa-search"></i></span>
                 <input type="text" name="q" class="form-control" value="<?= org_e($search) ?>"
                        placeholder="Search company, CEO, phone, email, location..." aria-label="Search">
@@ -370,19 +350,19 @@ require 'nav-head.php';
             <?php endif; ?>
         </form>
         <?php if ($filtered): ?>
-            <div class="org-muted mb-2">Showing <?= number_format($orgTotal) ?> of <?= number_format($allCount) ?> organisations.</div>
+            <div class="text-secondary fs-sm mb-2">Showing <?= number_format($orgTotal) ?> of <?= number_format($allCount) ?> organisations.</div>
         <?php endif; ?>
         <?= bulk_form('orgBulk', 'organisations.php', 'organisation', 'organisations',
             'Organisations with loans are skipped.', false,
             '<input type="hidden" name="csrf_token" value="' . org_e($csrf) . '">') ?>
         <div class="table-responsive">
-            <table class="org-table">
+            <table class="table">
                 <thead>
                 <tr><?= bulk_th('orgBulk') ?><th>Company</th><th>CEO</th><th>Contact</th><th>Location</th><th>Loans</th><th>Status</th><th class="text-end">Actions</th></tr>
                 </thead>
                 <tbody>
                 <?php if (!$organisations): ?>
-                    <tr><td colspan="8" class="text-center org-muted py-4"><?= $filtered
+                    <tr><td colspan="8" class="text-center text-secondary fs-sm py-4"><?= $filtered
                         ? 'No organisations match these filters. <a href="organisations.php">Reset</a>'
                         : 'No organisations yet. Click "Add organisation" to add one.' ?></td></tr>
                 <?php endif; ?>
@@ -398,12 +378,12 @@ require 'nav-head.php';
                         <?= bulk_td('orgBulk', (int)$org['id'], (string)$org['company_name']) ?>
                         <td><strong><?= org_e($org['company_name']) ?></strong></td>
                         <td><?= org_e($org['ceo_name']) ?></td>
-                        <td><?= org_e($org['phone']) ?><div class="org-muted"><?= org_e($org['email']) ?></div></td>
+                        <td><?= org_e($org['phone']) ?><div class="text-secondary fs-sm"><?= org_e($org['email']) ?></div></td>
                         <td><?= org_e($org['company_location']) ?></td>
                         <td><?= $org['loans'] === null ? '-' : (int)$org['loans'] ?></td>
                         <td><span class="badge <?= $active ? 'bg-success' : 'bg-secondary' ?>"><?= $active ? 'Active' : 'Inactive' ?></span></td>
                         <td>
-                            <div class="org-actions">
+                            <div class="d-flex gap-1 justify-end">
                                 <button type="button" class="btn btn-sm btn-outline-secondary" data-org-view="<?= org_json($data) ?>" title="View" aria-label="View <?= org_e($org['company_name']) ?>"><i class="fas fa-eye"></i></button>
                                 <button type="button" class="btn btn-sm btn-outline-primary" data-org-edit="<?= org_json($data) ?>" title="Edit" aria-label="Edit <?= org_e($org['company_name']) ?>"><i class="fas fa-edit"></i></button>
                                 <button type="button" class="btn btn-sm btn-outline-danger" data-org-delete="<?= org_json($data) ?>" title="Delete" aria-label="Delete <?= org_e($org['company_name']) ?>"><i class="fas fa-trash"></i></button>

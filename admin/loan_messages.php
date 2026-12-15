@@ -26,21 +26,6 @@ $canDelete = (int)($_SESSION['role'] ?? 0) === 1;
 $stats = lm_stats($conn, []);
 ?>
 
-<style>
-.lm-filters { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-.lm-filters .form-select, .lm-filters .form-control { width: auto; min-width: 150px; }
-.lm-filters .search-box { min-width: 220px; flex: 1 1 220px; }
-.lm-range { display: none; gap: .4rem; align-items: center; }
-.lm-range.show { display: flex; }
-.lm-check { width: 36px; }
-.lm-bulkbar { display: none; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .6rem 1rem; background: #eef2ff; border-bottom: 1px solid #e0e7ff; font-size: .88rem; }
-.lm-bulkbar.show { display: flex; }
-.lm-bulkbar .lm-count { font-weight: 600; margin-right: .25rem; }
-.lm-bulkbar a { cursor: pointer; }
-.lm-summary { color: #64748b; font-size: .82rem; }
-tr.lm-selected td { background: #f5f7ff; }
-</style>
-
 <div class="container-fluid py-4">
 
 <!-- ===== STATS (follow the period filter) ===== -->

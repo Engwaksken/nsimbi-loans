@@ -325,185 +325,7 @@ function pageUrl(int $p, string $type, string $search): string
 }
 ?>
 
-<style>
-.stats-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1rem;
-    margin-bottom: 1rem;
-}
-
-.stats-grid.g3 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.stat-card {
-    border: 0;
-    border-radius: 16px;
-    background: #fff;
-    box-shadow: 0 6px 20px rgba(15,23,42,.06);
-    overflow: hidden;
-    position: relative;
-    padding: 1rem;
-}
-
-.stat-card::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 5px;
-    height: 100%;
-}
-
-.border-success-band::before { background: #16a34a; }
-.border-primary-band::before { background: #0d6efd; }
-.border-dark-band::before { background: #111827; }
-.border-purple-band::before { background: #7e22ce; }
-.border-orange-band::before { background: #f97316; }
-
-.stat-flex {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-}
-
-.stat-icon {
-    width: 50px;
-    height: 50px;
-    border-radius: 14px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #fff;
-}
-
-.stat-icon.bg-success { background: #16a34a; }
-.stat-icon.bg-primary { background: #0d6efd; }
-.stat-icon.bg-dark { background: #111827; }
-.stat-icon.bg-purple { background: #7e22ce; }
-.stat-icon.bg-orange { background: #f97316; }
-
-.stat-label {
-    font-size: .72rem;
-    font-weight: 700;
-    color: #6b7280;
-    margin-bottom: .35rem;
-    letter-spacing: .05em;
-    text-transform: uppercase;
-}
-
-.stat-value {
-    font-size: 1.15rem;
-    font-weight: 800;
-    color: #111827;
-    margin: 0;
-}
-
-.stat-small {
-    font-size: .78rem;
-    color: #64748b;
-    margin-top: .3rem;
-}
-
-.cleared-table-card {
-    border: 0;
-    border-radius: 18px;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, .08);
-}
-
-.search-box {
-    max-width: 580px;
-}
-
-.table thead th {
-    font-size: .72rem;
-    text-transform: uppercase;
-    color: #6c757d;
-    letter-spacing: .04em;
-}
-
-.table td {
-    vertical-align: middle;
-}
-
-.client-name {
-    font-weight: 700;
-    color: #212529;
-}
-
-.text-money {
-    font-weight: 700;
-}
-
-.badge-purple {
-    background: #f3e8ff;
-    color: #7e22ce;
-}
-
-.badge-muted {
-    background: #f1f5f9;
-    color: #475569;
-}
-
-.cleared-pagination {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: .35rem;
-    padding: 1rem;
-    flex-wrap: wrap;
-}
-
-.cleared-pagination a,
-.cleared-pagination span {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 36px;
-    height: 36px;
-    padding: 0 .6rem;
-    border-radius: 8px;
-    font-size: .82rem;
-    font-weight: 700;
-    text-decoration: none;
-    color: #334155;
-    border: 1px solid #e2e8f0;
-    background: #fff;
-}
-
-.cleared-pagination a:hover {
-    background: #f8fafc;
-}
-
-.cleared-pagination .active {
-    background: #16a34a;
-    color: #fff;
-    border-color: #16a34a;
-}
-
-.cleared-pagination .disabled {
-    opacity: .4;
-    pointer-events: none;
-}
-
-@media (max-width: 992px) {
-    .stats-grid,
-    .stats-grid.g3 {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-@media (max-width: 576px) {
-    .stats-grid,
-    .stats-grid.g3 {
-        grid-template-columns: 1fr;
-    }
-}
-</style>
-
-<div class="container-fluid py-4">
+<div class="container-fluid py-4 pg-cleared">
 
     <div class="page-header mb-4">
         <div>
@@ -626,7 +448,7 @@ function pageUrl(int $p, string $type, string $search): string
         </div>
     </div>
 
-    <div class="card cleared-table-card mb-4">
+    <div class="card mb-4">
         <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
                 <h5 class="mb-0"><?= h($phead) ?></h5>
@@ -708,7 +530,7 @@ function pageUrl(int $p, string $type, string $search): string
                                 </td>
 
                                 <td>
-                                    <div class="client-name">
+                                    <div class="cell-name">
                                         <i class="fas fa-user-circle me-1 text-secondary"></i>
                                         <?= h($clientName) ?>
                                     </div>
@@ -731,9 +553,9 @@ function pageUrl(int $p, string $type, string $search): string
                                     <small class="text-muted"><?= h($loan['client_email'] ?? '') ?></small>
                                 </td>
 
-                                <td><span class="text-money"><?= money($loan['amount'] ?? 0) ?></span></td>
-                                <td><span class="text-money"><?= money($loan['interest'] ?? 0) ?></span></td>
-                                <td><span class="text-money text-success"><?= money($loan['loan_balance'] ?? 0) ?></span></td>
+                                <td><span class="fw-700"><?= money($loan['amount'] ?? 0) ?></span></td>
+                                <td><span class="fw-700"><?= money($loan['interest'] ?? 0) ?></span></td>
+                                <td><span class="fw-700 text-success"><?= money($loan['loan_balance'] ?? 0) ?></span></td>
 
                                 <td class="text-center">
                                     <span class="badge badge-success">

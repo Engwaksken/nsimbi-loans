@@ -101,60 +101,76 @@ $phead = "STAFF PENDING LOANS";
     </div>
   </div>
 </div>
-<div class="modal fade" id="approveModal" tabindex="-1" aria-labelledby="approveModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
+<div class="modal-overlay psl-modal" id="approveModal" aria-hidden="true">
+  <div class="modal-box sm" role="dialog" aria-modal="true" aria-labelledby="approveModalLabel">
     <form method="POST" action="loan_approved.php">
       <input type="hidden" name="loan_id" id="approveLoanId">
-      <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title" id="approveModalLabel">Confirm Approval</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          <div class="modal-title"><div class="modal-ico"><i class="fas fa-check"></i></div>
+            <span class="modal-title-text" id="approveModalLabel">Confirm Approval</span></div>
+          <button type="button" class="modal-close" data-psl-close aria-label="Close"><i class="fas fa-times"></i></button>
         </div>
         <div class="modal-body text-success">
           Are you sure you want to approve this loan request?
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn btn-ghost" data-psl-close>Cancel</button>
           <button type="submit" class="btn btn-info">Approve</button>
         </div>
-      </div>
     </form>
   </div>
 </div>
 
-<div class="modal fade" id="rejectModal" tabindex="-1" aria-labelledby="rejectModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
+<div class="modal-overlay psl-modal" id="rejectModal" aria-hidden="true">
+  <div class="modal-box sm" role="dialog" aria-modal="true" aria-labelledby="rejectModalLabel">
     <form method="GET" action="loan_rejected.php">
       <input type="hidden" name="id" id="rejectLoanId">
-      <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title" id="rejectModalLabel">Confirm Rejection</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          <div class="modal-title"><div class="modal-ico"><i class="fas fa-times"></i></div>
+            <span class="modal-title-text" id="rejectModalLabel">Confirm Rejection</span></div>
+          <button type="button" class="modal-close" data-psl-close aria-label="Close"><i class="fas fa-times"></i></button>
         </div>
         <div class="modal-body text-danger">
           Are you sure you want to reject this loan request?
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn btn-ghost" data-psl-close>Cancel</button>
           <button type="submit" class="btn btn-danger">Reject</button>
         </div>
-      </div>
     </form>
   </div>
 </div>
 
 <script>
+  function pslOpenModal(id) {
+    var m = document.getElementById(id);
+    if (!m) return;
+    if (window.Modal) { Modal.open(id); } else { m.classList.add('open'); }
+    m.setAttribute('aria-hidden', 'false');
+  }
+
+  function pslCloseModal(m) {
+    if (window.Modal) { Modal.close(m.id); } else { m.classList.remove('open'); }
+    m.setAttribute('aria-hidden', 'true');
+  }
+
   function openApproveModal(loanId) {
     document.getElementById('approveLoanId').value = loanId;
-    var approveModal = new bootstrap.Modal(document.getElementById('approveModal'));
-    approveModal.show();
+    pslOpenModal('approveModal');
   }
 
   function openRejectModal(loanId) {
     document.getElementById('rejectLoanId').value = loanId;
-    var rejectModal = new bootstrap.Modal(document.getElementById('rejectModal'));
-    rejectModal.show();
+    pslOpenModal('rejectModal');
   }
+
+  document.addEventListener('click', function (e) {
+    var modal = e.target.closest('.psl-modal');
+    if (modal && (e.target === modal || e.target.closest('[data-psl-close]'))) pslCloseModal(modal);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') document.querySelectorAll('.psl-modal.open').forEach(pslCloseModal);
+  });
 </script>
 
 <?php require "footer.php"; ?>

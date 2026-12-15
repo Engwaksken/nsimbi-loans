@@ -147,42 +147,7 @@ unset($_SESSION['ai_flash']);
 require "nav-head.php";
 ?>
 
-<style>
-.ai-page { padding: 1rem; }
-.ai-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 1.1rem; margin-bottom: 1rem; }
-.ai-card h5 { font-weight: 800; margin: 0 0 .25rem; }
-.ai-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
-.ai-provider { border: 1px solid #e5e7eb; border-radius: 14px; padding: 1rem; display: flex; flex-direction: column; gap: .5rem; }
-.ai-provider.active { border-color: #16a34a; box-shadow: 0 0 0 2px rgba(22,163,74,.15); }
-.ai-provider .top { display: flex; justify-content: space-between; align-items: start; gap: .5rem; }
-.ai-provider .name { font-weight: 800; }
-.ai-meta { font-size: .85rem; color: #475569; }
-.ai-meta code { background: #f1f5f9; padding: .05rem .35rem; border-radius: 6px; }
-.ai-badge { font-size: .72rem; font-weight: 700; border-radius: 999px; padding: .15rem .6rem; }
-.ai-badge.on { background: #dcfce7; color: #166534; }
-.ai-badge.ok { background: #dbeafe; color: #1d4ed8; }
-.ai-badge.bad { background: #fee2e2; color: #b91c1c; }
-.ai-actions { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: auto; }
-.ai-actions form { margin: 0; }
-.ai-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .8rem; }
-.ai-form label { font-weight: 700; font-size: .85rem; display: block; margin-bottom: .25rem; }
-.ai-form input, .ai-form select { width: 100%; border: 1px solid #d1d5db; border-radius: 10px; padding: .55rem .7rem; }
-.ai-form small { color: #64748b; }
-.ai-flash { padding: .7rem 1rem; border-radius: 10px; margin-bottom: 1rem; }
-.ai-flash.success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
-.ai-flash.error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
-.ai-tabs { display: flex; gap: .25rem; border-bottom: 1px solid #e5e7eb; margin-bottom: 1rem; overflow-x: auto; }
-.ai-tab { background: none; border: 0; border-bottom: 3px solid transparent; padding: .7rem 1rem; font-weight: 700; color: #64748b; white-space: nowrap; display: inline-flex; align-items: center; gap: .45rem; cursor: pointer; }
-.ai-tab:hover { color: #1e293b; }
-.ai-tab.active { color: var(--primary, #2563eb); border-bottom-color: var(--primary, #2563eb); }
-.ai-tab .count { background: #eef2f7; color: #475569; border-radius: 999px; font-size: .72rem; padding: .05rem .5rem; }
-.ai-tab.active .count { background: rgba(37,99,235,.12); color: var(--primary, #2563eb); }
-.ai-pane { display: none; }
-.ai-pane.active { display: block; }
-.ai-warn { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; border-radius: 10px; padding: .7rem 1rem; margin-bottom: 1rem; }
-</style>
-
-<div class="container-fluid ai-page">
+<div class="container-fluid pg-ai-settings">
     <?php if ($flashMsg !== ''): ?>
         <div class="ai-flash <?= h($flashType) ?>"><?= h($flashMsg) ?></div>
     <?php endif; ?>

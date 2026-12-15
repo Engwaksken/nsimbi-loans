@@ -89,20 +89,10 @@ $label = fn(array $map, ?string $code) => $code === null || $code === '' ? '' : 
 $ugx = fn($n) => 'UGX ' . number_format((float)$n);
 $monthLabel = $month->format('F Y');
 ?>
-<style>
-.tl-card { background:#fff; border-radius:18px; box-shadow:0 8px 24px rgba(15,23,42,.08); margin-bottom:1.2rem; overflow:hidden; }
-.tl-card-header { padding:1rem 1.2rem; border-bottom:1px solid #e5e7eb; display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap; }
-.tl-scroll { width:100%; overflow-x:auto; }
-.tl-table { width:100%; margin:0; }
-.tl-table th { background:#f8fafc; color:#64748b; font-size:.72rem; text-transform:uppercase; letter-spacing:.05em; padding:.8rem 1rem; white-space:nowrap; }
-.tl-table td { padding:.75rem 1rem; vertical-align:top; }
-.tl-muted { color:#64748b; font-size:.85rem; }
-.tl-plan { padding:1rem 1.2rem; border-top:1px solid #e5e7eb; }
-</style>
 
 <div class="container-fluid py-4">
   <h4 class="mb-1">Travel Logs</h4>
-  <p class="tl-muted mb-3">Loan officers' transport spending and the field work it paid for. Officers record trips in the mobile app; receipts are not required.</p>
+  <p class="text-secondary fs-sm mb-3">Loan officers' transport spending and the field work it paid for. Officers record trips in the mobile app; receipts are not required.</p>
 
   <form data-auto-filter method="get" class="d-flex flex-wrap gap-2 align-items-end mb-3">
     <div>
@@ -121,9 +111,9 @@ $monthLabel = $month->format('F Y');
     <button class="btn btn-primary" type="submit">Show</button>
   </form>
 
-  <div class="tl-card">
-    <div class="tl-card-header"><strong>Summary, <?= tl_h($monthLabel) ?></strong></div>
-    <div class="tl-scroll">
+  <div class="card mb-4">
+    <div class="card-header"><strong>Summary, <?= tl_h($monthLabel) ?></strong></div>
+    <div class="table-wrap">
       <table class="table tl-table">
         <thead><tr><th>Officer</th><th>Trips</th><th>Total spent</th><th>On a planned activity</th><th>Linked to a client or startup</th><th>Outcome recorded</th><th>Weekly plans</th></tr></thead>
         <tbody>
@@ -145,13 +135,13 @@ $monthLabel = $month->format('F Y');
   </div>
 
   <?php if ($officerId > 0): ?>
-  <div class="tl-card">
-    <div class="tl-card-header"><strong>Trips by <?= tl_h($officers[$officerId] ?? 'officer') ?>, <?= tl_h($monthLabel) ?></strong><span class="tl-muted"><?= count($trips) ?> trips</span></div>
-    <div class="tl-scroll">
+  <div class="card mb-4">
+    <div class="card-header"><strong>Trips by <?= tl_h($officers[$officerId] ?? 'officer') ?>, <?= tl_h($monthLabel) ?></strong><span class="text-secondary fs-sm"><?= count($trips) ?> trips</span></div>
+    <div class="table-wrap">
       <table class="table tl-table">
         <thead><tr><th>When</th><th>Amount</th><th>Transport</th><th>Destination</th><th>Purpose</th><th>Client / startup</th><th>Planned activity</th><th>Outcome</th></tr></thead>
         <tbody>
-        <?php if (!$trips): ?><tr><td colspan="8" class="tl-muted">No trips logged this month.</td></tr><?php endif; ?>
+        <?php if (!$trips): ?><tr><td colspan="8" class="text-secondary fs-sm">No trips logged this month.</td></tr><?php endif; ?>
         <?php foreach ($trips as $t): ?>
           <tr>
             <td><?= tl_h(date('D j M, H:i', strtotime($t['trip_at']))) ?></td>
@@ -160,8 +150,8 @@ $monthLabel = $month->format('F Y');
             <td><?= tl_h($t['destination']) ?></td>
             <td><?= tl_h($t['purpose']) ?></td>
             <td><?= $t['subject_type'] ? tl_h(ucfirst($t['subject_type']) . ': ' . $t['subject_name']) : '' ?></td>
-            <td><?= $t['plan_item_id'] ? tl_h(date('D j M', strtotime($t['plan_item_date'])) . ' · ' . $label(OUTREACH_ACTIVITIES, $t['plan_item_activity']) . ' · ' . $t['plan_item_location']) : '<span class="tl-muted">Not planned</span>' ?></td>
-            <td><?= tl_h($label(TRAVEL_OUTCOMES, $t['outcome'])) ?><?php if ($t['outcome_notes'] !== ''): ?><div class="tl-muted"><?= nl2br(tl_h($t['outcome_notes'])) ?></div><?php endif; ?></td>
+            <td><?= $t['plan_item_id'] ? tl_h(date('D j M', strtotime($t['plan_item_date'])) . ' · ' . $label(OUTREACH_ACTIVITIES, $t['plan_item_activity']) . ' · ' . $t['plan_item_location']) : '<span class="text-secondary fs-sm">Not planned</span>' ?></td>
+            <td><?= tl_h($label(TRAVEL_OUTCOMES, $t['outcome'])) ?><?php if ($t['outcome_notes'] !== ''): ?><div class="text-secondary fs-sm"><?= nl2br(tl_h($t['outcome_notes'])) ?></div><?php endif; ?></td>
           </tr>
         <?php endforeach; ?>
         </tbody>
@@ -169,14 +159,14 @@ $monthLabel = $month->format('F Y');
     </div>
   </div>
 
-  <div class="tl-card">
-    <div class="tl-card-header"><strong>Weekly outreach plans</strong><span class="tl-muted">Weeks starting in <?= tl_h($monthLabel) ?></span></div>
-    <?php if (!$plans): ?><div class="tl-plan tl-muted">No plans for these weeks.</div><?php endif; ?>
+  <div class="card mb-4">
+    <div class="card-header"><strong>Weekly outreach plans</strong><span class="text-secondary fs-sm">Weeks starting in <?= tl_h($monthLabel) ?></span></div>
+    <?php if (!$plans): ?><div class="tl-plan text-secondary fs-sm">No plans for these weeks.</div><?php endif; ?>
     <?php foreach ($plans as $p): ?>
       <div class="tl-plan">
         <strong>Week of <?= tl_h(date('j M Y', strtotime($p['week_start']))) ?></strong>
-        <?php if ($p['notes'] !== ''): ?><div class="tl-muted"><?= nl2br(tl_h($p['notes'])) ?></div><?php endif; ?>
-        <div class="tl-scroll mt-2">
+        <?php if ($p['notes'] !== ''): ?><div class="text-secondary fs-sm"><?= nl2br(tl_h($p['notes'])) ?></div><?php endif; ?>
+        <div class="table-wrap mt-2">
           <table class="table tl-table">
             <thead><tr><th>Day</th><th>Location</th><th>Activity</th><th>Client / startup</th><th>Target</th><th>Trips</th></tr></thead>
             <tbody>
@@ -184,7 +174,7 @@ $monthLabel = $month->format('F Y');
               <tr>
                 <td><?= tl_h(date('D j M', strtotime($i['planned_date']))) ?></td>
                 <td><?= tl_h($i['location']) ?></td>
-                <td><?= tl_h($label(OUTREACH_ACTIVITIES, $i['activity'])) ?><?php if ($i['notes'] !== ''): ?><div class="tl-muted"><?= nl2br(tl_h($i['notes'])) ?></div><?php endif; ?></td>
+                <td><?= tl_h($label(OUTREACH_ACTIVITIES, $i['activity'])) ?><?php if ($i['notes'] !== ''): ?><div class="text-secondary fs-sm"><?= nl2br(tl_h($i['notes'])) ?></div><?php endif; ?></td>
                 <td><?= $i['subject_type'] ? tl_h(ucfirst($i['subject_type']) . ': ' . $i['subject_name']) : '' ?></td>
                 <td><?= tl_h($i['target']) ?></td>
                 <td><?= (int)$i['trip_count'] ?></td>

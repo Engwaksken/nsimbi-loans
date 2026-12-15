@@ -354,7 +354,7 @@ $listDocs = array_values(array_filter($submissions, static fn($d) => !in_array((
     </div>
 <?php endif; ?>
 
-<div class="client-profile-page">
+<div class="client-profile-page pg-view-client">
 
     <div class="client-profile-sidebar">
         <div class="client-main-card">
@@ -682,31 +682,6 @@ $listDocs = array_values(array_filter($submissions, static fn($d) => !in_array((
                         </div>
                     <?php endif; ?>
 
-                    <style>
-                        .rv-limit{margin-top:1.2rem;padding:1.1rem;border:1.5px solid var(--warning,#d97706);border-radius:14px;background:var(--warning-bg,#fffbeb)}
-                        .rv-limit-head{display:flex;justify-content:space-between;gap:1rem;align-items:flex-start}
-                        .rv-limit-head h4{margin:0 0 .2rem;font-size:.95rem}
-                        .rv-limit-head p{margin:0;font-size:.82rem;color:var(--text-muted)}
-                        .rv-quote{margin:.8rem 0;padding:.65rem .85rem;border-left:3px solid var(--warning,#d97706);background:#fff;border-radius:8px;font-size:.84rem}
-                        .rv-limit-forms{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem;margin-top:.8rem}
-                        .rv-inline{display:grid;gap:.45rem;background:#fff;border:1px solid var(--border);border-radius:12px;padding:.85rem}
-                        .rv-inline .form-label{margin:0}
-                        .rv-list{border:1px solid var(--border);border-radius:12px;overflow:hidden}
-                        .rv-item{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;padding:.75rem .9rem;border-top:1px solid var(--border)}
-                        .rv-item:first-child{border-top:0}
-                        .rv-item form{margin:0;display:flex;gap:.4rem;align-items:center}
-                        .rv-ico{font-size:1.3rem;color:var(--primary);width:24px;text-align:center}
-                        .rv-main{flex:1;min-width:220px}
-                        .rv-title{font-weight:700;font-size:.88rem;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
-                        .rv-meta{font-size:.74rem;color:var(--text-muted)}
-                        .rv-reject .form-control{width:200px;padding:.35rem .6rem;font-size:.8rem}
-                        .rv-upload{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.8rem;align-items:end;padding:1rem;border:1px solid var(--border);border-radius:12px;background:#fff}
-                        .rv-upload .form-label{margin:0 0 .3rem}
-                        .rv-upload-actions{display:flex;align-items:flex-end}
-                        .sf-slot{display:flex;flex-direction:column;gap:.35rem}
-                        .sf-slot .sf-card{flex:1}
-                        .sf-del{margin:0;text-align:right}
-                    </style>
                 </section>
 
                 <section class="profile-tab-pane <?= $activeTab === 'loans' ? 'active' : '' ?>" id="tab-loans">

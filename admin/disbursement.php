@@ -173,122 +173,8 @@ foreach ($pendingTopups as $topup) {
 }
 ?>
 
-<style>
-.stats-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
-    margin-bottom: 1.5rem;
-}
 
-.stat-card {
-    border: 0;
-    border-radius: 16px;
-    background: #fff;
-    box-shadow: 0 6px 20px rgba(15,23,42,.06);
-    overflow: hidden;
-    position: relative;
-    padding: 1rem;
-}
-
-.stat-card::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 5px;
-    height: 100%;
-}
-
-.border-teal-band::before { background: #0d9488; }
-.border-primary-band::before { background: #0d6efd; }
-
-.stat-flex { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-
-.stat-icon {
-    width: 50px;
-    height: 50px;
-    border-radius: 14px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #fff;
-}
-
-.stat-icon.bg-teal { background: #0d9488; }
-.stat-icon.bg-primary { background: #0d6efd; }
-
-.stat-label {
-    font-size: .72rem;
-    font-weight: 700;
-    color: #6b7280;
-    margin-bottom: .35rem;
-    letter-spacing: .05em;
-    text-transform: uppercase;
-}
-
-.stat-value { font-size: 1.15rem; font-weight: 800; color: #111827; margin: 0; }
-
-.disb-card {
-    background: #fff;
-    border: 1px solid #e5e7eb;
-    border-left: 5px solid #0d9488;
-    border-radius: 16px;
-    padding: 1rem;
-    margin-bottom: .9rem;
-    box-shadow: 0 6px 18px rgba(15,23,42,.05);
-}
-
-.disb-card.topup-card {
-    border-left-color: #7e22ce;
-}
-
-.disb-card-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    flex-wrap: wrap;
-}
-
-.cell-av {
-    width: 42px;
-    height: 42px;
-    border-radius: 50%;
-    background: #0d9488;
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 800;
-    flex-shrink: 0;
-}
-
-.disb-meta { display: flex; align-items: center; gap: 2rem; flex-wrap: wrap; }
-
-.fs-sm { font-size: .85rem; }
-.fs-xs { font-size: .72rem; }
-.text-muted { color: #64748b !important; }
-
-.disb-panel {
-    border: 1px solid #e5e7eb;
-    border-radius: 14px;
-    background: #fbfcfd;
-    padding: 1rem;
-    margin-top: .75rem;
-}
-
-.disb-panel.d-none { display: none; }
-
-.table-recent th, .table-recent td { vertical-align: middle; font-size: .85rem; }
-
-.badge-teal { background: #ccfbf1; color: #0d9488; }
-
-@media (max-width: 768px) {
-    .stats-grid { grid-template-columns: 1fr; }
-}
-</style>
-
+<div class="pg-disbursement">
 <div class="page-header mb-4">
     <div class="title">Loan Disbursement</div>
     <div class="sub">
@@ -606,7 +492,7 @@ foreach ($pendingTopups as $topup) {
 <?php else: ?>
     <div class="card">
         <div class="table-responsive">
-            <table class="table table-recent mb-0">
+            <table class="table mb-0">
                 <thead>
                     <tr>
                         <th>Loan #</th>
@@ -653,7 +539,7 @@ foreach ($pendingTopups as $topup) {
 <?php else: ?>
     <div class="card">
         <div class="table-responsive">
-            <table class="table table-recent mb-0">
+            <table class="table mb-0">
                 <thead>
                     <tr>
                         <th>Loan #</th>
@@ -692,6 +578,8 @@ foreach ($pendingTopups as $topup) {
         </div>
     </div>
 <?php endif; ?>
+
+</div>
 
 <script>
 document.addEventListener('click', function (e) {

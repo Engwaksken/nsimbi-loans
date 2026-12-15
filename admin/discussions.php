@@ -172,16 +172,6 @@ function inbox_ago(string $dt): string
     </div>
 </div>
 
-<style>
-.inbox-tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}
-.inbox-tab{display:inline-flex;align-items:center;gap:.4rem;padding:.55rem .9rem;border-radius:10px;background:#f8fafc;border:1px solid #e5e7eb;color:#475569;font-weight:700;text-decoration:none}
-.inbox-tab.active{background:#2563eb;border-color:#2563eb;color:#fff}
-.inbox-row{cursor:pointer}
-.inbox-row:hover td{background:#f8fafc}
-.inbox-unread td{background:#eff6ff}
-.inbox-snippet{font-size:.82rem;color:#475569;max-width:420px}
-.dsc-dot{width:9px;height:9px;border-radius:50%;background:#2563eb;display:inline-block;margin-right:.3rem}
-</style>
 <script>
 document.querySelectorAll('.inbox-row[data-href]').forEach(function (row) {
     row.addEventListener('click', function (e) {

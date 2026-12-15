@@ -125,22 +125,6 @@ while ($row = $result->fetch_assoc()) {
 $stmt->close();
 ?>
 
-<style>
-.request-card {
-    background: #fff;
-    border: 1px solid #e5e7eb;
-    border-left: 5px solid #0ea5e9;
-    border-radius: 16px;
-    padding: 1rem;
-    margin-bottom: .9rem;
-    box-shadow: 0 6px 18px rgba(15,23,42,.05);
-}
-.request-card.done { border-left-color: #7e22ce; opacity: .85; }
-.fs-sm { font-size: .85rem; }
-.fs-xs { font-size: .72rem; }
-.text-muted { color: #64748b !important; }
-</style>
-
 <div class="page-header mb-4">
     <div class="title"><?= h($phead) ?></div>
     <div class="sub">Requests a reviewer has assigned to you</div>

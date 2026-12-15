@@ -60,31 +60,6 @@ if ($state['missing']) {
     $problems[] = 'No row yet for: ' . implode(', ', array_map(static fn($n) => CREDIT_COMPONENTS[$n]['label'], $state['missing'])) . '.';
 }
 ?>
-<style>
-.sw-table td { vertical-align: middle; }
-.sw-name { font-weight: 700; color: var(--text-dark); }
-.sw-key { font-size: .7rem; color: #94a3b8; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-.sw-help { font-size: .76rem; color: #64748b; white-space: normal; max-width: 420px; }
-.sw-bar { height: 7px; border-radius: 99px; background: #eef2f7; overflow: hidden; min-width: 120px; }
-.sw-bar span { display: block; height: 100%; background: var(--primary, #2563eb); border-radius: 99px; }
-.sw-weight { font-family: 'Outfit', sans-serif; font-weight: 800; font-size: 1rem; color: var(--text-dark); }
-.sw-alert { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; border-radius: 12px; padding: .85rem 1rem; margin-bottom: 1rem; font-size: .88rem; border: 1px solid; }
-.sw-alert.ok { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
-.sw-alert.warn { background: #fffbeb; border-color: #fde68a; color: #92400e; }
-.sw-alert ul { margin: .3rem 0 0; padding-left: 1.1rem; }
-.sw-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: .75rem; align-items: center; padding: .55rem 0; border-bottom: 1px solid #f1f5f9; }
-.sw-edit-row:last-child { border-bottom: 0; }
-.sw-edit-row label { font-weight: 700; font-size: .85rem; margin: 0; }
-.sw-edit-row .sw-help { max-width: none; }
-.sw-input { position: relative; }
-.sw-input input { width: 100%; text-align: right; padding: .45rem 1.7rem .45rem .6rem; border: 1px solid #d1d5db; border-radius: 9px; font-weight: 700; }
-.sw-input span { position: absolute; right: .6rem; top: 50%; transform: translateY(-50%); color: #64748b; font-weight: 700; pointer-events: none; }
-.sw-total { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .7rem .9rem; border-radius: 10px; margin-top: .8rem; font-weight: 800; }
-.sw-total.ok { background: #f0fdf4; color: #166534; }
-.sw-total.bad { background: #fef2f2; color: #b91c1c; }
-.sw-form-error { color: #b91c1c; font-size: .82rem; margin-top: .5rem; }
-@media (max-width: 576px) { .sw-edit-row { grid-template-columns: minmax(0, 1fr) 92px; } }
-</style>
 
 <div class="page-header mb-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
     <div>
@@ -99,12 +74,12 @@ if ($state['missing']) {
 <?php if ($loadError !== ''): ?>
     <div class="alert alert-danger"><?= h($loadError) ?></div>
 <?php elseif ($isOk): ?>
-    <div class="sw-alert ok"><div><i class="fas fa-check-circle me-1"></i> The weights add up to 1.00 (100%) and each component is stored once.</div></div>
+    <div class="alert alert-success"><div><i class="fas fa-check-circle me-1"></i> The weights add up to 1.00 (100%) and each component is stored once.</div></div>
 <?php else: ?>
-    <div class="sw-alert warn">
+    <div class="alert alert-warning justify-between flex-wrap">
         <div>
             <strong><i class="fas fa-exclamation-triangle me-1"></i> The score weights need fixing.</strong>
-            <ul><?php foreach ($problems as $p): ?><li><?= h($p) ?></li><?php endforeach; ?></ul>
+            <ul class="mt-1 ps-4"><?php foreach ($problems as $p): ?><li><?= h($p) ?></li><?php endforeach; ?></ul>
             <div class="mt-1">Fixing scales the weights below to total 1.00, keeping each component's share, and removes the extra rows. Scores already use these shares, so no client's score changes.</div>
         </div>
         <?php if ($canEdit): ?>
@@ -152,7 +127,7 @@ if ($state['missing']) {
         <button type="button" class="btn btn-sm btn-outline-success" onclick="downloadWeightsCSV()"><i class="fas fa-file-csv me-1"></i> CSV</button>
     </div>
     <div class="table-wrap">
-        <table class="table sw-table" id="weightsTable">
+        <table class="table" id="weightsTable">
             <thead>
                 <tr><th>#</th><th>Component</th><th>Weight</th><th>Share of the score</th></tr>
             </thead>
@@ -161,7 +136,7 @@ if ($state['missing']) {
                 <tr>
                     <td><?= $i ?></td>
                     <td>
-                        <div class="sw-name"><?= h(CREDIT_COMPONENTS[$name]['label']) ?></div>
+                        <div class="fw-700 text-dark"><?= h(CREDIT_COMPONENTS[$name]['label']) ?></div>
                         <div class="sw-help"><?= h(SCORE_WEIGHT_HELP[$name] ?? '') ?></div>
                         <div class="sw-key"><?= h($name) ?></div>
                     </td>
@@ -203,7 +178,7 @@ if ($state['missing']) {
                     </div>
                 <?php endforeach; ?>
                 <div class="sw-total" id="swTotal"><span>Total</span><span id="swTotalValue">100%</span></div>
-                <div class="sw-form-error" id="swError" hidden></div>
+                <div class="text-danger fs-sm mt-2" id="swError" hidden></div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-ghost" data-sw-close>Cancel</button>

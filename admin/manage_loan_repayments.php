@@ -139,18 +139,18 @@ $result = $conn->query($sql);
                                             <button
                                                 type="button"
                                                 class="btn btn-sm bg-gradient-danger mb-0"
-                                                data-bs-toggle="modal"
-                                                data-bs-target="#rejectModal<?= (int)$row['id'] ?>"
+                                                data-rr-open="rejectModal<?= (int)$row['id'] ?>"
                                             >
                                                 Reject
                                             </button>
 
-                                            <div class="modal fade" id="rejectModal<?= (int)$row['id'] ?>" tabindex="-1">
-                                                <div class="modal-dialog">
-                                                    <form class="modal-content" action="approve_loan_repayment.php" method="POST">
+                                            <div class="modal-overlay rr-modal" id="rejectModal<?= (int)$row['id'] ?>" aria-hidden="true">
+                                                <div class="modal-box sm text-start" role="dialog" aria-modal="true" aria-labelledby="rejectModalTitle<?= (int)$row['id'] ?>">
+                                                    <form action="approve_loan_repayment.php" method="POST">
                                                         <div class="modal-header">
-                                                            <h5 class="modal-title">Reject Repayment Request</h5>
-                                                            <button type="button" class="btn-close text-dark" data-bs-dismiss="modal"></button>
+                                                            <div class="modal-title"><div class="modal-ico"><i class="fas fa-times-circle"></i></div>
+                                                                <span class="modal-title-text" id="rejectModalTitle<?= (int)$row['id'] ?>">Reject Repayment Request</span></div>
+                                                            <button type="button" class="modal-close" data-rr-close aria-label="Close"><i class="fas fa-times"></i></button>
                                                         </div>
                                                         <div class="modal-body">
                                                             <input type="hidden" name="request_id" value="<?= (int)$row['id'] ?>">
@@ -160,7 +160,7 @@ $result = $conn->query($sql);
                                                             <textarea name="review_notes" class="form-control" rows="4" required></textarea>
                                                         </div>
                                                         <div class="modal-footer">
-                                                            <button type="button" class="btn bg-gradient-secondary" data-bs-dismiss="modal">Close</button>
+                                                            <button type="button" class="btn btn-ghost" data-rr-close>Close</button>
                                                             <button type="submit" class="btn bg-gradient-danger">Reject</button>
                                                         </div>
                                                     </form>
@@ -181,5 +181,29 @@ $result = $conn->query($sql);
         </div>
     </div>
 </div>
+
+<script>
+(function () {
+    function openModal(id) {
+        var m = document.getElementById(id);
+        if (!m) return;
+        if (window.Modal) { Modal.open(id); } else { m.classList.add('open'); }
+        m.setAttribute('aria-hidden', 'false');
+    }
+    function closeModal(m) {
+        if (window.Modal) { Modal.close(m.id); } else { m.classList.remove('open'); }
+        m.setAttribute('aria-hidden', 'true');
+    }
+    document.addEventListener('click', function (e) {
+        var t = e.target.closest('[data-rr-open]');
+        if (t) { openModal(t.getAttribute('data-rr-open')); return; }
+        var modal = e.target.closest('.rr-modal');
+        if (modal && (e.target === modal || e.target.closest('[data-rr-close]'))) closeModal(modal);
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') document.querySelectorAll('.rr-modal.open').forEach(closeModal);
+    });
+})();
+</script>
 
 <?php require "footer.php"; ?>
