@@ -599,16 +599,11 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
         if (usesProduct) {
             var chosenProduct = JSON.parse(productOption.getAttribute('data-product'));
             var chosenAmount = parseFloat(amount.value) || 0;
-            var productMax = chosenProduct.maximum_amount;
-
-            if (
-                chosenAmount < 10000 ||
-                (productMax > 0 && chosenAmount > productMax)
-            ) {
+            // Admins may give any amount from 10,000, outside the product's limits too.
+            if (chosenAmount < 10000) {
                 messageBox.className = 'alert alert-danger';
-                messageBox.textContent = chosenProduct.name + ' allows UGX '
-                    + Number(10000).toLocaleString()
-                    + (productMax > 0 ? ' to UGX ' + Number(productMax).toLocaleString() : ' or more') + '.';
+                messageBox.textContent = 'The amount must be at least UGX '
+                    + Number(10000).toLocaleString() + '.';
                 messageBox.style.display = 'block';
 
                 amount.focus();
@@ -990,11 +985,10 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
                         rateDisplay.value = (+p.interest_rate.toFixed(2)) + '% per month (' + p.interest_type + ')';
                         help.textContent = p.term_label + ', ' + p.repayment_frequency + ' repayments, processing fee UGX '
                             + Number(p.processing_fee).toLocaleString() + ', ' + p.penalty_note + '. Amount: UGX '
-                            + Number(10000).toLocaleString()
-                            + (p.maximum_amount > 0 ? ' to UGX ' + Number(p.maximum_amount).toLocaleString() : ' or more') + '.';
+                            + Number(10000).toLocaleString() + ' or more.';
                         var amount = form.querySelector('[name=amount]');
-                        amount.min = 10000; // staff may give less than the product minimum
-                        if (p.maximum_amount > 0) { amount.max = p.maximum_amount; } else { amount.removeAttribute('max'); }
+                        amount.min = 10000; // admins may go outside the product's limits
+                        amount.removeAttribute('max');
                     "
                 >
                     <option value="">Select a loan product</option>

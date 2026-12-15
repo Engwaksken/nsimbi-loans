@@ -265,12 +265,10 @@ check('client loan: products to choose from, new offer on change', ($byId[21]['m
     && array_column($byId[21]['products'] ?? [], 'name') === ['Three months'], $byId[21] ?? $r);
 $r = call('bo_edit_loan', ['loan_id' => 21, 'amount' => '5,000'], $admin);
 check('too small refused', $r['code'] === 409 && str_contains($r['body']['message'] ?? '', '10,000'), $r);
-$r = call('bo_edit_loan', ['loan_id' => 21, 'amount' => '2,000,000'], $admin);
-check('over the product maximum refused', $r['code'] === 409 && str_contains($r['body']['message'] ?? '', 'at most'), $r);
-$r = call('bo_edit_loan', ['loan_id' => 21, 'amount' => '380,000', 'reason' => 'Smaller stock order', 'note' => 'Agreed by phone'], $admin);
+$r = call('bo_edit_loan', ['loan_id' => 21, 'amount' => '1,200,000', 'reason' => 'Smaller stock order', 'note' => 'Agreed by phone'], $admin);
 $loan = loan_row($db, 21);
-check('offer changed: client asked again', $r['code'] === 200 && ($r['body']['data']['offered'] ?? null) === true && $loan['status'] === 'OFFERED'
-    && (float)$loan['offer_amount'] === 380000.0 && $loan['notes'] === 'Smaller stock order', [$r, $loan]);
+check('offer above the product maximum: client asked again', $r['code'] === 200 && ($r['body']['data']['offered'] ?? null) === true && $loan['status'] === 'OFFERED'
+    && (float)$loan['offer_amount'] === 1200000.0 && $loan['notes'] === 'Smaller stock order', [$r, $loan]);
 check('edit audited', (int)$db->query("SELECT COUNT(*) FROM loan_audit_trail WHERE loan_id = 21 AND action = 'loan_edited'")->fetch_row()[0] === 1);
 $r = call('bo_edit_loan', ['loan_id' => 52, 'amount' => '120,000'], $admin);
 $loan = loan_row($db, 52);

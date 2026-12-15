@@ -1511,7 +1511,6 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                                 $ninDone = !empty($loan['assess_nin_verified_at']);
                                 $product = loan_product_get($conn, (int)($loan['loan_product_id'] ?? 0));
                                 $offerMin = LOAN_STAFF_MINIMUM_AMOUNT;
-                                $offerMax = $product ? $product['maximum_amount'] : 0.0;
                                 $outside = static fn(float $a): bool => $product !== null && loan_staff_amount_error($product, $a) !== '';
                             ?>
                             <?php if ($product): ?>
@@ -1522,7 +1521,7 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                                     <?= h((string)($loan['repayment_frequency'] ?? 'monthly')) ?> repayments,
                                     fee <?= money($product['processing_fee']) ?>,
                                     penalty <?= h(rtrim(rtrim(number_format((float)($loan['penalty_rate'] ?? 0), 2), '0'), '.')) ?>% / 30 days late.
-                                    <div class="text-muted fs-xs">Offer between <?= money($offerMin) ?> and <?= $offerMax > 0 ? money($offerMax) : 'any amount' ?>.</div>
+                                    <div class="text-muted fs-xs">Clients may request <?= money(max(10000.0, $product['minimum_amount'])) ?><?= $product['maximum_amount'] > 0 ? ' to ' . money($product['maximum_amount']) : ' or more' ?>; you may offer any amount from <?= money($offerMin) ?>.</div>
                                 </div>
                             <?php elseif (!empty($loan['loan_product_name'])): ?>
                                 <div class="fs-sm mb-2 text-warning">Product "<?= h($loan['loan_product_name']) ?>" no longer exists; the terms saved on the loan are used.</div>
@@ -1532,11 +1531,11 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                             <label class="form-label fs-sm">Amount to offer <span class="text-muted">(term: <?= h($termLabel) ?>)</span></label>
                             <div class="mb-2">
                                 <label class="d-block fs-sm"><input type="radio" name="offer_choice" value="requested" <?= $outside($reqAmount) ? 'disabled' : 'checked' ?>
-                                    data-amount="<?= (int)$reqAmount ?>"> Applicant's request: <strong><?= money($reqAmount) ?></strong><?= $outside($reqAmount) ? ' <span class="text-danger fs-xs">outside product limits</span>' : '' ?></label>
+                                    data-amount="<?= (int)$reqAmount ?>"> Applicant's request: <strong><?= money($reqAmount) ?></strong><?= $outside($reqAmount) ? ' <span class="text-danger fs-xs">below UGX 10,000</span>' : '' ?></label>
                                 <label class="d-block fs-sm"><input type="radio" name="offer_choice" value="system"
-                                    data-amount="<?= (int)$sysAmount ?>" <?= $sysAmount <= 0 || $outside($sysAmount) ? 'disabled' : '' ?>> System-calculated: <strong><?= money($sysAmount) ?></strong><?= $sysAmount > 0 && $outside($sysAmount) ? ' <span class="text-danger fs-xs">outside product limits</span>' : '' ?></label>
+                                    data-amount="<?= (int)$sysAmount ?>" <?= $sysAmount <= 0 || $outside($sysAmount) ? 'disabled' : '' ?>> System-calculated: <strong><?= money($sysAmount) ?></strong><?= $sysAmount > 0 && $outside($sysAmount) ? ' <span class="text-danger fs-xs">below UGX 10,000</span>' : '' ?></label>
                                 <label class="d-block fs-sm"><input type="radio" name="offer_choice" value="custom" <?= $outside($reqAmount) ? 'checked' : '' ?>> Custom amount:</label>
-                                <input type="number" name="custom_amount" class="form-control form-control-sm mt-1" min="<?= (int)$offerMin ?>" <?= $offerMax > 0 ? 'max="' . (int)$offerMax . '"' : '' ?> step="1000"
+                                <input type="number" name="custom_amount" class="form-control form-control-sm mt-1" min="<?= (int)$offerMin ?>" step="1000"
                                        placeholder="e.g. 300000" style="max-width:220px">
                             </div>
                             <div class="fs-xs text-muted mb-3">

@@ -197,17 +197,14 @@ const LOAN_STAFF_MINIMUM_AMOUNT = 10000.0;
 
 /**
  * Like loan_product_amount_error(), for an amount staff choose (a custom
- * offer, a loan added or edited by an admin): the product's minimum and the
- * client minimum in Loan Settings only bind what clients ask for, so staff
- * can give a smaller amount. The product's maximum still applies.
+ * offer, a loan added or edited by an admin): the product's minimum and
+ * maximum and the client minimum in Loan Settings only bind what clients ask
+ * for, so staff can give any amount from LOAN_STAFF_MINIMUM_AMOUNT up.
  */
 function loan_staff_amount_error(array $product, float $amount): string
 {
     if ($amount < LOAN_STAFF_MINIMUM_AMOUNT) {
         return 'The amount must be at least ' . loan_money(LOAN_STAFF_MINIMUM_AMOUNT) . '.';
-    }
-    if ($product['maximum_amount'] > 0 && $amount > $product['maximum_amount']) {
-        return $product['name'] . ' allows at most ' . loan_money($product['maximum_amount']) . '.';
     }
     return '';
 }
