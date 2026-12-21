@@ -10,15 +10,21 @@ function e($v) {
 }
 
 function role_name($role) {
-    return ((int)$role === 1) ? 'Admin' : (((int)$role === 2) ? 'Loan Officer' : 'Unknown Role');
+    return [1 => 'Admin', 2 => 'Loan Officer', 5 => 'Accountant (old role 5)', 6 => 'Accountant'][(int)$role] ?? 'Unknown Role';
 }
+
+// Staff accounts: admins (1), loan officers (2), accountants (6), plus accounts
+// left on role 5 from when 5 was wrongly used for accountants. Role 5 is now
+// startups, so a role-5 account with no startup is a stranded accountant: it
+// cannot sign in to the admin area or get disbursement emails until it is 6.
+$staffWhere = "(role IN (1,2,6) OR (role = 5 AND NOT EXISTS (SELECT 1 FROM startups s WHERE s.startup_id = user.id)))";
 
 $search = trim($_GET['q'] ?? '');
 $page = max(1, (int)($_GET['page'] ?? 1));
 $limit = 10;
 $offset = ($page - 1) * $limit;
 
-$where = "WHERE role IN (1,2,6)";
+$where = "WHERE $staffWhere";
 $params = [];
 $types = "";
 
@@ -69,10 +75,12 @@ $stats = $conn->query("
         COUNT(*) AS total_users,
         SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END) AS active_users,
         SUM(CASE WHEN status != 1 THEN 1 ELSE 0 END) AS blocked_users,
-        SUM(CASE WHEN role = 1 THEN 1 ELSE 0 END) AS admins
+        SUM(CASE WHEN role = 1 THEN 1 ELSE 0 END) AS admins,
+        SUM(CASE WHEN role = 5 THEN 1 ELSE 0 END) AS stranded
     FROM user
-    WHERE role IN (1,2,6)
+    WHERE $staffWhere
 ")->fetch_assoc();
+$stranded = (int)($stats['stranded'] ?? 0);
 ?>
 
 <div class="page-header">
@@ -91,6 +99,14 @@ $stats = $conn->query("
         </button>
     </div>
 </div>
+
+<?php if ($stranded > 0): ?>
+<div class="alert alert-warning">
+    <?= $stranded ?> account<?= $stranded === 1 ? ' is' : 's are' ?> on the old accountant role 5.
+    Role 5 is for startups, so <?= $stranded === 1 ? 'it' : 'they' ?> cannot open the admin area or get disbursement emails.
+    Press <strong>Make Accountant</strong> on <?= $stranded === 1 ? 'it' : 'each one' ?> to move <?= $stranded === 1 ? 'it' : 'them' ?> to role 6.
+</div>
+<?php endif; ?>
 
 <div class="stats-grid clients-stats-grid">
     <div class="stat-card c-blue">
@@ -194,7 +210,7 @@ $stats = $conn->query("
 
                                 <td class="td-dark"><?= e($u['username'] ?? '-') ?></td>
 
-                                <td><span class="badge badge-primary"><?= e(role_name($u['role'])) ?></span></td>
+                                <td><span class="badge <?= (int)$u['role'] === 5 ? 'badge-warning' : 'badge-primary' ?>"><?= e(role_name($u['role'])) ?></span></td>
 
                                 <td><?= e($u['email'] ?? '-') ?></td>
 
@@ -210,6 +226,11 @@ $stats = $conn->query("
 
                                 <td>
                                     <div class="action-buttons">
+                                        <?php if ((int)$u['role'] === 5): ?>
+                                        <button type="button" class="btn btn-success btn-sm" onclick="makeAccountant(<?= $userId ?>)">
+                                            <i class="fas fa-user-tie"></i> Make Accountant
+                                        </button>
+                                        <?php endif; ?>
                                         <button type="button" class="btn btn-info btn-icon-sm" onclick="openViewUserModal(<?= $userId ?>)">
                                             <i class="fas fa-eye"></i>
                                         </button>
@@ -352,6 +373,24 @@ async function toggleUserStatus(userId) {
         });
 
         if (!data.success) throw new Error(data.message || 'Status update failed.');
+
+        Toast.success(data.message);
+        setTimeout(() => window.location.reload(), 700);
+    } catch (error) {
+        Toast.error(error.message);
+    }
+}
+
+async function makeAccountant(userId) {
+    if (!(await Popup.confirm('Move this account to the Accountant role (6)? It will then be able to open the admin area and get disbursement emails.'))) return;
+
+    try {
+        const data = await postJson(USER_PROCESS_URL, {
+            action: 'make_accountant',
+            user_id: userId
+        });
+
+        if (!data.success) throw new Error(data.message || 'Role change failed.');
 
         Toast.success(data.message);
         setTimeout(() => window.location.reload(), 700);

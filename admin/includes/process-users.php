@@ -48,6 +48,7 @@ function role_name($role) {
     return match ((int)$role) {
         1 => 'Admin',
         2 => 'Loan Officer',
+        5 => 'Accountant (old role 5)',
         6 => 'Accountant',
         default => 'Unknown Role',
     };
@@ -82,12 +83,16 @@ function deny_html_if_needed() {
     }
 }
 
+// Staff accounts, plus role-5 accounts with no startup: accountants left on
+// the old role 5 (role 5 is startups now). See admin/users.php.
+const STAFF_USER_SQL = "(role IN (1,2,6) OR (role = 5 AND NOT EXISTS (SELECT 1 FROM startups s WHERE s.startup_id = user.id)))";
+
 function fetch_user($conn, $userId) {
     $stmt = $conn->prepare("
         SELECT id, fname, lname, username, email, role, status, datetime
         FROM user
         WHERE id = ?
-        AND role IN (1,2,6)
+        AND " . STAFF_USER_SQL . "
         LIMIT 1
     ");
 
@@ -376,6 +381,41 @@ if ($action === 'create') {
         json_response(true, 'User created successfully.');
     } catch (Throwable $e) {
         json_response(false, 'Create failed: ' . $e->getMessage());
+    }
+}
+
+/* MAKE ACCOUNTANT: move a stranded role-5 account to role 6 */
+if ($action === 'make_accountant') {
+    if ((int)($_SESSION['role'] ?? 0) !== 1) {
+        json_response(false, 'Only admins can change roles.');
+    }
+
+    try {
+        $userId = (int)($_POST['user_id'] ?? 0);
+        $user = fetch_user($conn, $userId);
+
+        if (!$user || (int)$user['role'] !== 5) {
+            json_response(false, 'This account is not on the old accountant role 5.');
+        }
+
+        // Re-check the startup link in the UPDATE itself so a startup is never moved.
+        $stmt = $conn->prepare("
+            UPDATE user SET role = 6
+            WHERE id = ? AND role = 5
+            AND NOT EXISTS (SELECT 1 FROM startups s WHERE s.startup_id = user.id)
+        ");
+        $stmt->bind_param("i", $userId);
+        $stmt->execute();
+        $changed = $stmt->affected_rows;
+        $stmt->close();
+
+        if ($changed !== 1) {
+            json_response(false, 'Role not changed: this account belongs to a startup.');
+        }
+
+        json_response(true, trim($user['fname'] . ' ' . $user['lname']) . ' is now an Accountant and will get disbursement emails.');
+    } catch (Throwable $e) {
+        json_response(false, 'Role change failed: ' . $e->getMessage());
     }
 }
 
