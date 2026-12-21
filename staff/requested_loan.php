@@ -36,6 +36,11 @@ $application_text_error = loan_application_text_error($application_text);
 if ($application_text_error !== '') {
     redirect_with_message($application_text_error);
 }
+$existing_loans = loan_existing_loans_answer($_POST['has_existing_loans'] ?? '', $_POST['existing_loans_details'] ?? '');
+$existing_loans_error = loan_existing_loans_error($existing_loans);
+if ($existing_loans_error !== '') {
+    redirect_with_message($existing_loans_error);
+}
 loan_offers_ensure_schema($conn);
 
 // Staff loans are priced by a loan product available to Staff.
@@ -101,6 +106,7 @@ if ($stmt->execute()) {
         $conn,
         loan_product_request_columns($product, $amount) + ['requested_amount' => ['d', $amount]]
             + loan_application_text_columns($application_text)
+            + loan_existing_loans_columns($existing_loans)
     );
     if ($names) {
         $terms_stmt = $conn->prepare('UPDATE loan SET ' . implode(' = ?, ', $names) . ' = ? WHERE id = ?');

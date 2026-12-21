@@ -188,7 +188,9 @@ function startup_get(mysqli $conn, array $input): void
 /**
  * New PENDING loan request, as startups/new-application.php.
  * Input: amount, months, loan_type, financing_party, notes (reason for the loan),
- * expected_impact (both required),
+ * expected_impact (both required), has_existing_loans (yes|no) and
+ * existing_loans_details (needed for yes; the question is required once sent,
+ * app versions without it store "Not asked"),
  * attachments: [{file_base64, file_name}] (up to 5; needed for LPO and asset financing).
  */
 function startup_request_loan(mysqli $conn, array $input): void
@@ -220,6 +222,14 @@ function startup_request_loan(mysqli $conn, array $input): void
         if ($text['impact'] === '') {
             $errors['expected_impact'] = 'Please tell us the growth or impact you expect from the loan.';
         }
+        $existingLoans = null;
+        if (array_key_exists('has_existing_loans', $input)) {
+            $existingLoans = loan_existing_loans_answer($input['has_existing_loans'], $input['existing_loans_details'] ?? '');
+            $existingError = loan_existing_loans_error($existingLoans);
+            if ($existingError !== '') {
+                $errors[$existingLoans['has'] === '' ? 'has_existing_loans' : 'existing_loans_details'] = $existingError;
+            }
+        }
         $raw = is_array($input['attachments'] ?? null) ? $input['attachments'] : [];
         if (count($raw) > LOAN_ATTACHMENT_MAX_FILES) {
             $errors['attachments'] = 'Attach up to ' . LOAN_ATTACHMENT_MAX_FILES . ' files.';
@@ -250,7 +260,8 @@ function startup_request_loan(mysqli $conn, array $input): void
             mb_substr(trim((string)($input['financing_party'] ?? '')), 0, 190, 'UTF-8'),
             $text['reason'],
             $files,
-            $text['impact']
+            $text['impact'],
+            $existingLoans
         );
         respond(['status' => 'success', 'message' => 'Your application was sent. We will review it and contact you.', 'data' => ['loan_id' => $loanId]], 201);
     });

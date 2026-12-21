@@ -945,6 +945,23 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                             <div class="form-help">If the loan is approved, what do you expect to achieve with it?</div>
                         </div>
 
+                        <div class="form-group">
+                            <label for="has_existing_loans" class="form-label"><?= esc(LOAN_EXISTING_LOANS_QUESTION); ?></label>
+                            <select class="form-select" id="has_existing_loans" name="has_existing_loans" data-existing-loans-box="existing_loans_box" required>
+                                <option value="">Choose</option>
+                                <option value="no">No</option>
+                                <option value="yes">Yes</option>
+                            </select>
+                            <div class="form-help"><?= esc(LOAN_EXISTING_LOANS_HINT); ?></div>
+                        </div>
+
+                        <div class="form-group" id="existing_loans_box" hidden>
+                            <label for="existing_loans_details" class="form-label">About your other loans</label>
+                            <textarea class="form-control" id="existing_loans_details" name="existing_loans_details" rows="3" maxlength="1000"
+                                      placeholder="e.g. Centenary Bank, UGX 2,000,000 left, paying UGX 250,000 a month"></textarea>
+                            <div class="form-help"><?= esc(LOAN_EXISTING_LOANS_DETAILS_HINT); ?></div>
+                        </div>
+
                         <div class="lr-section"><i class="fas fa-wallet"></i> Receive money via</div>
 
                         <div class="lr-methods">
@@ -1108,6 +1125,8 @@ if (file_exists(__DIR__ . '/services_check.php')) {
         if (productError) { e.preventDefault(); return showError(productError, amountInput); }
         if (!$id('loan_reason').value.trim()) { e.preventDefault(); return showError('Please tell us the reason for the loan.', $id('loan_reason')); }
         if (!$id('expected_impact').value.trim()) { e.preventDefault(); return showError('Please tell us the growth or impact you expect from the loan.', $id('expected_impact')); }
+        if (!$id('has_existing_loans').value) { e.preventDefault(); return showError('Please tell us if you have any other loans right now.', $id('has_existing_loans')); }
+        if ($id('has_existing_loans').value === 'yes' && !$id('existing_loans_details').value.trim()) { e.preventDefault(); return showError('Please tell us about your other loans: who you owe, how much is left and what you pay each month.', $id('existing_loans_details')); }
         if (m === 'Mobile Money' && !$id('phone').value.trim()) { e.preventDefault(); return showError('Please enter your Mobile Money number.', $id('phone')); }
         if (m === 'Bank Transfer') {
             if (!$id('bank_name').value.trim()) { e.preventDefault(); return showError('Please enter your bank name.', $id('bank_name')); }
@@ -1219,6 +1238,23 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                             <label class="form-label" for="edit_expected_impact">Expected growth or impact</label>
                             <textarea class="form-control" id="edit_expected_impact" name="expected_impact" rows="3" maxlength="1000" required
                                       placeholder="If the loan is approved, what do you expect to achieve with it?"></textarea>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="edit_has_existing_loans" class="form-label"><?= esc(LOAN_EXISTING_LOANS_QUESTION); ?></label>
+                            <select class="form-select" id="edit_has_existing_loans" name="has_existing_loans" data-existing-loans-box="edit_existing_loans_box" required>
+                                <option value="">Choose</option>
+                                <option value="no">No</option>
+                                <option value="yes">Yes</option>
+                            </select>
+                            <div class="form-help"><?= esc(LOAN_EXISTING_LOANS_HINT); ?></div>
+                        </div>
+
+                        <div class="form-group" id="edit_existing_loans_box" hidden>
+                            <label for="edit_existing_loans_details" class="form-label">About your other loans</label>
+                            <textarea class="form-control" id="edit_existing_loans_details" name="existing_loans_details" rows="3" maxlength="1000"
+                                      placeholder="e.g. Centenary Bank, UGX 2,000,000 left, paying UGX 250,000 a month"></textarea>
+                            <div class="form-help"><?= esc(LOAN_EXISTING_LOANS_DETAILS_HINT); ?></div>
                         </div>
                     </div>
 
@@ -1580,6 +1616,9 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                 document.getElementById('edit_bank_account').value = loan.bank_account || '';
                 document.getElementById('edit_loan_reason').value = loan.notes || '';
                 document.getElementById('edit_expected_impact').value = loan.expected_impact || '';
+                document.getElementById('edit_has_existing_loans').value = loan.has_existing_loans || '';
+                document.getElementById('edit_existing_loans_details').value = loan.existing_loans_details || '';
+                document.getElementById('edit_has_existing_loans').dispatchEvent(new Event('change'));
 
                 const amountInput = document.getElementById('edit_amount');
                 amountInput.value = String(parseFloat(loan.amount) || 0);
@@ -1705,6 +1744,7 @@ if (file_exists(__DIR__ . '/services_check.php')) {
     };
 })();
 </script>
+<?= loan_existing_loans_script(); ?>
 <?php if ($open_request): ?>
 <script>
 document.addEventListener('DOMContentLoaded', function () {

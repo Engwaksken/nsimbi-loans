@@ -19,6 +19,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/upload_files.php';
 require_once __DIR__ . '/loan_workflow.php';
 require_once __DIR__ . '/organisations.php';
+require_once __DIR__ . '/loan_offers.php';
 
 const STARTUP_LOAN_MIN_MONTHS = 1;
 const STARTUP_LOAN_MAX_MONTHS = 36;
@@ -318,7 +319,8 @@ function startup_loan_request(
     string $financingParty,
     string $notes,
     array $files,
-    string $expectedImpact = ''
+    string $expectedImpact = '',
+    ?array $existingLoans = null
 ): int {
     if ($amount < 1000) {
         throw new DomainException('The loan amount must be at least UGX 1,000.');
@@ -331,6 +333,9 @@ function startup_loan_request(
     }
 
     loan_financing_ensure_schema($conn);
+    if ($existingLoans !== null) {
+        loan_offers_ensure_schema($conn); // adds has_existing_loans / existing_loans_details
+    }
 
     $rate = startup_loan_rate($months);
     $interest = round($amount * $rate / 100, 2);
@@ -367,6 +372,23 @@ function startup_loan_request(
         $stmt->execute();
         $loanId = (int)$stmt->insert_id;
         $stmt->close();
+
+        if ($existingLoans !== null) {
+            $answer = [];
+            foreach (loan_existing_loans_columns($existingLoans) as $col => [$type, $value]) {
+                if (loan_table_has_column($conn, 'loan', $col)) {
+                    $answer[$col] = $value;
+                }
+            }
+            if ($answer) {
+                $stmt = $conn->prepare('UPDATE loan SET ' . implode(' = ?, ', array_keys($answer)) . ' = ? WHERE id = ?');
+                $values = array_values($answer);
+                $values[] = $loanId;
+                $stmt->bind_param(str_repeat('s', count($answer)) . 'i', ...$values);
+                $stmt->execute();
+                $stmt->close();
+            }
+        }
 
         $written = loan_attachments_save($conn, $loanId, $files, $userId);
         loan_finalize_new_request($conn, $loanId, 'startup');

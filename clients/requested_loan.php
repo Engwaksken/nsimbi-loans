@@ -88,6 +88,7 @@ $bank_name    = clean_text($_POST['bank_name'] ?? '');
 $bank_account = clean_text($_POST['bank_account'] ?? '');
 $collateral_description = clean_text($_POST['collateral_description'] ?? '');
 $application_text = loan_application_text($_POST['loan_reason'] ?? '', $_POST['expected_impact'] ?? '');
+$existing_loans = loan_existing_loans_answer($_POST['has_existing_loans'] ?? '', $_POST['existing_loans_details'] ?? '');
 
 if ($amount <= 0) {
     redirect_with_message("Please enter a valid loan amount.");
@@ -96,6 +97,11 @@ if ($amount <= 0) {
 $application_text_error = loan_application_text_error($application_text);
 if ($application_text_error !== '') {
     redirect_with_message($application_text_error);
+}
+
+$existing_loans_error = loan_existing_loans_error($existing_loans);
+if ($existing_loans_error !== '') {
+    redirect_with_message($existing_loans_error);
 }
 
 if (!in_array($loan_method, ['Mobile Money', 'Bank Transfer'], true)) {
@@ -259,7 +265,7 @@ try {
     $values  = [$amount, $client_id, $status, $loan_method];
 
     // Product terms and figures, plus optional columns, when present in this database.
-    $optional = loan_product_request_columns($product, $amount) + loan_application_text_columns($application_text) + [
+    $optional = loan_product_request_columns($product, $amount) + loan_application_text_columns($application_text) + loan_existing_loans_columns($existing_loans) + [
         'requested_amount'       => ['d', $amount],
         'phone'                  => ['s', $phone],
         'bank_name'              => ['s', $bank_name],

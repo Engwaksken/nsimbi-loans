@@ -388,6 +388,21 @@ $staff_products = loan_products_for_client($conn, 'staff');
                                     <textarea class="form-control" id="expected_impact" name="expected_impact" rows="3" maxlength="1000" required
                                               placeholder="If the loan is approved, what do you expect to achieve with it?"></textarea>
                                 </div>
+                                <div class="col-12">
+                                    <label for="has_existing_loans" class="form-label"><?= htmlspecialchars(LOAN_EXISTING_LOANS_QUESTION) ?></label>
+                                    <select class="form-select" id="has_existing_loans" name="has_existing_loans" data-existing-loans-box="existing_loans_box" required>
+                                        <option value="">Choose</option>
+                                        <option value="no">No</option>
+                                        <option value="yes">Yes</option>
+                                    </select>
+                                    <div class="form-text"><?= htmlspecialchars(LOAN_EXISTING_LOANS_HINT) ?></div>
+                                </div>
+                                <div class="col-12" id="existing_loans_box" hidden>
+                                    <label for="existing_loans_details" class="form-label">About Your Other Loans</label>
+                                    <textarea class="form-control" id="existing_loans_details" name="existing_loans_details" rows="3" maxlength="1000"
+                                              placeholder="e.g. Centenary Bank, UGX 2,000,000 left, paying UGX 250,000 a month"></textarea>
+                                    <div class="form-text"><?= htmlspecialchars(LOAN_EXISTING_LOANS_DETAILS_HINT) ?></div>
+                                </div>
                             </div>
 
                             <div class="alert alert-info mt-4">
@@ -508,4 +523,5 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 </script>
 
+<?= loan_existing_loans_script() ?>
 <?php require "footer.php"; ?>

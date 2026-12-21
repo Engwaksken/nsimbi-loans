@@ -1129,6 +1129,7 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
             <?php
             $loanReason = trim((string)($loan['notes'] ?? ''));
             $loanImpact = trim((string)($loan['expected_impact'] ?? ''));
+            $loanOtherLoans = loan_existing_loans_html($loan);
             ?>
             <div class="review-purpose">
                 <div>
@@ -1138,6 +1139,10 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                 <div>
                     <div class="rs-label"><i class="fas fa-chart-line"></i> Expected growth or impact</div>
                     <div class="rp-text<?= $loanImpact === '' ? ' rp-empty' : '' ?>"><?= $loanImpact !== '' ? nl2br(h($loanImpact)) : 'Not given' ?></div>
+                </div>
+                <div>
+                    <div class="rs-label"><i class="fas fa-hand-holding-usd"></i> Other loans right now</div>
+                    <div class="rp-text<?= $loanOtherLoans === '' ? ' rp-empty' : '' ?>"><?= $loanOtherLoans !== '' ? $loanOtherLoans : 'Not asked' ?></div>
                 </div>
             </div>
             <?php if ($status === 'INFO_PROVIDED'): ?>

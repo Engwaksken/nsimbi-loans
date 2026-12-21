@@ -123,7 +123,7 @@ const CREDIT_EVIDENCE_TYPES = [
         'hint'   => 'Trading licence, URSB certificate, TIN certificate, permits, sales book, receipts or a business bank statement.',
         'income' => true,
         'field'  => 'businessRecords',
-        'rubric' => 'First set business_document_kind. For a licence, certificate or permit: 9-10 = genuine-looking, current, in the client\'s or business name; 5-6 = expired or in another name; 0-2 = unreadable or doubtful; give registration_number, issue_date and expiry_date. For sales records or a bank statement score the business performance: 9-10 = several months of consistent records with sales clearly above expenses, 7-8 = regular sales with a profit, 5-6 = roughly break-even, 3-4 = sparse or loss-making, 0-2 = unreadable; average_monthly_income = average monthly sales (money in), not profit. For licences and certificates average_monthly_income is 0.',
+        'rubric' => 'First set business_document_kind. For a licence, certificate or permit: 9-10 = genuine-looking, current, in the client\'s or business name; 5-6 = expired or in another name; 0-2 = unreadable or doubtful; give registration_number, issue_date and expiry_date. Sales records means money that really came in and went out (sales book, receipts, till or POS records, bank statement); a budget, projection, forecast or business plan is NOT sales records. For sales records or a bank statement score the business performance: 9-10 = several months of consistent records with sales clearly above expenses, 7-8 = regular sales with a profit, 5-6 = roughly break-even, 3-4 = sparse or loss-making, 0-2 = unreadable; average_monthly_income = average monthly sales (money in), not profit. For licences and certificates average_monthly_income is 0.',
     ],
 ];
 
@@ -1266,6 +1266,7 @@ function credit_evidence_schema(): array
         'detected_type'          => ['type' => 'string', 'enum' => ['mobile_money', 'utility_bill', 'business_records', 'other']],
         'document_kind'          => $str,
         'matches_expected_type'  => ['type' => 'boolean'],
+        'is_plan_or_forecast'    => ['type' => 'boolean'],
         'account_holder_name'    => $str,
         'name_matches_client'    => ['type' => 'string', 'enum' => ['yes', 'no', 'unclear']],
         'period_start'           => $str,
@@ -1334,10 +1335,11 @@ function credit_evidence_prompts(string $docType, array $client): array
         $prompt = "This file was uploaded at registration. First decide what it is and set detected_type:\n"
             . "mobile_money (mobile money statement), utility_bill (water or electricity bill), business_records "
             . "(trading licence, URSB certificate, TIN certificate, permit, sales book, receipts, business bank statement) or other "
-            . "(ID, photo, land title, letter, anything else).\n"
+            . "(ID, photo, land title, letter, budget, projection, business plan, anything else).\n"
             . "matches_expected_type is true unless detected_type is other.\n\n" . $head
             . "Then fill every field. score is a number from 0 to 10 using the rubric for the detected type:\n" . $rubrics
-            . "- If detected_type is other, score must be 0.\n";
+            . "- If detected_type is other, score must be 0.\n"
+            . "- A budget, projection or plan is other, never business_records.\n";
     } else {
         $meta = CREDIT_EVIDENCE_TYPES[$docType];
         $prompt = "Expected document: {$meta['label']}. Set detected_type to what it really is.\n" . $head
@@ -1346,6 +1348,9 @@ function credit_evidence_prompts(string $docType, array $client): array
             . "- score: a number from 0 to 10. {$meta['rubric']}\n"
             . "- If matches_expected_type is false, score must be 0.\n";
     }
+    $prompt .= "- is_plan_or_forecast: true when the figures are planned, expected or estimated rather than money that really moved: "
+        . "a budget, cash-flow projection or forecast, business plan, feasibility study, quotation, proforma invoice, price list "
+        . "or a self-made table of estimates. A plan is not evidence of anything: then set matches_expected_type false and score 0.\n";
     $prompt .= "- name_matches_client: does the account holder / bill / licence name match the client or business name?\n"
         . "- For a utility bill: utility_kind, account_number exactly as printed (meter or customer account number), arrears_amount, "
         . "and bill_months with one entry per month shown (month as YYYY-MM, amount_due, amount_paid, paid_on_time = yes when paid by the due date with no arrears carried).\n"
@@ -1486,6 +1491,10 @@ function credit_evidence_auto_decide(mysqli $conn, int $id): string
     $data = credit_evidence_data($row);
     $label = CREDIT_EVIDENCE_TYPES[$row['doc_type']]['label'] ?? 'document';
 
+    if (!empty($data['is_plan_or_forecast'])) {
+        credit_evidence_reject($conn, $id, 0, "This looks like a budget, projection or plan. It shows expected figures, not money that really came in or went out, so it cannot count. Please upload a real {$label}.");
+        return 'rejected';
+    }
     if (array_key_exists('matches_expected_type', $data) && empty($data['matches_expected_type'])) {
         credit_evidence_reject($conn, $id, 0, "This does not look like a {$label}. Please upload a clear photo or PDF of the full {$label}.");
         return 'rejected';
@@ -1577,6 +1586,15 @@ function credit_evidence_analyze(mysqli $conn, int $id, ?string $bytes = null, ?
         [$system, $prompt] = credit_evidence_prompts($askType, $client);
         $result = ai_extract_document($conn, $system, $prompt, credit_evidence_schema(), $bytes, (string)$row['mime_type']);
         $data = $result['data'];
+
+        // A budget, projection or plan shows hopes, not history: it never scores.
+        if (!empty($data['is_plan_or_forecast'])) {
+            $data['matches_expected_type'] = false;
+            $data['score'] = 0;
+            if ($askType === 'auto') {
+                $data['detected_type'] = 'other';
+            }
+        }
 
         $docType = $askType;
         if ($askType === 'auto') {

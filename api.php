@@ -1467,6 +1467,7 @@ function requestLoan(mysqli $conn, array $user, array $input): void
         $input["loan_reason"] ?? $input["reason"] ?? $input["purpose"] ?? "",
         $input["expected_impact"] ?? ""
     );
+    $existing_loans = loan_existing_loans_answer($input["has_existing_loans"] ?? "", $input["existing_loans_details"] ?? "");
 
     if ($amount <= 0) {
         respond(["status" => "error", "message" => "Please enter the amount you want to borrow"], 422);
@@ -1481,6 +1482,14 @@ function requestLoan(mysqli $conn, array $user, array $input): void
             $textError = "Please update the app, or apply on our website: we now need the reason for the loan and the growth or impact you expect.";
         }
         respond(["status" => "error", "message" => $textError], 422);
+    }
+    // Required once the app asks it; app versions without the question send
+    // nothing and the loan shows "Not asked" to reviewers.
+    if (array_key_exists("has_existing_loans", $input)) {
+        $existingError = loan_existing_loans_error($existing_loans);
+        if ($existingError !== "") {
+            respond(["status" => "error", "message" => $existingError], 422);
+        }
     }
     // The product sets the period, interest, fee and penalty. Older app versions
     // send only a period: use the active product with that period.
@@ -1596,6 +1605,7 @@ function requestLoan(mysqli $conn, array $user, array $input): void
     [$names, $types, $values] = loan_product_existing_columns(
         $conn,
         loan_product_request_columns($product, $amount) + loan_application_text_columns($application_text)
+            + loan_existing_loans_columns($existing_loans)
     );
     $stmt = $conn->prepare("UPDATE loan SET " . implode(" = ?, ", $names) . " = ? WHERE id = ?");
     $types .= "i";

@@ -1236,6 +1236,43 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
                 required
             ></textarea>
         </div>
+
+        <div class="form-group">
+            <label class="form-label" for="loan_has_existing_loans">
+                Other Loans Right Now? <span class="text-danger">*</span>
+            </label>
+            <select
+                name="has_existing_loans"
+                id="loan_has_existing_loans"
+                class="form-select"
+                required
+                onchange="
+                    var box = this.form.querySelector('[data-existing-loans-details]');
+                    var yes = this.value === 'yes';
+                    box.hidden = !yes;
+                    box.querySelector('textarea').required = yes;
+                "
+            >
+                <option value="">Choose</option>
+                <option value="no">No</option>
+                <option value="yes">Yes</option>
+            </select>
+            <small class="form-help"><?= htmlspecialchars(LOAN_EXISTING_LOANS_HINT) ?></small>
+        </div>
+
+        <div class="form-group" style="grid-column:1/-1" data-existing-loans-details hidden>
+            <label class="form-label" for="loan_existing_loans_details">
+                About the Other Loans <span class="text-danger">*</span>
+            </label>
+            <textarea
+                name="existing_loans_details"
+                id="loan_existing_loans_details"
+                class="form-control"
+                rows="3"
+                maxlength="1000"
+                placeholder="Who the applicant owes, how much is left to pay and the monthly payment"
+            ></textarea>
+        </div>
     </div>
 
     <div class="d-flex gap-3 justify-end mt-4">

@@ -80,6 +80,9 @@ function loan_offers_ensure_schema(mysqli $conn): void
         // What the applicant writes on the application (see loan_application_text_columns()).
         'notes'             => 'ADD COLUMN notes TEXT NULL',
         'expected_impact'   => 'ADD COLUMN expected_impact TEXT NULL',
+        // Loans the applicant already has elsewhere (see loan_existing_loans_columns()).
+        'has_existing_loans'     => 'ADD COLUMN has_existing_loans VARCHAR(3) NULL',
+        'existing_loans_details' => 'ADD COLUMN existing_loans_details TEXT NULL',
     ];
     // Who the loan is for: customer, member, startup or organisation.
     $loanColumns['client_type'] = 'ADD COLUMN client_type VARCHAR(20) NULL';
@@ -197,6 +200,109 @@ function loan_application_text_columns(array $text): array
         'notes'           => ['s', $text['reason']],
         'expected_impact' => ['s', $text['impact']],
     ];
+}
+
+/* ---------------------------------------------------------------------------
+ | Loans the applicant already has (banks, SACCOs, VSLA, mobile loans, lenders)
+ * ------------------------------------------------------------------------- */
+
+const LOAN_EXISTING_LOANS_QUESTION = 'Do you have any other loans right now?';
+const LOAN_EXISTING_LOANS_HINT = 'Include banks, SACCOs, VSLA groups, mobile money loans and money lenders.';
+const LOAN_EXISTING_LOANS_DETAILS_HINT = 'If yes: who you owe, how much is left to pay and what you pay each month.';
+
+/**
+ * The answer from an application form: has = 'yes', 'no' or '' (not answered),
+ * details = the applicant's own description, kept only for 'yes'.
+ */
+function loan_existing_loans_answer(mixed $has, mixed $details): array
+{
+    $has = is_scalar($has) ? strtolower(trim((string)$has)) : '';
+    $has = match ($has) {
+        'yes', 'y', '1', 'true' => 'yes',
+        'no', 'n', '0', 'false' => 'no',
+        default => '',
+    };
+    $details = $has === 'yes' && is_scalar($details)
+        ? mb_substr(trim((string)$details), 0, LOAN_APPLICATION_TEXT_MAX, 'UTF-8')
+        : '';
+    return ['has' => $has, 'details' => $details];
+}
+
+/** The message to show when the answer is missing or incomplete, or ''. */
+function loan_existing_loans_error(array $answer): string
+{
+    if ($answer['has'] === '') {
+        return 'Please tell us if you have any other loans right now.';
+    }
+    if ($answer['has'] === 'yes' && $answer['details'] === '') {
+        return 'Please tell us about your other loans: who you owe, how much is left and what you pay each month.';
+    }
+    return '';
+}
+
+/** Insert/update columns. An unanswered question (older app versions) is stored as NULL. */
+function loan_existing_loans_columns(array $answer): array
+{
+    return [
+        'has_existing_loans'     => ['s', $answer['has'] !== '' ? $answer['has'] : null],
+        'existing_loans_details' => ['s', $answer['details'] !== '' ? $answer['details'] : null],
+    ];
+}
+
+/** Plain-text answer for reviewers: "Yes: ...", "No" or "Not asked". */
+function loan_existing_loans_text(array $loan): string
+{
+    $has = strtolower(trim((string)($loan['has_existing_loans'] ?? '')));
+    if ($has === 'yes') {
+        $details = trim((string)($loan['existing_loans_details'] ?? ''));
+        return 'Yes' . ($details !== '' ? ': ' . $details : '');
+    }
+    return $has === 'no' ? 'No' : 'Not asked';
+}
+
+/**
+ * <script> that shows the details box only when "Yes" is chosen. The select
+ * names its box with data-existing-loans-box="<box id>"; works for forms
+ * loaded later too. Print once per page.
+ */
+/** The answer as safe HTML: "<strong>Yes</strong>" and the details, "No", or '' when not asked. */
+function loan_existing_loans_html(array $loan): string
+{
+    $has = strtolower(trim((string)($loan['has_existing_loans'] ?? '')));
+    if ($has === 'no') {
+        return 'No';
+    }
+    if ($has !== 'yes') {
+        return '';
+    }
+    $details = trim((string)($loan['existing_loans_details'] ?? ''));
+    return '<strong>Yes</strong>' . ($details !== '' ? ': ' . nl2br(htmlspecialchars($details, ENT_QUOTES, 'UTF-8')) : '');
+}
+
+function loan_existing_loans_script(): string
+{
+    return <<<'HTML'
+<script>
+(function () {
+    if (window.__existingLoansToggle) return;
+    window.__existingLoansToggle = true;
+    function sync(select) {
+        var box = document.getElementById(select.getAttribute('data-existing-loans-box'));
+        if (!box) return;
+        var yes = select.value === 'yes';
+        box.hidden = !yes;
+        var text = box.querySelector('textarea');
+        if (text) text.required = yes;
+    }
+    document.addEventListener('change', function (e) {
+        if (e.target && e.target.matches && e.target.matches('select[data-existing-loans-box]')) sync(e.target);
+    });
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('select[data-existing-loans-box]').forEach(sync);
+    });
+})();
+</script>
+HTML;
 }
 
 function loan_offers_add_column(mysqli $conn, string $table, string $column, string $ddl): void

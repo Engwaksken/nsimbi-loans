@@ -192,6 +192,9 @@ function bo_pending_loans(mysqli $conn): void
             'max_amount' => 0.0, // admins may go above the product maximum
             'reason' => trim((string)($loan['notes'] ?? '')),
             'expected_impact' => trim((string)($loan['expected_impact'] ?? '')),
+            // 'yes', 'no' or '' (applied before the question was asked).
+            'has_existing_loans' => strtolower(trim((string)($loan['has_existing_loans'] ?? ''))),
+            'existing_loans_details' => trim((string)($loan['existing_loans_details'] ?? '')),
             'info_status' => (string)($loan['info_request_status'] ?? ''),
             'info_request' => trim((string)($loan['info_request_details'] ?? '')),
             'info_response' => trim((string)($loan['info_client_response'] ?? '')),

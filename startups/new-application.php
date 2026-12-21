@@ -18,6 +18,7 @@ $errors = [];
 $form = [
     'amount' => '', 'loan_period' => '', 'loan_type' => (string)($_GET['type'] ?? 'standard'),
     'financing_party' => '', 'notes' => '', 'expected_impact' => '',
+    'has_existing_loans' => '', 'existing_loans_details' => '',
 ];
 if (!isset($types[$form['loan_type']])) {
     $form['loan_type'] = 'standard';
@@ -35,6 +36,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Please tell us the reason for the loan.';
     } elseif ($form['expected_impact'] === '') {
         $errors[] = 'Please tell us the growth or impact you expect from the financing.';
+    } elseif (($existingLoansError = loan_existing_loans_error(loan_existing_loans_answer($form['has_existing_loans'], $form['existing_loans_details']))) !== '') {
+        $errors[] = $existingLoansError;
     } elseif (empty($_POST['confirm'])) {
         $errors[] = 'Please confirm that the information is correct.';
     } else {
@@ -50,7 +53,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 mb_substr($form['financing_party'], 0, 190, 'UTF-8'),
                 mb_substr($form['notes'], 0, 1000, 'UTF-8'),
                 $files,
-                mb_substr($form['expected_impact'], 0, 1000, 'UTF-8')
+                mb_substr($form['expected_impact'], 0, 1000, 'UTF-8'),
+                loan_existing_loans_answer($form['has_existing_loans'], $form['existing_loans_details'])
             );
             $_SESSION['success'] = 'Your application #' . $loanId . ' was sent. We will review it and contact you.';
             header('Location: loans');
@@ -129,6 +133,22 @@ stp_page_start('Apply for Financing');
             <textarea class="form-control" name="expected_impact" placeholder="e.g. Deliver the full order, earn UGX 4M profit and take on two more buyers" id="expected_impact" rows="3" maxlength="1000" required><?= stp_e($form['expected_impact']) ?></textarea>
             <div class="form-text">If the loan is approved, what do you expect to achieve with it?</div>
         </div>
+        <div class="col-md-6">
+            <label class="form-label fw-semibold" for="has_existing_loans"><?= stp_e(LOAN_EXISTING_LOANS_QUESTION) ?> *</label>
+            <select class="form-select" name="has_existing_loans" id="has_existing_loans" data-existing-loans-box="existing_loans_box" required>
+                <option value="">Choose</option>
+                <?php foreach (['no' => 'No', 'yes' => 'Yes'] as $v => $l): ?>
+                    <option value="<?= $v ?>"<?= $form['has_existing_loans'] === $v ? ' selected' : '' ?>><?= $l ?></option>
+                <?php endforeach; ?>
+            </select>
+            <div class="form-text"><?= stp_e(LOAN_EXISTING_LOANS_HINT) ?></div>
+        </div>
+        <div class="col-12" id="existing_loans_box"<?= $form['has_existing_loans'] === 'yes' ? '' : ' hidden' ?>>
+            <label class="form-label fw-semibold" for="existing_loans_details">About your other loans *</label>
+            <textarea class="form-control" name="existing_loans_details" id="existing_loans_details" rows="3" maxlength="1000"
+                      placeholder="e.g. Stanbic Bank, UGX 8,000,000 left, paying UGX 900,000 a month"><?= stp_e($form['existing_loans_details']) ?></textarea>
+            <div class="form-text"><?= stp_e(LOAN_EXISTING_LOANS_DETAILS_HINT) ?></div>
+        </div>
     </div>
 
     <div class="form-check mt-3">
@@ -195,5 +215,6 @@ stp_page_start('Apply for Financing');
     estimate();
 })();
 </script>
+<?= loan_existing_loans_script() ?>
 <?php endif; ?>
 <?php stp_page_end(); ?>

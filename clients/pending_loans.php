@@ -57,7 +57,7 @@ try {
 
         $stmt = $conn->prepare("
             SELECT id, amount, interest, loan_balance, loan_period, loan_period_unit, loan_product_id, loan_product_name, loan_method,
-                   phone, bank_name, bank_account, status, due_date, datetime, notes, expected_impact
+                   phone, bank_name, bank_account, status, due_date, datetime, notes, expected_impact, has_existing_loans, existing_loans_details
             FROM loan
             WHERE client_id = ?
               AND UPPER(status) = 'PENDING'
@@ -207,6 +207,8 @@ unset($_SESSION['message'], $_SESSION['message_type']);
                                 'bank_account' => (string)($loan['bank_account'] ?? ''),
                                 'loan_reason'  => (string)($loan['notes'] ?? ''),
                                 'expected_impact' => (string)($loan['expected_impact'] ?? ''),
+                                'has_existing_loans' => (string)($loan['has_existing_loans'] ?? ''),
+                                'existing_loans_details' => (string)($loan['existing_loans_details'] ?? ''),
                             ]);
                             $period_label = loan_term_label((int)$loan['loan_period'], (string)($loan['loan_period_unit'] ?? 'month'));
                             ?>
@@ -308,6 +310,23 @@ unset($_SESSION['message'], $_SESSION['message_type']);
                     <label class="form-label" for="edit_expected_impact">Expected growth or impact</label>
                     <textarea class="form-control" id="edit_expected_impact" name="expected_impact" rows="3" maxlength="1000" required
                               placeholder="If the loan is approved, what do you expect to achieve with it?"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="edit_has_existing_loans"><?= esc(LOAN_EXISTING_LOANS_QUESTION) ?></label>
+                    <select class="form-select" id="edit_has_existing_loans" name="has_existing_loans" data-existing-loans-box="edit_existing_loans_box" required>
+                        <option value="">Choose</option>
+                        <option value="no">No</option>
+                        <option value="yes">Yes</option>
+                    </select>
+                    <div class="form-help"><?= esc(LOAN_EXISTING_LOANS_HINT) ?></div>
+                </div>
+
+                <div class="form-group" id="edit_existing_loans_box" hidden>
+                    <label class="form-label" for="edit_existing_loans_details">About your other loans</label>
+                    <textarea class="form-control" id="edit_existing_loans_details" name="existing_loans_details" rows="3" maxlength="1000"
+                              placeholder="e.g. Centenary Bank, UGX 2,000,000 left, paying UGX 250,000 a month"></textarea>
+                    <div class="form-help"><?= esc(LOAN_EXISTING_LOANS_DETAILS_HINT) ?></div>
                 </div>
 
                 <div class="info-grid">
@@ -435,6 +454,9 @@ unset($_SESSION['message'], $_SESSION['message_type']);
             $('edit_bank_account').value = loan.bank_account;
             $('edit_loan_reason').value = loan.loan_reason || '';
             $('edit_expected_impact').value = loan.expected_impact || '';
+            $('edit_has_existing_loans').value = loan.has_existing_loans || '';
+            $('edit_existing_loans_details').value = loan.existing_loans_details || '';
+            $('edit_has_existing_loans').dispatchEvent(new Event('change', { bubbles: true }));
 
             toggleMethod();
             updateSummary();
@@ -463,6 +485,10 @@ unset($_SESSION['message'], $_SESSION['message_type']);
         }
         if (!$('edit_loan_reason').value.trim()) return showError(editForm, 'Please tell us the reason for the loan.');
         if (!$('edit_expected_impact').value.trim()) return showError(editForm, 'Please tell us the growth or impact you expect from the loan.');
+        if (!$('edit_has_existing_loans').value) return showError(editForm, 'Please tell us if you have any other loans right now.');
+        if ($('edit_has_existing_loans').value === 'yes' && !$('edit_existing_loans_details').value.trim()) {
+            return showError(editForm, 'Please tell us about your other loans: who you owe, how much is left and what you pay each month.');
+        }
 
         const data = new FormData(editForm);
         data.set('amount', String(amount));
@@ -517,4 +543,5 @@ unset($_SESSION['message'], $_SESSION['message_type']);
 })();
 </script>
 
+<?= loan_existing_loans_script() ?>
 <?php require "footer.php"; ?>

@@ -209,7 +209,9 @@ A blocked or rejected startup gets 403. Startup loans are `loan.client_type =
   as in `get_client` (`ACTIVE` reads as `OUTSTANDING`).
 - `startup_request_loan`: `amount`, `months`, `loan_type`
   (`standard`|`lpo`|`asset`), `financing_party`, `notes` (reason for
-  the loan) and `expected_impact` (both required), `attachments`:
+  the loan) and `expected_impact` (both required), `has_existing_loans`
+  (`yes`|`no`) with `existing_loans_details` (who they owe, balance left,
+  monthly payment; required for `yes`), `attachments`:
   `[{file_base64, file_name}]` (up to 5, JPG/PNG/WebP/PDF, 8 MB each; LPO and
   asset financing need one). Creates a PENDING loan through
   `startup_loan_request()`, so the website's rules apply (one open loan, the

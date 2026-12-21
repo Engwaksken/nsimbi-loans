@@ -109,6 +109,7 @@ require_once __DIR__ . '/../../includes/loan_financing.php';
 // Before any transaction: adding a column would commit it early.
 organisations_ensure_table($conn);
 loan_financing_ensure_schema($conn);
+loan_offers_ensure_schema($conn); // has_existing_loans / existing_loans_details
 
 date_default_timezone_set('Africa/Kampala');
 
@@ -245,6 +246,7 @@ $loanPeriod = loanPostInt('loan_period');
 $applicationText = loan_application_text($_POST['notes'] ?? '', $_POST['expected_impact'] ?? '');
 $notes      = $applicationText['reason'];
 $expectedImpact = $applicationText['impact'];
+$existingLoans = loan_existing_loans_answer($_POST['has_existing_loans'] ?? '', $_POST['existing_loans_details'] ?? '');
 $productId  = loanPostInt('product_id');
 $loanType   = loanPostString('loan_type', 'standard');
 $financingParty = mb_substr(loanPostString('financing_party'), 0, 190, 'UTF-8');
@@ -299,6 +301,13 @@ if ($notes === '') {
 
 if ($expectedImpact === '') {
     loanRespond(false, 'Please enter the growth or impact the applicant expects from the loan.');
+}
+
+if ($existingLoans['has'] === '') {
+    loanRespond(false, 'Please say whether the applicant has any other loans right now.');
+}
+if ($existingLoans['has'] === 'yes' && $existingLoans['details'] === '') {
+    loanRespond(false, 'Please describe the applicant\'s other loans: who they owe, how much is left and the monthly payment.');
 }
 
 // Loan officers may only issue loans to their own clients.
@@ -779,6 +788,14 @@ try {
         $insertColumns[] = 'expected_impact';
         $insertTypes    .= 's';
         $insertValues[]  = $expectedImpact;
+    }
+
+    foreach (loan_existing_loans_columns($existingLoans) as $column => [$type, $value]) {
+        if (loanTableHasColumn($conn, 'loan', $column)) {
+            $insertColumns[] = $column;
+            $insertTypes    .= $type;
+            $insertValues[]  = $value;
+        }
     }
 
     $placeholders = implode(

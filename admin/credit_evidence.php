@@ -312,7 +312,9 @@ require "nav-head.php";
                             <?php endif; ?>
                         </div>
                     <?php endif; ?>
-                    <?php if (empty($data['matches_expected_type']) && $data): ?>
+                    <?php if (!empty($data['is_plan_or_forecast'])): ?>
+                        <div class="ce-concern"><strong>This is a budget, projection or plan, not a record of real money in and out.</strong> It scores 0. The AI saw: <?= h($data['document_kind'] ?? 'unknown') ?></div>
+                    <?php elseif (empty($data['matches_expected_type']) && $data): ?>
                         <div class="ce-concern"><strong>This does not look like a <?= h($typeMeta['label']) ?>.</strong> The AI saw: <?= h($data['document_kind'] ?? 'unknown') ?></div>
                     <?php endif; ?>
                     <?php if (!empty($data['authenticity_concerns'])): ?>

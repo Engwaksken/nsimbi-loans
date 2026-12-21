@@ -245,7 +245,9 @@ if ($action === 'get_loan') {
             info_request_status,
             info_request_details,
             notes,
-            expected_impact
+            expected_impact,
+            has_existing_loans,
+            existing_loans_details
         FROM loan
         WHERE id = ?
           AND client_id = ?
@@ -307,6 +309,11 @@ if ($action === 'create_loan') {
     if ($application_text_error !== '') {
         json_response(false, $application_text_error);
     }
+    $existing_loans = loan_existing_loans_answer($_POST['has_existing_loans'] ?? '', $_POST['existing_loans_details'] ?? '');
+    $existing_loans_error = loan_existing_loans_error($existing_loans);
+    if ($existing_loans_error !== '') {
+        json_response(false, $existing_loans_error);
+    }
     loan_offers_ensure_schema($conn);
 
     $check = $conn->prepare("
@@ -357,7 +364,8 @@ if ($action === 'create_loan') {
             'phone'            => ['s', $phone],
             'bank_name'        => ['s', $bank_name],
             'bank_account'     => ['s', $bank_account],
-        ] + loan_product_request_columns($product, $amount) + loan_application_text_columns($application_text));
+        ] + loan_product_request_columns($product, $amount) + loan_application_text_columns($application_text)
+            + loan_existing_loans_columns($existing_loans));
 
         $stmt = $conn->prepare(
             'INSERT INTO loan (' . implode(', ', $names) . ') VALUES (' . implode(', ', array_fill(0, count($names), '?')) . ')'
@@ -459,8 +467,13 @@ if ($action === 'update_pending_loan') {
     if ($application_text_error !== '') {
         json_response(false, $application_text_error);
     }
+    $existing_loans = loan_existing_loans_answer($_POST['has_existing_loans'] ?? '', $_POST['existing_loans_details'] ?? '');
+    $existing_loans_error = loan_existing_loans_error($existing_loans);
+    if ($existing_loans_error !== '') {
+        json_response(false, $existing_loans_error);
+    }
     loan_offers_ensure_schema($conn);
-    $application_text_columns = loan_application_text_columns($application_text);
+    $application_text_columns = loan_application_text_columns($application_text) + loan_existing_loans_columns($existing_loans);
 
     loan_info_ensure_schema($conn);
     $check = $conn->prepare("
