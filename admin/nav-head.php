@@ -26,6 +26,9 @@ try {
 // staff pages load (see includes/bookkeeping_nudge.php).
 require_once dirname(__DIR__) . '/includes/bookkeeping_nudge.php';
 bookkeeping_nudge_maybe_run($conn);
+// Payment SMS to clients and due / late emails to staff (see includes/payment_reminders.php).
+require_once dirname(__DIR__) . '/includes/payment_reminders.php';
+payment_reminders_maybe_run($conn);
 $user_id  = $_SESSION['logged_in'] ?? null;
 $role     = $_SESSION['role'];
 $fname    = $_SESSION['fname'] ?? '';
@@ -284,6 +287,7 @@ $navSections = [
     ...((int)$role === 1 ? [['voice_settings.php', 'fa-volume-up', 'App Voices']] : []),
     ['email_settings.php', 'fa-at', 'Email'],
     ...((int)$role === 1 ? [['yo_settings.php', 'fa-mobile-alt', 'Yo! Payments']] : []),
+    ...((int)$role === 1 ? [['sms_settings.php', 'fa-sms', 'SMS & Reminders']] : []),
     ['manage-score-weights.php', 'fa-briefcase', 'Manage Score Weights'],
     ['manage-sectors.php', 'fa-industry', 'Manage Sectors'],
     ['business_types.php', 'fa-tags', 'Business Types', $bt_unscored, ''],

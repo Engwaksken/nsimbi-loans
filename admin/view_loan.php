@@ -9,6 +9,7 @@ require_once dirname(__DIR__) . '/includes/loan_workflow.php';
 require_once dirname(__DIR__) . '/includes/credit_scoring.php';
 require_once dirname(__DIR__) . '/includes/file_links.php';
 require_once dirname(__DIR__) . '/includes/loan_financing.php';
+require_once dirname(__DIR__) . '/includes/loan_repayments.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -625,6 +626,8 @@ $openDiscussions = $discussionKind !== '' ? discussion_open_count($conn, $discus
     <?php if ($viewFlashMsg !== ''): ?>
         <div class="alert <?= $viewFlashType === 'error' ? 'alert-danger' : 'alert-success' ?> mt-3"><?= h($viewFlashMsg) ?></div>
     <?php endif; ?>
+
+    <?= repayment_record_html(repayment_record_for_loan($conn, $loan)) ?>
 
     <div class="loan-tabs-wrapper">
         <ul class="nav nav-pills loan-tabs" id="loanTabs" role="tablist">

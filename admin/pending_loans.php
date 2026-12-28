@@ -7,6 +7,7 @@ require "services_check.php";
 require_once __DIR__ . "/loan_audit.php";
 require_once __DIR__ . "/../includes/loan_workflow.php";
 require_once __DIR__ . "/../includes/loan_assessment.php";
+require_once __DIR__ . "/../includes/loan_repayments.php";
 require_once __DIR__ . "/../includes/loan_offers.php";
 require_once __DIR__ . "/../includes/loan_products.php";
 require_once __DIR__ . "/../includes/districts.php";
@@ -951,6 +952,9 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
         );
         ?>
         <?php
+        // How this client has repaid their other loans.
+        $repayRecord = repayment_record_for_loan($conn, $loan);
+        $repayBadge = $repayRecord && $repayRecord['level'] !== 'new' ? repayment_record_badge($repayRecord) : null;
         $infoState = strtolower((string)($loan['info_request_status'] ?? ''));
         $clientReply = trim((string)($loan['info_client_response'] ?? ''));
         $hasNotes = in_array($status, ['INFO_PROVIDED', 'INFO_REQUESTED'], true) || in_array($infoState, ['requested', 'provided'], true);
@@ -998,6 +1002,9 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                                     </div>
                                     <?php if ($placeLabel !== ''): ?>
                                         <div class="fs-xs text-muted"><i class="fas fa-map-marker-alt"></i> <?= h($placeLabel) ?></div>
+                                    <?php endif; ?>
+                                    <?php if ($repayBadge): ?>
+                                        <span class="badge <?= h($repayBadge[1]) ?>" title="<?= h(repayment_record_text($repayRecord)) ?>"><?= h($repayBadge[0]) ?></span>
                                     <?php endif; ?>
                                 </div>
                             </div>
@@ -1087,6 +1094,7 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
             <button type="button" class="modal-close" data-review-close aria-label="Close"><i class="fas fa-times"></i></button>
         </div>
         <div class="modal-body">
+            <?= repayment_record_html($repayRecord) ?>
             <div class="review-summary">
                 <div>
                     <div class="rs-label">Applicant</div>

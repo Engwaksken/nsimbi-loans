@@ -354,6 +354,9 @@ $listDocs = array_values(array_filter($submissions, static fn($d) => !in_array((
     </div>
 <?php endif; ?>
 
+<?php require_once dirname(__DIR__) . '/includes/loan_repayments.php'; ?>
+<?= repayment_record_html(repayment_record_for_loan($conn, ['client_id' => $user_id, 'client_type' => 'customer'])) ?>
+
 <div class="client-profile-page pg-view-client">
 
     <div class="client-profile-sidebar">

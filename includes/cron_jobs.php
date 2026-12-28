@@ -27,6 +27,12 @@ const CRON_JOBS = [
         'schedule'    => '0 8 * * 1',
         'when'        => 'Every Monday at 08:00',
     ],
+    'payment_reminders' => [
+        'title'       => 'Payment reminders',
+        'description' => 'Texts clients whose payment is due soon, and emails admins and loan officers who is due this week (Mondays), late or at risk. Also goes out in small batches while staff use the system.',
+        'schedule'    => '0 8 * * *',
+        'when'        => 'Every day at 08:00',
+    ],
 ];
 
 /**
@@ -75,6 +81,10 @@ function cron_job_run(mysqli $conn, string $job, string $via): string
                     $total += bookkeeping_nudge_send($conn, 100);
                 }
                 return "Bookkeeping reminder sent to {$total} client(s) for {$week}.";
+            })(),
+            'payment_reminders' => (static function () use ($conn): string {
+                require_once __DIR__ . '/payment_reminders.php';
+                return payment_reminders_run($conn);
             })(),
         };
         $ok = true;

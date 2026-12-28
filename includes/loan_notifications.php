@@ -532,10 +532,11 @@ function loan_notify_bell(mysqli $conn, int $userId, int $loanId, string $type, 
     }
 }
 
-function loan_notify_send(string $to, string $subject, string $html): void
+/** Send one email; false (logged) when it was not sent. */
+function loan_notify_send(string $to, string $subject, string $html): bool
 {
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
-        return;
+        return false;
     }
     try {
         if (!function_exists('sendEmail')) {
@@ -544,9 +545,12 @@ function loan_notify_send(string $to, string $subject, string $html): void
         $text = trim(html_entity_decode(strip_tags(str_replace(['<br />', '</h3>', '</p>', '</td>', '</tr>', '</li>', '</ol>'], ["", "\n\n", "\n\n", ' ', "\n", "\n", "\n"], $html)), ENT_QUOTES, 'UTF-8'));
         if (sendEmail($to, $subject, $html, $text) === false) {
             error_log("Loan notification to {$to} was not sent ({$subject}).");
+            return false;
         }
+        return true;
     } catch (Throwable $e) {
         error_log("Loan notification to {$to} failed: " . $e->getMessage());
+        return false;
     }
 }
 
