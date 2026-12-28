@@ -4,15 +4,29 @@ declare(strict_types=1);
 /*
  * SMS to clients through the provider set on System > SMS & Reminders.
  *
- * Africa's Talking is built in. "Other provider" calls any gateway that takes a
- * web address with the phone, message, username, key and sender in it. Every
+ * Africa's Talking is built in. "Other provider" calls any gateway: the phone,
+ * message, username, key and sender go in its web address (GET or POST) or in a
+ * JSON body, and in request headers. SMS_TEMPLATES fills that in for some. Every
  * message is kept in sms_log. A message with a dedupe key is sent once; if the
  * provider refused it, it may be tried again, SMS_MAX_ATTEMPTS times in all.
  */
 
 require_once __DIR__ . '/yo_payments.php'; // yo_msisdn(): Uganda numbers as 2567XXXXXXXX
 
-const SMS_PROVIDERS = ['africastalking' => "Africa's Talking", 'custom' => 'Other provider (web address)'];
+const SMS_PROVIDERS = ['africastalking' => "Africa's Talking", 'custom' => 'Other provider'];
+const SMS_CUSTOM_METHODS = ['GET' => 'GET (web address)', 'POST' => 'POST (form)', 'JSON' => 'POST (JSON)'];
+// From each provider's public API instructions, December 2026.
+const SMS_TEMPLATES = [
+    'yoola' => ['label' => 'Yoola SMS', 'url' => 'https://yoolasms.com/api/v1/send', 'method' => 'JSON', 'headers' => '',
+        'body' => '{"api_key": "{key}", "phone": "{phone}", "message": "{message}", "sender": "{sender}"}', 'success' => '"status":"success"'],
+    'smsug' => ['label' => 'SMSUG', 'url' => 'https://app.sms.ug/api/sms', 'method' => 'JSON', 'headers' => 'Authorization: Bearer {key}',
+        'body' => '{"title": "Nsimbi Impact", "message": "{message}", "contacts": ["+{phone}"]}', 'success' => '"status":"success"'],
+    'swift' => ['label' => 'Swift SMS Uganda', 'url' => 'https://swiftsmsuganda.com/api/send', 'method' => 'JSON', 'headers' => 'X-API-Key: {key}',
+        'body' => '{"type": "bulk", "phones": ["{phone}"], "message": "{message}"}', 'success' => '"status":"success"'],
+    'egosms' => ['label' => 'EgoSMS', 'url' => 'https://comms.egosms.co/api/v1/json/', 'method' => 'JSON', 'headers' => '',
+        'body' => '{"method": "SendSms", "userdata": {"username": "{username}", "password": "{key}"}, "msgdata": [{"number": "{phone}", "message": "{message}", "senderid": "{sender}"}]}',
+        'success' => '"Status":"OK"'],
+];
 const SMS_MAX_ATTEMPTS = 3;
 const SMS_STATUS_LABELS = ['SENDING' => 'Sending', 'SENT' => 'Sent', 'FAILED' => 'Failed', 'UNKNOWN' => 'Unclear'];
 const SMS_LATE_EMAIL = ['weekdays' => 'Every weekday', 'twice' => 'Mondays and Thursdays', 'weekly' => 'Mondays only', 'off' => 'Never'];
@@ -44,6 +58,16 @@ function sms_ensure_schema(mysqli $conn): void
             updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     ");
+    // Added after the table was first in use.
+    if ($conn->query("SHOW COLUMNS FROM sms_settings LIKE 'custom_body'")->num_rows === 0) {
+        try {
+            $conn->query('ALTER TABLE sms_settings ADD COLUMN custom_headers TEXT NULL, ADD COLUMN custom_body TEXT NULL');
+        } catch (mysqli_sql_exception $e) {
+            if ($e->getCode() !== 1060) { // another page load has just added them
+                throw $e;
+            }
+        }
+    }
     $conn->query("
         CREATE TABLE IF NOT EXISTS sms_log (
             id INT AUTO_INCREMENT PRIMARY KEY,
@@ -81,7 +105,9 @@ function sms_settings(mysqli $conn): array
         'api_key'        => (string)($row['api_key'] ?? ''),
         'sender_id'      => (string)($row['sender_id'] ?? ''),
         'custom_url'     => (string)($row['custom_url'] ?? ''),
-        'custom_method'  => ($row['custom_method'] ?? '') === 'POST' ? 'POST' : 'GET',
+        'custom_method'  => isset(SMS_CUSTOM_METHODS[$row['custom_method'] ?? '']) ? $row['custom_method'] : 'GET',
+        'custom_headers' => (string)($row['custom_headers'] ?? ''),
+        'custom_body'    => (string)($row['custom_body'] ?? ''),
         'custom_success' => (string)($row['custom_success'] ?? ''),
         'remind_days'    => (int)($row['remind_days'] ?? 7),
         'reminder_text'  => trim((string)($row['reminder_text'] ?? '')) ?: SMS_DEFAULT_TEXT,
@@ -99,14 +125,37 @@ function sms_settings_problem(array $s): string
     if (!str_starts_with(strtolower($s['custom_url']), 'https://') || !filter_var(preg_replace('/\{\w+\}/', 'x', $s['custom_url']), FILTER_VALIDATE_URL)) {
         return "Enter the provider's web address, starting with https://.";
     }
-    if (!str_contains($s['custom_url'], '{phone}') || !str_contains($s['custom_url'], '{message}')) {
-        return "The provider's web address must contain {phone} and {message}.";
+    $json = $s['custom_method'] === 'JSON';
+    $body = $json ? $s['custom_body'] : $s['custom_url'];
+    if ($json && !is_array(json_decode($body, true))) {
+        return 'The JSON to send is not valid. Copy it again from the provider\'s instructions, with {phone} and {message} inside quotes.';
+    }
+    if (!str_contains($body, '{phone}') || !str_contains($body, '{message}')) {
+        return ($json ? 'The JSON to send' : "The provider's web address") . ' must contain {phone} and {message}.';
+    }
+    if ($json && $s['custom_success'] === '') {
+        return 'Enter the answer the provider gives when it worked, e.g. "status":"success".';
+    }
+    foreach (sms_header_lines($s['custom_headers']) as $line) {
+        if (!preg_match('/^[A-Za-z0-9-]+:\s*\S/', $line)) {
+            return 'Write each request header as Name: value, one on each line.';
+        }
+    }
+    if ($s['api_key'] === '' && str_contains($s['custom_url'] . $s['custom_headers'] . $body, '{key}')) {
+        return "Enter the provider's API key or password.";
     }
     return '';
 }
 
+/** @return string[] the request headers typed for another provider */
+function sms_header_lines(string $headers): array
+{
+    return array_values(array_filter(array_map('trim', preg_split('/\R/', $headers) ?: []), static fn(string $l): bool => $l !== ''));
+}
+
 /**
- * Save the settings. A blank API key keeps the saved one, unless the provider changed.
+ * Save the settings. A blank API key keeps the saved one, unless the provider
+ * (for another provider, the site it is on) changed.
  *
  * @throws DomainException with a message for the admin
  */
@@ -118,14 +167,19 @@ function sms_settings_save(mysqli $conn, array $in, int $actorId): void
         throw new DomainException('Choose an SMS provider.');
     }
     $key = trim((string)($in['api_key'] ?? ''));
+    $url = trim((string)($in['custom_url'] ?? ''));
+    $site = static fn(string $u): string => strtolower((string)parse_url($u, PHP_URL_HOST));
+    $sameProvider = $provider === $current['provider'] && ($provider !== 'custom' || $site($url) === $site($current['custom_url']));
     $new = [
         'provider'       => $provider,
         'username'       => trim((string)($in['username'] ?? '')),
         // Never hand one provider's key to another.
-        'api_key'        => $key !== '' ? $key : ($provider === $current['provider'] ? $current['api_key'] : ''),
+        'api_key'        => $key !== '' ? $key : ($sameProvider ? $current['api_key'] : ''),
         'sender_id'      => trim((string)($in['sender_id'] ?? '')),
-        'custom_url'     => trim((string)($in['custom_url'] ?? '')),
-        'custom_method'  => ($in['custom_method'] ?? '') === 'POST' ? 'POST' : 'GET',
+        'custom_url'     => $url,
+        'custom_method'  => isset(SMS_CUSTOM_METHODS[$in['custom_method'] ?? '']) ? (string)$in['custom_method'] : 'GET',
+        'custom_headers' => trim((string)($in['custom_headers'] ?? '')),
+        'custom_body'    => trim((string)($in['custom_body'] ?? '')),
         'custom_success' => mb_substr(trim((string)($in['custom_success'] ?? '')), 0, 100),
         'reminder_text'  => trim((string)($in['reminder_text'] ?? '')) ?: SMS_DEFAULT_TEXT,
         'staff_late'     => (string)($in['staff_late'] ?? 'weekdays'),
@@ -139,6 +193,9 @@ function sms_settings_save(mysqli $conn, array $in, int $actorId): void
     if (mb_strlen($new['sender_id']) > 20 || mb_strlen($new['username']) > 120 || strlen($new['api_key']) > 255) {
         throw new DomainException('The username, key or sender ID is too long.');
     }
+    if (max(strlen($url), strlen($new['custom_headers']), strlen($new['custom_body'])) > 5000) {
+        throw new DomainException('The web address, headers or JSON to send are too long.');
+    }
     if (mb_strlen($new['reminder_text']) > 400) {
         throw new DomainException('Keep the reminder message under 400 characters.');
     }
@@ -150,11 +207,11 @@ function sms_settings_save(mysqli $conn, array $in, int $actorId): void
     }
     $stmt = $conn->prepare('
         REPLACE INTO sms_settings (id, enabled, provider, username, api_key, sender_id, custom_url, custom_method, custom_success,
-            remind_days, reminder_text, staff_weekly, staff_late, updated_by)
-        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            custom_headers, custom_body, remind_days, reminder_text, staff_weekly, staff_late, updated_by)
+        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ');
-    $stmt->bind_param('isssssssisisi', $enabled, $new['provider'], $new['username'], $new['api_key'], $new['sender_id'], $new['custom_url'],
-        $new['custom_method'], $new['custom_success'], $days, $new['reminder_text'], $weekly, $new['staff_late'], $actorId);
+    $stmt->bind_param('isssssssssisisi', $enabled, $new['provider'], $new['username'], $new['api_key'], $new['sender_id'], $new['custom_url'],
+        $new['custom_method'], $new['custom_success'], $new['custom_headers'], $new['custom_body'], $days, $new['reminder_text'], $weekly, $new['staff_late'], $actorId);
     $stmt->execute();
     $stmt->close();
 }
@@ -203,7 +260,7 @@ function sms_send(mysqli $conn, array $s, string $phone, string $message, string
     }
     // The answer may quote the request; never store or show the key.
     $detail = $r['detail'];
-    foreach (array_filter([$s['api_key'], rawurlencode($s['api_key'])]) as $secret) {
+    foreach (array_filter([$s['api_key'], rawurlencode($s['api_key']), trim((string)json_encode($s['api_key']), '"')]) as $secret) {
         $detail = str_replace($secret, '***', $detail);
     }
     $detail = mb_strimwidth(mb_scrub($detail, 'UTF-8'), 0, 250, '...');
@@ -217,12 +274,13 @@ function sms_send(mysqli $conn, array $s, string $phone, string $message, string
 }
 
 /**
- * One HTTP call. An answer that never came, or a server error, is UNKNOWN: the
+ * One HTTP call: GET, or POST when there is a form (array) or a ready body
+ * (string). An answer that never came, or a server error, is UNKNOWN: the
  * message may have gone out, so it is not sent again.
  *
  * @return array{0:int, 1:string, 2:?array} HTTP code, body, failure (null when answered)
  */
-function sms_http(string $url, ?array $form, array $headers = []): array
+function sms_http(string $url, array|string|null $form, array $headers = []): array
 {
     $ch = curl_init($url);
     curl_setopt_array($ch, [
@@ -233,7 +291,7 @@ function sms_http(string $url, ?array $form, array $headers = []): array
     ]);
     if ($form !== null) {
         curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($form));
+        curl_setopt($ch, CURLOPT_POSTFIELDS, is_array($form) ? http_build_query($form) : $form);
     }
     $body = curl_exec($ch);
     $errno = curl_errno($ch);
@@ -286,7 +344,25 @@ function sms_send_africastalking(array $s, string $msisdn, string $message): arr
     ];
 }
 
-/** Any other gateway: the web address with its {placeholders} filled in; POST sends the part after ? as a form. */
+/** Fill the {placeholders} in decoded JSON. A field that is only {sender} is left out when there is no sender ID. */
+function sms_fill_json(array $data, array $values): array
+{
+    foreach ($data as $k => $v) {
+        if ($v === '{sender}' && $values['{sender}'] === '') {
+            unset($data[$k]);
+        } elseif (is_array($v)) {
+            $data[$k] = sms_fill_json($v, $values);
+        } elseif (is_string($v)) {
+            $data[$k] = strtr($v, $values);
+        }
+    }
+    return $data;
+}
+
+/**
+ * Any other gateway: its web address, headers and JSON with the {placeholders}
+ * filled in. POST sends the part of the address after ? as a form.
+ */
 function sms_send_custom(array $s, string $msisdn, string $message): array
 {
     $values = ['{phone}' => $msisdn, '{message}' => $message, '{username}' => $s['username'], '{key}' => $s['api_key'], '{sender}' => $s['sender_id']];
@@ -296,12 +372,20 @@ function sms_send_custom(array $s, string $msisdn, string $message): array
         [$url, $query] = explode('?', $url, 2) + [1 => ''];
         parse_str($query, $form);
     }
-    [, $body, $failure] = sms_http($url, $form);
+    $headers = array_map(static fn(string $l): string => str_replace(["\r", "\n"], ' ', strtr($l, $values)), sms_header_lines($s['custom_headers'] ?? ''));
+    if ($s['custom_method'] === 'JSON') {
+        $form = json_encode(sms_fill_json((array)json_decode($s['custom_body'], true), $values),
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+        $headers = array_merge(['Content-Type: application/json', 'Accept: application/json'], $headers);
+    }
+    [, $body, $failure] = sms_http($url, $form, $headers);
     if ($failure) {
         return $failure;
     }
     $said = trim(strip_tags($body));
-    $ok = $s['custom_success'] === '' || stripos($body, $s['custom_success']) !== false;
+    // Spaces don't count: {"status": "success"} is the same answer as {"status":"success"}.
+    $plain = static fn(string $v): string => (string)preg_replace('/\s+/', '', $v);
+    $ok = $s['custom_success'] === '' || stripos($plain($body), $plain($s['custom_success'])) !== false;
     return ['status' => $ok ? 'SENT' : 'FAILED', 'detail' => $said];
 }
 

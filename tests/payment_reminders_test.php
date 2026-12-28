@@ -224,5 +224,40 @@ foreach (['GET', 'POST'] as $method) {
 $r = sms_send($conn, ['api_key' => 'secret-1'] + $c, '0772000001', 'x', 'test');
 check('refusal shown without the key', $r['status'] === 'FAILED' && !str_contains($r['detail'], 'secret-1'), $r);
 
+echo "Other providers with JSON\n";
+$text = "Pay \"50%\" & smile\nToday é {key}";
+$want = [
+    'yoola' => ['', ['api_key' => 'good-key', 'phone' => '256772000001', 'message' => $text]],
+    'smsug' => ['Bearer good-key', ['title' => 'Nsimbi Impact', 'message' => $text, 'contacts' => ['+256772000001']]],
+    'swift' => ['good-key', ['type' => 'bulk', 'phones' => ['256772000001'], 'message' => $text]],
+    'egosms' => ['', ['method' => 'SendSms', 'userdata' => ['username' => 'nsimbi', 'password' => 'good-key'], 'msgdata' => [['number' => '256772000001', 'message' => $text]]]],
+];
+check('every template is tested', array_keys($want) === array_keys(SMS_TEMPLATES));
+$conn->query('ALTER TABLE sms_settings DROP COLUMN custom_headers, DROP COLUMN custom_body');
+// In a new process: the check runs once in each.
+$code = "require '" . str_replace('\\', '/', dirname(__DIR__)) . "/includes/sms.php'; sms_ensure_schema(new mysqli('" . (getenv('DB_HOST') ?: '127.0.0.1')
+    . "', getenv('DB_USER'), (string)getenv('DB_PASS'), getenv('DB_NAME'), (int)(getenv('DB_PORT') ?: 3306)));";
+exec(escapeshellarg(PHP_BINARY) . ' -d extension=mysqli -r ' . escapeshellarg($code), $out);
+check('a table from before gets the new columns', $conn->query("SHOW COLUMNS FROM sms_settings LIKE 'custom_%'")->num_rows === 5, $out);
+foreach (SMS_TEMPLATES as $key => $t) {
+    $form = ['provider' => 'custom', 'custom_url' => $t['url'], 'custom_method' => $t['method'], 'custom_headers' => $t['headers'], 'custom_body' => $t['body'], 'custom_success' => $t['success'], 'sender_id' => ''] + $save;
+    check("{$t['label']}: another provider's key is not kept", str_contains(refused(fn() => sms_settings_save($conn, ['api_key' => ''] + $form, 1)), 'API key'));
+    sms_settings_save($conn, ['api_key' => 'good-key'] + $form, 1);
+    sms_settings_save($conn, ['api_key' => ''] + $form, 1);
+    $j = ['custom_url' => 'http://127.0.0.1:3398/json'] + sms_settings($conn);
+    $r = sms_send($conn, $j, '0772000001', $text, 'test');
+    $req = sms_requests();
+    $req = end($req);
+    check('  sent as its instructions say, without a blank sender', $r['status'] === 'SENT' && [$req['auth'], $req['json']] === $want[$key], [$r, $req]);
+    check('  a refusal with status 200 is a failure', sms_send($conn, ['api_key' => 'bad'] + $j, '0772000001', 'x', 'test')['status'] === 'FAILED');
+}
+sms_send($conn, ['sender_id' => 'NSIMBI'] + $j, '0772000001', 'x', 'test');
+$req = sms_requests();
+check('sender ID passed', end($req)['json']['msgdata'][0]['senderid'] === 'NSIMBI');
+foreach (['JSON to send is not valid' => ['custom_body' => '{"to": {phone}}'], 'must contain {phone}' => ['custom_body' => '{"a": "b"}'],
+    'Name: value' => ['custom_headers' => 'nonsense'], 'answer the provider gives' => ['custom_success' => '']] as $why => $bad) {
+    check("refused: {$why}", str_contains(refused(fn() => sms_settings_save($conn, $bad + ['api_key' => 'good-key'] + $form, 1)), $why));
+}
+
 echo $failed === 0 ? "\nAll checks passed.\n" : "\n{$failed} check(s) FAILED.\n";
 exit($failed === 0 ? 0 : 1);

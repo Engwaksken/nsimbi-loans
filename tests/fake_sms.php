@@ -14,10 +14,14 @@ if (PHP_SAPI !== 'cli-server') {
 }
 $path = (string)parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $key = $_SERVER['HTTP_APIKEY'] ?? '';
-file_put_contents(sys_get_temp_dir() . '/nsimbi_sms_test.log', json_encode(['path' => $path, 'get' => $_GET, 'post' => $_POST, 'key' => $key]) . "\n", FILE_APPEND);
+file_put_contents(sys_get_temp_dir() . '/nsimbi_sms_test.log', json_encode(['path' => $path, 'get' => $_GET, 'post' => $_POST, 'key' => $key,
+    'json' => json_decode((string)file_get_contents('php://input'), true), 'auth' => $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['HTTP_X_API_KEY'] ?? '']) . "\n", FILE_APPEND);
 
 if ($path === '/custom') {
     exit(($_REQUEST['pass'] ?? '') === 'p&ss' ? 'OK 1701' : 'Wrong password ' . ($_REQUEST['pass'] ?? ''));
+}
+if ($path === '/json') { // answers 200 even when it refuses, as EgoSMS does
+    exit(str_contains(file_get_contents('php://input') . json_encode(getallheaders()), 'good-key') ? '{"status": "success", "Status": "OK"}' : '{"status": "error", "Status": "Failed"}');
 }
 if ($key !== 'at-key') {
     http_response_code(401);

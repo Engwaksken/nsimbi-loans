@@ -2,8 +2,8 @@
 declare(strict_types=1);
 
 /*
- * System > SMS & Reminders: the SMS provider (Africa's Talking or any gateway
- * with a web address), the payment reminder clients get, and the emails staff
+ * System > SMS & Reminders: the SMS provider (Africa's Talking or any other
+ * gateway), the payment reminder clients get, and the emails staff
  * get about payments due, late or at risk. Administrators only.
  * See includes/sms.php and includes/payment_reminders.php.
  */
@@ -128,7 +128,7 @@ require "nav-head.php";
     </div>
     <div class="card-body">
         <div class="detail-grid">
-            <div class="detail-item"><div class="lbl">Provider</div><div class="val"><?= h(SMS_PROVIDERS[$s['provider']]) ?></div></div>
+            <div class="detail-item"><div class="lbl">Provider</div><div class="val"><?= h($s['provider'] === 'custom' ? (parse_url($s['custom_url'], PHP_URL_HOST) ?: SMS_PROVIDERS['custom']) : SMS_PROVIDERS[$s['provider']]) ?></div></div>
             <div class="detail-item"><div class="lbl">Username</div><div class="val"><?= h($s['username'] !== '' ? $s['username'] : 'Not set') ?></div></div>
             <div class="detail-item"><div class="lbl">API key</div><div class="val"><?= $s['api_key'] !== '' ? 'Saved' : 'Not set' ?></div></div>
             <div class="detail-item"><div class="lbl">Sender ID</div><div class="val"><?= h($s['sender_id'] !== '' ? $s['sender_id'] : 'Provider default') ?></div></div>
@@ -232,6 +232,14 @@ require "nav-head.php";
                 </div>
                 <div data-sms-provider="custom">
                     <div class="form-group">
+                        <label class="form-label" for="smsTemplate">Fill in for</label>
+                        <select class="form-control" id="smsTemplate">
+                            <option value="">Choose, or type the details below</option>
+                            <?php foreach (SMS_TEMPLATES as $key => $t): ?><option value="<?= h($key) ?>"><?= h($t['label']) ?></option><?php endforeach; ?>
+                        </select>
+                        <div class="form-help">Then enter the API key from your account with them, save, and send a test SMS.</div>
+                    </div>
+                    <div class="form-group">
                         <label class="form-label" for="smsUrl">Provider's web address</label>
                         <textarea class="form-control" id="smsUrl" name="custom_url" rows="3" placeholder="https://provider.example/send?user={username}&amp;password={key}&amp;to={phone}&amp;text={message}&amp;from={sender}"><?= h($f['custom_url']) ?></textarea>
                         <div class="form-help">Copy it from the provider's instructions and put {phone}, {message}, {username}, {key} and {sender} where those values go.</div>
@@ -240,13 +248,23 @@ require "nav-head.php";
                         <div class="form-group">
                             <label class="form-label" for="smsMethod">Send as</label>
                             <select class="form-control" id="smsMethod" name="custom_method">
-                                <?php foreach (['GET', 'POST'] as $m): ?><option <?= $f['custom_method'] === $m ? 'selected' : '' ?>><?= $m ?></option><?php endforeach; ?>
+                                <?php foreach (SMS_CUSTOM_METHODS as $m => $label): ?><option value="<?= $m ?>" <?= $f['custom_method'] === $m ? 'selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?>
                             </select>
                         </div>
                         <div class="form-group">
                             <label class="form-label" for="smsOk">Answer when it worked</label>
                             <input type="text" class="form-control" id="smsOk" name="custom_success" maxlength="100" value="<?= h($f['custom_success']) ?>" placeholder="e.g. OK">
                         </div>
+                    </div>
+                    <div id="smsBodyGroup"><div class="form-group">
+                        <label class="form-label" for="smsBody">JSON to send</label>
+                        <textarea class="form-control" id="smsBody" name="custom_body" rows="4" placeholder='{"to": "{phone}", "text": "{message}", "from": "{sender}"}'><?= h($f['custom_body']) ?></textarea>
+                        <div class="form-help">{phone} is sent as 256772123456. Write +{phone} if the provider wants the plus sign.</div>
+                    </div></div>
+                    <div class="form-group">
+                        <label class="form-label" for="smsHeaders">Request headers (optional)</label>
+                        <textarea class="form-control" id="smsHeaders" name="custom_headers" rows="2" placeholder="Authorization: Bearer {key}"><?= h($f['custom_headers']) ?></textarea>
+                        <div class="form-help">One on each line. Write {key} instead of the key itself.</div>
                     </div>
                 </div>
                 <div class="form-group">
@@ -334,6 +352,21 @@ require "nav-head.php";
     }
     provider.addEventListener('change', showProvider);
     showProvider();
+    var method = document.getElementById('smsMethod');
+    function showBody() { document.getElementById('smsBodyGroup').hidden = method.value !== 'JSON'; }
+    method.addEventListener('change', showBody);
+    showBody();
+    var templates = <?= json_encode(SMS_TEMPLATES, JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+    document.getElementById('smsTemplate').addEventListener('change', function () {
+        var t = templates[this.value];
+        if (!t) return;
+        document.getElementById('smsUrl').value = t.url;
+        document.getElementById('smsOk').value = t.success;
+        document.getElementById('smsHeaders').value = t.headers;
+        document.getElementById('smsBody').value = t.body;
+        method.value = t.method;
+        showBody();
+    });
     <?php if ($reopenModal !== ''): ?>document.addEventListener('DOMContentLoaded', function () { openModal(<?= json_encode($reopenModal) ?>); });<?php endif; ?>
 })();
 </script>
