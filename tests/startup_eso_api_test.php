@@ -189,6 +189,8 @@ check('startup sees its own two loans only', $r['code'] === 200 && count($loans)
 $open = $loans[0] ?? [];
 check('the open loan is overdue with balance, paid and pending', ($open['id'] ?? 0) === $openLoan && $open['status'] === 'OVERDUE' && $open['balance'] === 360000
     && $open['paid'] === 200000 && $open['pending_payments'] === 50000 && $open['can_pay'] === true && $open['due_date'] === substr($past, 0, 10), $open);
+check('the open loan says what is late and since when', ($open['next_payment'] ?? '') === substr($past, 0, 10) && ($open['late_amount'] ?? 0) === 360000
+    && ($open['next_payment_amount'] ?? 0) === 360000 && !isset($loans[1]['next_payment']), $loans);
 check('the old loan is cleared, with no balance', ($loans[1]['status'] ?? '') === 'CLEARED' && $loans[1]['balance'] === 0 && $loans[1]['can_pay'] === false, $loans[1] ?? []);
 check('payments are listed', count($d['payments'] ?? []) === 2, $d['payments'] ?? []);
 check('cannot apply while a loan is open', ($d['startup']['can_apply'] ?? null) === false && ($d['startup']['approved'] ?? null) === true, $d['startup'] ?? []);

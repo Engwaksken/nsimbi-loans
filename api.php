@@ -57,6 +57,7 @@ require_once __DIR__ . '/includes/loan_assessment.php';
 require_once __DIR__ . '/includes/loan_offers.php';
 require_once __DIR__ . '/includes/loan_products.php';
 require_once __DIR__ . '/includes/payment_slips.php';
+require_once __DIR__ . '/includes/loan_repayments.php';
 require_once __DIR__ . '/includes/private_uploads.php';
 
 header("Content-Type: application/json; charset=utf-8");
@@ -986,7 +987,10 @@ function getClient(mysqli $conn, array $user): void
     $row["credit_score_exact"] = round((float)($row["credit_score"] ?? 0), 1);
     $row["credit_score"] = (int)round((float)($row["credit_score"] ?? 0));
     $row["due_date_formatted"] = formatDateOnly($row["due_date_formatted"] ?? $row["due_date"] ?? "");
+    // The next installment, as in the payment reminders; the final due date if unknown.
     $row["next_payment"] = formatDateOnly($row["next_payment"] ?? $row["due_date"] ?? "");
+    $loanId = (int)($row["loan_id"] ?? 0);
+    $row = (repayment_next_payments($conn, [$loanId])[$loanId] ?? []) + $row;
 
     // Offer waiting for the client: everything the accept/reject screen shows.
     $row["offer"] = null;
@@ -1101,6 +1105,9 @@ function getLoans(mysqli $conn, array $user): void
     }
 
     $stmt->close();
+
+    $next = repayment_next_payments($conn, array_column($loans, "loan_id"));
+    $loans = array_map(static fn(array $l): array => ($next[(int)$l["loan_id"]] ?? []) + $l, $loans);
 
     respond(["status" => "success", "loans" => $loans]);
 }

@@ -270,6 +270,46 @@ function repayment_open_loans(mysqli $conn, ?string $today = null): array
         static fn(array $l): bool => $l['state']['balance'] > 0));
 }
 
+/**
+ * What the app shows a borrower about their next payment, from the same dates
+ * as the payment reminders. Loans that owe nothing are left out, and so is
+ * everything (logged) when it can't be worked out, so the app still opens.
+ *
+ * @param int[] $loanIds
+ * @return array<int, array{next_payment:string, next_payment_amount:int, late_amount:int, late_since:string}>
+ *   by loan id. next_payment is the last due date once every due date has
+ *   passed; next_payment_amount includes anything late.
+ */
+function repayment_next_payments(mysqli $conn, array $loanIds, ?string $today = null): array
+{
+    $ids = array_filter(array_map('intval', $loanIds), static fn(int $id): bool => $id > 0);
+    if (!$ids) {
+        return [];
+    }
+    $out = [];
+    try {
+        $loans = $conn->query('SELECT * FROM loan WHERE id IN (' . implode(',', $ids) . ') AND ' . loan_disbursed_sql('status')
+            . " AND UPPER(TRIM(COALESCE(status, ''))) NOT IN ('" . implode("','", REPAYMENT_CLOSED_STATUSES) . "')")->fetch_all(MYSQLI_ASSOC);
+        foreach (repayment_with_states($conn, $loans, $today) as $loan) {
+            $state = $loan['state'];
+            if ($state['balance'] <= 0) {
+                continue;
+            }
+            $last = end($state['installments']);
+            $out[(int)$loan['id']] = [
+                'next_payment'        => $state['next_due'] ?: $last['due'],
+                'next_payment_amount' => (int)ceil(round($state['next_due'] !== '' ? $state['next_amount'] : $state['balance'], 2)),
+                'late_amount'         => (int)ceil(round($state['late_amount'], 2)),
+                'late_since'          => $state['late_since'],
+            ];
+        }
+    } catch (Throwable $e) {
+        error_log('Next payments lookup failed: ' . $e->getMessage());
+        return [];
+    }
+    return $out;
+}
+
 /* ---------------------------------------------------------------------------
  | A client's repayment record (the flag on their account)
  * ------------------------------------------------------------------------- */

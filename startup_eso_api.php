@@ -16,6 +16,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/startup_applications.php';
 require_once __DIR__ . '/includes/loan_financing.php';
 require_once __DIR__ . '/includes/payment_slips.php';
+require_once __DIR__ . '/includes/loan_repayments.php';
 require_once __DIR__ . '/includes/districts.php';
 require_once __DIR__ . '/includes/upload_files.php';
 require_once __DIR__ . '/includes/password_change.php';
@@ -134,6 +135,8 @@ function startup_get(mysqli $conn, array $input): void
             ];
         }
         $stmt->close();
+        $next = repayment_next_payments($conn, array_column($loans, 'id'));
+        $loans = array_map(static fn(array $l): array => $l + ($next[$l['id']] ?? []), $loans);
 
         $stmt = $conn->prepare("
             SELECT p.id, p.loan_id, p.amount, p.datetime, p.status, p.review_note
