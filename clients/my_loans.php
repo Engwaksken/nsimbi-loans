@@ -846,6 +846,8 @@ if (file_exists(__DIR__ . '/services_check.php')) {
         </div>
     </div>
 </div>
+<?php /* Outside the check below: Edit and Pay in the loans table need it too. */ ?>
+<?= loan_products_script($loan_products); ?>
 <?php if (!$can_request): ?>
 <!-- Not eligible: explain why instead of a dead button -->
 <div class="modal-overlay" id="loanRequestModal">
@@ -1037,7 +1039,6 @@ if (file_exists(__DIR__ . '/services_check.php')) {
     </div>
 </div>
 
-<?= loan_products_script($loan_products); ?>
 <script>
 (function () {
     const IS_NEW_ONBOARDED = <?= json_encode($is_new_onboarded); ?>;
