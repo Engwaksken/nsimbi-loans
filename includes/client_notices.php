@@ -54,6 +54,19 @@ function client_notices_open(mysqli $conn, int $userId, int $limit = CLIENT_NOTI
     return $rows;
 }
 
+/** A notice's text as HTML. A long one shows its beginning, and all of it when tapped. */
+function client_notice_body(string $body): string
+{
+    $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $body = trim($body);
+    if (mb_strlen($body) <= 120 && !str_contains($body, "\n")) {
+        return $e($body);
+    }
+    $short = mb_strimwidth((string)preg_replace('/\s+/u', ' ', $body), 0, 100, '...', 'UTF-8');
+    return '<details><summary style="cursor:pointer">' . $e($short) . '</summary>'
+        . '<div style="white-space:pre-line;margin-top:.5rem">' . $e($body) . '</div></details>';
+}
+
 /** The table on the Notifications page. The portal's footer adds the paging. */
 function client_notices_table(array $rows): string
 {
@@ -69,7 +82,7 @@ function client_notices_table(array $rows): string
         $html .= '<tr><td style="white-space:nowrap">' . $e(date('j M Y, g:i A', strtotime((string)$row['created_at']) ?: time())) . '</td>'
             . '<td style="white-space:normal;min-width:170px"><strong>' . $e($row['title']) . '</strong>'
             . ($row['is_new'] ? ' <span class="badge badge-danger bg-danger">New</span>' : '') . '</td>'
-            . '<td style="white-space:pre-line;min-width:260px">' . $e(trim((string)$row['body'])) . '</td>'
+            . '<td style="white-space:normal;min-width:260px">' . client_notice_body((string)$row['body']) . '</td>'
             . '<td>' . ($loanId > 0 ? '#' . $loanId : '-') . '</td></tr>';
     }
     return $html . '</tbody></table></div>';

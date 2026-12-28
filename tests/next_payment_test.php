@@ -140,6 +140,8 @@ check("another person's stay new", client_notices_unread($conn, 12) === 2, clien
 check('a staff borrower has them too', count(api('get_notifications', 13, 4)['data']['notifications'] ?? []) === 1);
 $conn->query("INSERT INTO user (id, role, status, fname, lname) VALUES (2, 2, 1, 'Olive', 'Officer')");
 check('not for loan officers', (api('get_notifications', 2, 2)['status'] ?? '') === 'error');
+check('short text is shown whole, long text opens when tapped', client_notice_body('Paid.') === 'Paid.'
+    && str_contains(client_notice_body("Hello,\n\nRecord your sales <now>."), '<summary style="cursor:pointer">Hello, Record your sales &lt;now&gt;.</summary>'));
 check('text is escaped', !str_contains(client_notices_table([['id' => 1, 'loan_id' => 0, 'title' => '<b>x</b>', 'body' => '<script>', 'created_at' => '2026-12-28', 'is_new' => true]]), '<script>'));
 
 // A database this can't be worked out on still opens the app.
