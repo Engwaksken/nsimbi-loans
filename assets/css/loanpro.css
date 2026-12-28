@@ -3612,7 +3612,7 @@ a.profile-tab-btn{text-decoration:none;}
 .pg-loans .loan-table-scroll td { white-space: nowrap; vertical-align: middle; }
 .pg-loans .loan-table-scroll .client-col { min-width: 240px; white-space: normal; }
 .pg-loans .loan-table-scroll .contact-col { min-width: 180px; white-space: normal; }
-.pg-loans .loan-table-scroll .action-col { min-width: 170px; }
+.pg-loans .loan-table-scroll .action-col { min-width: 80px; }
 .pg-loans .loan-table-scroll::-webkit-scrollbar { height: 9px; }
 .pg-loans .loan-table-scroll::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 999px; }
 .pg-loans .loan-table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }

@@ -239,7 +239,7 @@ $stranded = (int)($stats['stranded'] ?? 0);
                                             <i class="fas fa-edit"></i>
                                         </button>
 
-                                        <button type="button" class="btn <?= $isActive ? 'btn-danger' : 'btn-success' ?> btn-icon-sm" onclick="toggleUserStatus(<?= $userId ?>)">
+                                        <button type="button" class="btn <?= $isActive ? 'btn-danger' : 'btn-success' ?> btn-icon-sm" title="<?= $isActive ? 'Deactivate' : 'Activate' ?>" onclick="toggleUserStatus(<?= $userId ?>)">
                                             <i class="fas <?= $isActive ? 'fa-user-slash' : 'fa-user-check' ?>"></i>
                                         </button>
 

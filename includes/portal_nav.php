@@ -12,11 +12,17 @@ declare(strict_types=1);
  * #stpSidebar) as a drawer over the page, with a dark backdrop. Tapping the
  * backdrop, a menu link or Escape closes it. On wide screens, where the
  * sidebar is always shown, nothing changes.
+ *
+ * It also loads assets/js/row-menu.js (three-dot action menus in tables), as
+ * this is the one place every portal shares.
  */
 
 function portal_nav_tags(): string
 {
-    return <<<'HTML'
+    // Three-dot menus for table row actions, on every signed-in page. The version
+    // changes with the file because css/js are cached for a year.
+    $rowMenu = '<script src="../assets/js/row-menu.js?v=' . (int)@filemtime(dirname(__DIR__) . '/assets/js/row-menu.js') . "\"></script>\n";
+    return $rowMenu . <<<'HTML'
 <style>
 .portal-nav-backdrop{display:none}
 @media (max-width:1199.98px){

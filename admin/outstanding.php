@@ -713,7 +713,7 @@ foreach ($loans as $loan) {
 
                                         <!-- REPAY -->
                                         <button type="button"
-                                                class="btn btn-sm btn-success js-open-repay"
+                                                class="btn btn-sm btn-success js-open-repay" title="Record payment"
                                                 data-loan-id="<?= (int)$loan['id'] ?>"
                                                 data-client="<?= h($clientName) ?>"
                                                 data-balance="<?= h($loan['loan_balance'] ?? 0) ?>">
@@ -724,7 +724,7 @@ foreach ($loans as $loan) {
                                         <!-- TOPUP: only offered when no active request exists -->
                                         <?php if (!$activeTopup): ?>
                                             <button type="button"
-                                                    class="btn btn-sm btn-warning js-open-topup"
+                                                    class="btn btn-sm btn-warning js-open-topup" title="Top up"
                                                     data-loan-id="<?= (int)$loan['id'] ?>"
                                                     data-client-id="<?= (int)$loan['client_id'] ?>"
                                                     data-client-type="<?= h($clientType) ?>"
@@ -736,7 +736,7 @@ foreach ($loans as $loan) {
                                         <?php else: ?>
                                             <button type="button" class="btn btn-sm btn-light" disabled
                                                     title="A top-up request is already in progress for this loan">
-                                                <i class="fas fa-hourglass-half"></i>
+                                                <i class="fas fa-hourglass-half"></i> Top-up in progress
                                             </button>
                                         <?php endif; ?>
 

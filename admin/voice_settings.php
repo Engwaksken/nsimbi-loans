@@ -306,7 +306,7 @@ require "nav-head.php";
                     <p class="text-muted mt-2 mb-0">Editing changes what is spoken. The words on the app's own screens stay the same. Phones keep the earlier recording until you record the new words.</p>
                 <?php endif; ?>
                 <div class="vg-scroll">
-                    <table class="table table-sm">
+                    <table class="table table-sm" data-no-row-menu>
                         <thead><tr><th><input type="checkbox" class="vg-pick-all" aria-label="Select all"></th><th>Words</th><th>State</th><th></th></tr></thead>
                         <tbody>
                         <?php foreach ($prompts as $key => $words): ?>
