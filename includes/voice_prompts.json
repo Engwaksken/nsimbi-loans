@@ -204,6 +204,16 @@
   "lg": "Tubuulire enkulaakulana gy’osuubira okuva mu loan.",
   "sw": "Tueleze ukuaji au matokeo unayotarajia kutokana na mkopo."
  },
+ "has_existing_loans": {
+  "en": "Do you have any other loans right now? Include banks, SACCOs, VSLA groups, mobile money loans and money lenders.",
+  "lg": "Olina loan endala kati? Bassaamu ne banka, SACCO, ebibiina bya VSLA, loan za mobile money n’abawola ssente.",
+  "sw": "Je, una mikopo mingine kwa sasa? Jumuisha benki, SACCO, vikundi vya VSLA, mikopo ya pesa kwa simu na wakopeshaji wa pesa."
+ },
+ "existing_loans_details": {
+  "en": "Tell us who you owe, how much is left and what you pay each month.",
+  "lg": "Tubuulire gw’olinako ebbanja, ssente ezisigaddeyo n’ze osasula buli mwezi.",
+  "sw": "Tueleze unadaiwa na nani, kiasi kilichobaki na unacholipa kila mwezi."
+ },
  "login": {
   "en": "Sign in with your email, phone number or username, and your password. If you have no account, tap Sign Up.",
   "lg": "Yingira n’email yo, ennamba y’essimu oba erinnya ly’okukozesa, ne password yo. Bw’oba tolina akawunti, nyiga ku Wewandiise.",
@@ -318,6 +328,11 @@
   "en": "This shows how much you can borrow and where your loan has reached.",
   "lg": "Wano olaba ssente z’osobola okwewola n’awo loan yo w’etuuse.",
   "sw": "Hapa unaona kiasi unachoweza kukopa na hatua ambayo mkopo wako umefikia."
+ },
+ "notifications": {
+  "en": "These are your messages about loans and payments. The newest is at the top.",
+  "lg": "Buno bwe bubaka bwo obukwata ku loan n’okusasula. Obusinga obupya buli waggulu.",
+  "sw": "Hizi ni arifa zako kuhusu mikopo na malipo. Mpya zaidi iko juu."
  },
  "offer": {
   "en": "This is your loan offer. Check the amount, the fees and what you will pay back. Then accept it or decline it.",

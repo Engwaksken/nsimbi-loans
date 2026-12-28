@@ -58,6 +58,7 @@ require_once __DIR__ . '/includes/loan_offers.php';
 require_once __DIR__ . '/includes/loan_products.php';
 require_once __DIR__ . '/includes/payment_slips.php';
 require_once __DIR__ . '/includes/loan_repayments.php';
+require_once __DIR__ . '/includes/client_notices.php';
 require_once __DIR__ . '/includes/private_uploads.php';
 
 header("Content-Type: application/json; charset=utf-8");
@@ -1021,6 +1022,8 @@ function getClient(mysqli $conn, array $user): void
     // Repayments sent with a slip and still waiting for a loan officer.
     $row["pending_payment_total"] = !empty($row["loan_id"]) ? payment_slip_pending_total($conn, (int)$row["loan_id"]) : 0;
 
+    $row["unread_notifications"] = client_notices_unread($conn, $client_id);
+
     $row["term_label"] = !empty($row["loan_id"])
         ? loan_term_label((int)$row["loan_period"], (string)$row["loan_period_unit"])
         : "";
@@ -1968,6 +1971,20 @@ switch ($action) {
     // Any signed-in account (the app uses it to pick the experience).
     case "whoami":
         whoami($conn, requireAuth([1, 2, 3, 4, 5, 6, 7]));
+        break;
+
+    // Everything under the bell, newest first; reading it marks it read.
+    case "get_notifications":
+        $auth = requireAuth(PUSH_ROLES);
+        respond(["status" => "success", "data" => ["notifications" => array_map(static fn(array $n): array => [
+            "id" => (int)$n["id"],
+            "loan_id" => (int)$n["loan_id"],
+            "event" => (string)$n["event"],
+            "title" => (string)$n["title"],
+            "body" => trim((string)$n["body"]),
+            "created_at" => (string)$n["created_at"],
+            "is_new" => $n["is_new"],
+        ], client_notices_open($conn, (int)$auth["sub"], 100))]]);
         break;
 
     // Phone notifications (includes/push.php) for accounts that repay loans.

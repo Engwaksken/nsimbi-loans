@@ -156,6 +156,7 @@ img{max-width:100%;display:block}
 .topbar-right{display:flex;align-items:center;gap:.38rem;flex-shrink:0}
 .t-btn{width:36px;height:36px;border-radius:8px;border:1.5px solid var(--border);background:transparent;color:var(--text-secondary);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:var(--t);position:relative;text-decoration:none;font-size:.87rem}
 .t-btn:hover{background:var(--primary-xlight);border-color:var(--primary-light);color:var(--primary)}
+.t-count{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 5px;background:var(--danger);color:#fff;border-radius:9px;border:2px solid var(--white);font-size:.6rem;font-weight:800;line-height:14px;text-align:center}
 .t-dot{position:absolute;top:5px;right:5px;width:8px;height:8px;background:var(--danger);border-radius:50%;border:2px solid var(--white)}
 .t-avatar{width:34px;height:34px;border-radius:50%;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Outfit',sans-serif;font-size:.76rem;font-weight:800;cursor:pointer;border:2px solid var(--primary-light);transition:var(--t)}
 .t-avatar:hover{box-shadow:0 0 0 3px var(--primary-light)}

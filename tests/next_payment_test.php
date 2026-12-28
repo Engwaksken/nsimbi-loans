@@ -28,6 +28,7 @@ function sendEmail($to, $subject, $body, $alt = '', $bcc = []): bool
 require dirname(__DIR__) . '/config.php';
 require dirname(__DIR__) . '/jwt.php';
 require dirname(__DIR__) . '/includes/payment_reminders.php';
+require dirname(__DIR__) . '/includes/client_notices.php';
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 $conn = new mysqli((string)(getenv('DB_HOST') ?: '127.0.0.1'), (string)getenv('DB_USER'), (string)(getenv('DB_PASS') ?: ''), $dbName, (int)(getenv('DB_PORT') ?: 3306));
@@ -122,6 +123,24 @@ foreach ($cases as $id => [$name, $role, , $due]) {
     $late = in_array($id, [13, 15], true);
     check('  late amount ' . ($late ? 'shown' : 'not shown'), (($client['late_amount'] ?? 0) > 0) === $late, $client['late_amount'] ?? null);
 }
+
+echo "Notifications\n";
+$s = ['remind_days' => 40];
+$loans = array_values($open);
+$due = count(array_filter($loans, static fn(array $l): bool => reminder_is_due($l, 40)));
+check('one notice for each payment coming up', $due >= 3 && reminder_record_notices($conn, $s, $loans) === $due, $due);
+check('not repeated the next day', reminder_record_notices($conn, $s, $loans) === 0);
+loan_client_notice_record($conn, 12, 12, 'loan_offer', 'Not for user 11', 'x');
+check('the bell counts it', api('get_client', 11, 3)['data']['unread_notifications'] === 1);
+$list = api('get_notifications', 11, 3)['data']['notifications'] ?? null;
+check('own notices only, new the first time', is_array($list) && count($list) === 1 && $list[0]['is_new'] === true
+    && $list[0]['title'] === 'Loan payment due on ' . date('j M Y', strtotime($open[11]['state']['next_due'])), $list);
+check('then read', api('get_notifications', 11, 3)['data']['notifications'][0]['is_new'] === false && api('get_client', 11, 3)['data']['unread_notifications'] === 0);
+check("another person's stay new", client_notices_unread($conn, 12) === 2, client_notices_unread($conn, 12));
+check('a staff borrower has them too', count(api('get_notifications', 13, 4)['data']['notifications'] ?? []) === 1);
+$conn->query("INSERT INTO user (id, role, status, fname, lname) VALUES (2, 2, 1, 'Olive', 'Officer')");
+check('not for loan officers', (api('get_notifications', 2, 2)['status'] ?? '') === 'error');
+check('text is escaped', !str_contains(client_notices_table([['id' => 1, 'loan_id' => 0, 'title' => '<b>x</b>', 'body' => '<script>', 'created_at' => '2026-12-28', 'is_new' => true]]), '<script>'));
 
 // A database this can't be worked out on still opens the app.
 $conn->query('RENAME TABLE payments TO payments_away');

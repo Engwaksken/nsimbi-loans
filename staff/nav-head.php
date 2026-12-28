@@ -30,20 +30,6 @@ $result = $stmt->get_result();
 $messages = $result->fetch_all(MYSQLI_ASSOC);
 $new_messages = count($messages); 
 
-$alerts = [];
-$sql_alerts = "SELECT CONCAT('Payment for Loan #', id, ' is due on ', due_date) AS message,
-                      DATE_FORMAT(due_date, '%b %d, %Y') AS time
-               FROM loan
-               WHERE client_id = ? 
-                 AND due_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 14 DAY)
-               ORDER BY due_date ASC";
-$stmt = $conn->prepare($sql_alerts);
-$stmt->bind_param("i", $user_id);
-$stmt->execute();
-$result = $stmt->get_result();
-$alerts = $result->fetch_all(MYSQLI_ASSOC);
-$alerts_count = count($alerts);
-
 $page_active = "active";
 ?>
 
@@ -225,37 +211,16 @@ $page_active = "active";
     </ul>
   </li>
 
-  <!-- Notifications Icon -->
-  <li class="nav-item dropdown mx-2">
-    <a class="nav-link text-body p-0" href="#" id="notificationsDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-      <i class="bi bi-bell fs-5 position-relative">
-        <?php if ($alerts_count > 0): ?>
-          <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-warning text-dark">
-            <?php echo $alerts_count; ?>
-          </span>
-        <?php endif; ?>
-      </i>
+  <!-- Notifications: the bell opens the Notifications page. -->
+  <?php require_once dirname(__DIR__) . '/includes/client_notices.php'; $notice_unread = client_notices_unread($conn, (int)$user_id); ?>
+  <li class="nav-item mx-2">
+    <a class="nav-link text-body p-0 position-relative" href="notifications" id="noticeBell" title="Notifications" aria-label="Notifications<?= $notice_unread ? ", {$notice_unread} new" : '' ?>">
+      <i class="fas fa-bell"></i>
+      <?php if ($notice_unread > 0): ?>
+        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"><?= $notice_unread > 99 ? '99+' : $notice_unread ?></span>
+      <?php endif; ?>
     </a>
-    <ul class="dropdown-menu dropdown-menu-end px-2 py-3" aria-labelledby="notificationsDropdown">
-      <li class="dropdown-header">Notifications</li>
-      <?php foreach ($alerts as $alert): ?>
-        <li>
-          <a class="dropdown-item" href="loan_notifications">
-            <div class="d-flex align-items-center">
-              <div>
-                <i class="bi bi-info-circle text-primary me-2"></i>
-              </div>
-              <div>
-                <span class="text-sm"><?php echo $alert['message']; ?></span>
-                <small class="text-muted d-block"><?php echo $alert['time']; ?></small>
-              </div>
-            </div>
-          </a>
-        </li>
-      <?php endforeach; ?>
-    </ul>
   </li>
-
 
         <li class="nav-item dropdown">
           <a class="nav-link text-body d-flex align-items-center" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">

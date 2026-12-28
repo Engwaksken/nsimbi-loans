@@ -6,6 +6,8 @@ declare(strict_types=1);
  *  - clients get an SMS every day from sms_settings.remind_days before a payment
  *    is due until it is paid or the due date passes;
  *  - those with the app get a phone notification on the same days (includes/push.php);
+ *  - everyone with an account gets one notice per payment, under the bell on the
+ *    website and in the app (includes/client_notices.php);
  *  - on Mondays, admins and loan officers get an email of everyone due that week;
  *  - admins and loan officers get an email of who is late or at risk of it.
  * Officers get the loans they can see in the admin area; admins get all of them.
@@ -83,6 +85,41 @@ function reminder_push_text(int $loanId, array $state): array
     $days = $state['days_to_due'];
     return ['Loan payment due ' . ($days <= 0 ? 'today' : ($days === 1 ? 'tomorrow' : "in {$days} days")),
         loan_money(ceil($state['next_amount'])) . " for loan #{$loanId} is due on " . date('j M Y', strtotime($state['next_due'])) . '. Tap to open the app and pay.'];
+}
+
+/** One notice per payment, on its first reminder day, for borrowers who can sign in. Returns how many were added. */
+function reminder_record_notices(mysqli $conn, array $s, array $loans): int
+{
+    bookkeeping_nudge_ensure_schema($conn);
+    $added = 0;
+    foreach ($loans as $loan) {
+        if (!reminder_is_due($loan, $s['remind_days'])) {
+            continue;
+        }
+        $id = (int)$loan['id'];
+        try {
+            $userId = reminder_app_user($conn, $loan);
+            if ($userId <= 0) {
+                continue;
+            }
+            $kind = "notice_due:{$id}";
+            $payment = str_replace('-', '', $loan['state']['next_due']);
+            $claim = $conn->prepare('INSERT IGNORE INTO client_nudges (user_id, kind, week_key) VALUES (?, ?, ?)');
+            $claim->bind_param('iss', $userId, $kind, $payment);
+            $claim->execute();
+            $claimed = $claim->affected_rows > 0;
+            $claim->close();
+            if (!$claimed) {
+                continue;
+            }
+            $date = date('j M Y', strtotime($loan['state']['next_due']));
+            $added += loan_client_notice_record($conn, $userId, $id, 'payment_due', "Loan payment due on {$date}",
+                loan_money(ceil($loan['state']['next_amount'])) . " for loan #{$id} is due on {$date}.") > 0 ? 1 : 0;
+        } catch (Throwable $e) {
+            error_log("Payment notice for loan #{$id} failed: " . $e->getMessage());
+        }
+    }
+    return $added;
 }
 
 /**
@@ -403,6 +440,7 @@ function payment_reminders_run(mysqli $conn, int $smsLimit = 2000, ?string $toda
     $mail = reminder_send_staff_emails($conn, $s, $loans, $today);
     $sms = reminder_send_sms($conn, $s, $loans, $today, $smsLimit);
     $push = reminder_send_push($conn, $s, $loans, $today, $smsLimit);
+    reminder_record_notices($conn, $s, $loans);
     if (!$sms['left'] && !$sms['failed'] && !$push['left'] && !$push['failed'] && !$mail['failed']) {
         app_setting_set($conn, 'payment_reminders_done', $today, 0);
     }

@@ -94,6 +94,10 @@ function cn($p,$c){ return $p===$c?' active':''; }
     </div>
   </div>
   <div class="topbar-right">
+    <?php require_once dirname(__DIR__) . '/includes/client_notices.php'; $notice_unread = client_notices_unread($conn, $user_id); ?>
+    <a href="notifications" class="t-btn" id="noticeBell" title="Notifications" aria-label="Notifications<?= $notice_unread ? ", {$notice_unread} new" : '' ?>">
+      <i class="fas fa-bell"></i><?php if ($notice_unread > 0): ?><span class="t-count"><?= $notice_unread > 99 ? '99+' : $notice_unread ?></span><?php endif; ?>
+    </a>
     <a href="profile" class="t-avatar"><?= $initials ?></a>
   </div>
 </header>

@@ -2,15 +2,78 @@
 declare(strict_types=1);
 
 /*
- * "Notifications" card on the borrower dashboards (clients, staff borrowers,
- * startups): the latest client_notifications rows for the signed-in user -
- * loan decisions, offers, information requests, payments and so on.
+ * Notices for borrowers (client_notifications): loan decisions, offers,
+ * information requests, payments, payment reminders and so on.
  *
- * New notices are highlighted the first time the card shows them and are
- * then marked read, so no extra page or button is needed.
+ * Clients and staff borrowers have a bell in the page header, counting what
+ * they have not seen, that opens the Notifications page (a table). The app has
+ * the same (api.php get_notifications). Startups have a card on their dashboard.
+ *
+ * New notices are highlighted the first time they are shown and are then
+ * marked read.
  */
 
 require_once __DIR__ . '/loan_offers.php'; // loan_offers_ensure_schema()
+
+const CLIENT_NOTICES_LIMIT = 300;
+
+/** How many notices the user has not seen yet; 0 (logged) when it can't be read. */
+function client_notices_unread(mysqli $conn, int $userId): int
+{
+    try {
+        loan_offers_ensure_schema($conn);
+        return (int)$conn->query("SELECT COUNT(*) FROM client_notifications WHERE user_id = {$userId} AND read_at IS NULL")->fetch_row()[0];
+    } catch (Throwable $e) {
+        error_log('Client notices count failed for user #' . $userId . ': ' . $e->getMessage());
+        return 0;
+    }
+}
+
+/**
+ * The user's notices, newest first, each with 'is_new'. Showing them counts as
+ * reading them, so they are marked read here.
+ */
+function client_notices_open(mysqli $conn, int $userId, int $limit = CLIENT_NOTICES_LIMIT): array
+{
+    loan_offers_ensure_schema($conn);
+    $stmt = $conn->prepare('SELECT id, loan_id, event, title, body, read_at, created_at FROM client_notifications
+        WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?');
+    $stmt->bind_param('ii', $userId, $limit);
+    $stmt->execute();
+    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    foreach ($rows as &$row) {
+        $row['is_new'] = $row['read_at'] === null;
+    }
+    unset($row);
+    if ($rows) {
+        // Up to the newest one shown: anything that arrives meanwhile stays new.
+        $conn->query("UPDATE client_notifications SET read_at = NOW() WHERE user_id = {$userId} AND read_at IS NULL AND id <= "
+            . max(array_map('intval', array_column($rows, 'id'))));
+    }
+    return $rows;
+}
+
+/** The table on the Notifications page. The portal's footer adds the paging. */
+function client_notices_table(array $rows): string
+{
+    if (!$rows) {
+        return '<div class="empty-state text-center" style="padding:3rem 1rem"><i class="fas fa-bell-slash"></i>'
+            . '<h3>No notifications yet</h3><p>News about your loans and payments will appear here.</p></div>';
+    }
+    $e = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $html = '<div class="table-wrap table-responsive"><table class="table mb-0" id="notificationsTable">'
+        . '<thead><tr><th>Date</th><th>Notification</th><th>Details</th><th>Loan</th></tr></thead><tbody>';
+    foreach ($rows as $row) {
+        $loanId = (int)$row['loan_id'];
+        $html .= '<tr><td style="white-space:nowrap">' . $e(date('j M Y, g:i A', strtotime((string)$row['created_at']) ?: time())) . '</td>'
+            . '<td style="white-space:normal;min-width:170px"><strong>' . $e($row['title']) . '</strong>'
+            . ($row['is_new'] ? ' <span class="badge badge-danger bg-danger">New</span>' : '') . '</td>'
+            . '<td style="white-space:pre-line;min-width:260px">' . $e(trim((string)$row['body'])) . '</td>'
+            . '<td>' . ($loanId > 0 ? '#' . $loanId : '-') . '</td></tr>';
+    }
+    return $html . '</tbody></table></div>';
+}
 
 /** The card's HTML ('' when the user has no notices yet). */
 function client_notices_panel(mysqli $conn, int $userId, int $limit = 6): string
