@@ -175,6 +175,12 @@ check('lists the pending loans', $r['code'] === 200 && count($byId) === 3, $r);
 check('customer loan: offer, NIN not checked, limit shown', ($byId[21]['makes_offer'] ?? null) === true && ($byId[21]['nin_verified'] ?? null) === false
     && (float)($byId[21]['loan_limit'] ?? 0) === 800000.0 && ($byId[21]['phone'] ?? '') === '0772000111' && ($byId[21]['product'] ?? '') === 'Three months', $byId[21] ?? $r);
 check('member loan: no offer step', ($byId[22]['makes_offer'] ?? null) === false && ($byId[22]['reason'] ?? '') === 'School fees', $byId[22] ?? $r);
+check('new client: nothing to judge in the repayment record', ($byId[21]['repayment_record']['level'] ?? '') === 'new', $byId[21] ?? $r);
+$db->query("INSERT INTO loan (id, client_id, client_type, amount, loan_balance, loan_period, loan_period_unit, repayment_frequency, datetime, due_date, status)
+    VALUES (90, 10, 'customer', 300000, 300000, 1, 'month', 'monthly', DATE_SUB(NOW(), INTERVAL 60 DAY), DATE_SUB(CURDATE(), INTERVAL 30 DAY), 'OUTSTANDING')");
+$late = array_column(call('bo_pending_loans', [], $admin)['body']['data']['loans'] ?? [], null, 'id')[21]['repayment_record'] ?? [];
+check('client behind on another loan: record says so', ($late['level'] ?? '') === 'late' && ($late['label'] ?? '') === 'Late now' && str_contains($late['text'] ?? '', '#90'), $late);
+$db->query('DELETE FROM loan WHERE id = 90');
 check('officers listed for info requests', array_column($r['body']['data']['officers'] ?? [], 'name', 'id') === [3 => 'Esther Kayondo', 4 => 'Otto Officer'], $r);
 
 $r = call('bo_review_loan', ['loan_id' => 21, 'decision' => 'approve', 'offer_choice' => 'requested'], $admin);

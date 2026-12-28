@@ -26,7 +26,7 @@ Who may do which job is `includes/roles.php`. Any other account gets **403**.
 | Action | Job | Body | Data |
 |---|---|---|---|
 | `bo_summary` | any of the above | | `caps` (job => bool), `counts` (`pending_loans`, `loans_to_edit`, `pending_topups`, `to_disburse`, `payment_slips`, `payouts_to_check`) |
-| `bo_pending_loans` | `review_loans` | | `loans` (PENDING and INFO_PROVIDED, oldest first, max 200), `officers` |
+| `bo_pending_loans` | `review_loans` | | `loans` (PENDING and INFO_PROVIDED, oldest first, max 200), `officers`. Each loan has `repayment_record`: how the client has repaid before, as on the website: `level` (`late`, `was_late`, `good`, `new`), `label`, `text`; null when it can't be read |
 | `bo_review_loan` | `review_loans` | `loan_id`, `decision` (`approve`, `reject`, `request_info`, `delete`), `comments`; approve: `offer_choice` (`requested`, `system`, `custom`), `custom_amount`, `nin_verified`, `nin_reference`; reject: `reason`; request_info: `info_details`, `officer_id` | `loan_id` |
 | `bo_editable_loans` | `edit_loans` | | `loans` (not yet paid out: PENDING, INFO_REQUESTED, INFO_PROVIDED, OFFERED, APPROVED; newest first, max 200), each with `products` it may move to (empty for startups and organisations) and `makes_offer` (a change sends a client a new offer) |
 | `bo_edit_loan` | `edit_loans` | `loan_id`, `amount`, `product_id` (0 keeps it), `reason`, `note` (sent with a new offer) | `status`, `offered` |

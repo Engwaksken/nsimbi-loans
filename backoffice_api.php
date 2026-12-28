@@ -27,6 +27,7 @@ require_once __DIR__ . '/includes/payout_check.php';
 require_once __DIR__ . '/includes/yo_payments.php';
 require_once __DIR__ . '/includes/officer_assignment.php';
 require_once __DIR__ . '/includes/client_documents.php';
+require_once __DIR__ . '/includes/loan_repayments.php';
 
 /** Roles that may sign in to the back-office screens (each action checks its own job). */
 const BO_ROLES = [1, 2, 6];
@@ -173,6 +174,7 @@ function bo_pending_loans(mysqli $conn): void
             }
             $nin = trim((string)($c['nin'] ?? ''));
         }
+        $record = repayment_record_for_loan($conn, $loan);
         $requested = (float)($loan['requested_amount'] ?? 0) ?: (float)($loan['amount'] ?? 0);
         $system = (float)($loan['system_amount'] ?? 0) ?: $limit;
         $loans[] = [
@@ -202,6 +204,12 @@ function bo_pending_loans(mysqli $conn): void
             'makes_offer' => $b['type'] === 'customer',
             'nin' => $nin ?? '',
             'nin_verified' => $ninVerified,
+            // How the client has repaid before; null when it can't be read.
+            'repayment_record' => $record === null ? null : [
+                'level' => $record['level'],
+                'label' => repayment_record_badge($record)[0],
+                'text' => repayment_record_text($record),
+            ],
         ];
         unset($nin);
     }
