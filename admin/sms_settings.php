@@ -42,6 +42,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 app_setting_set($conn, 'payment_reminders_done', '', $actorId); // today's run uses the new settings
                 unset($_SESSION['sms_settings_input']);
                 $flash = ['Saved. SMS reminders are ' . (sms_settings($conn)['enabled'] ? 'ON.' : 'off.'), 'success', ''];
+            } elseif ($action === 'push_check') {
+                if (($why = push_problem()) !== '') {
+                    throw new DomainException('Phone notifications: ' . $why . '.');
+                }
+                push_access_token(push_credentials());
+                $flash = ['Connected to Firebase. Phone notifications can be sent.', 'success', ''];
             } elseif ($action === 'test' || $action === 'balance') {
                 $s = sms_settings($conn);
                 if (($problem = sms_settings_problem($s)) !== '') {
@@ -83,6 +89,9 @@ unset($_SESSION['sms_settings_flash'], $_SESSION['sms_settings_input']);
 // Form values: what was typed when a save was refused, else the saved settings.
 $f = $typed === null ? $s : array_merge($s, $typed,
     ['enabled' => !empty($typed['enabled']), 'staff_weekly' => !empty($typed['staff_weekly'])]);
+push_ensure_schema($conn);
+$pushProblem = push_problem();
+$phones = (int)$conn->query('SELECT COUNT(*) FROM push_tokens')->fetch_row()[0];
 $log = $conn->query('SELECT * FROM sms_log ORDER BY id DESC LIMIT 50')->fetch_all(MYSQLI_ASSOC);
 
 require "nav-head.php";
@@ -129,6 +138,28 @@ require "nav-head.php";
             <div class="detail-item full"><div class="lbl">Message to clients</div><div class="val"><?= h($s['reminder_text']) ?></div></div>
         </div>
         <div class="form-help">Reminders go out each morning once the Payment reminders job is added under <a href="cron_jobs.php">Cron Jobs</a>. Until then they go out as staff use the system.</div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header">
+        <div class="card-title"><span class="card-dot"></span> Phone notifications</div>
+        <span class="badge <?= $pushProblem === '' ? 'badge-success' : 'badge-muted' ?>"><?= $pushProblem === '' ? 'On' : 'Off' ?></span>
+    </div>
+    <div class="card-body">
+        <div class="detail-grid">
+            <div class="detail-item"><div class="lbl">Firebase</div><div class="val"><?= h($pushProblem === '' ? 'Set up' : $pushProblem) ?></div></div>
+            <div class="detail-item"><div class="lbl">Phones registered</div><div class="val"><?= $phones ?></div></div>
+        </div>
+        <div class="form-help">Clients, members and startups signed in to the app are notified on the same days as the SMS, free of charge, even when SMS is off.
+            <?php if ($pushProblem !== ''): ?>To switch it on, put the path of the Firebase key file in FCM_CREDENTIALS in the server's .env file.<?php endif; ?></div>
+        <?php if ($pushProblem === ''): ?>
+        <form method="post">
+            <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+            <input type="hidden" name="action" value="push_check">
+            <button class="btn btn-ghost btn-sm"><i class="fas fa-plug"></i> Check Firebase connection</button>
+        </form>
+        <?php endif; ?>
     </div>
 </div>
 

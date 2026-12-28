@@ -1861,6 +1861,7 @@ require_once __DIR__ . '/outreach_api.php';
 require_once __DIR__ . '/startup_eso_api.php';
 // Admins and accountants: loan reviews, payouts, payment slips.
 require_once __DIR__ . '/backoffice_api.php';
+require_once __DIR__ . '/includes/push.php';
 
 // Product columns must exist before the queries below; late penalties run at most hourly.
 loan_products_ensure_schema($conn);
@@ -1960,6 +1961,22 @@ switch ($action) {
     // Any signed-in account (the app uses it to pick the experience).
     case "whoami":
         whoami($conn, requireAuth([1, 2, 3, 4, 5, 6, 7]));
+        break;
+
+    // Phone notifications (includes/push.php) for accounts that repay loans.
+    case "push_register":
+    case "push_unregister":
+        $auth = requireAuth(PUSH_ROLES);
+        $pushToken = trim((string)($input["token"] ?? ""));
+        if (strlen($pushToken) < 20 || strlen($pushToken) > 4096 || preg_match('/[^\x21-\x7E]/', $pushToken)) {
+            respond(["status" => "error", "message" => "The phone's notification code is missing or not valid."], 422);
+        }
+        if ($action === "push_register") {
+            push_register($conn, (int)$auth["sub"], $pushToken, (string)($input["platform"] ?? ""));
+        } else {
+            push_unregister($conn, (int)$auth["sub"], $pushToken);
+        }
+        respond(["status" => "success", "data" => null]);
         break;
 
     // Loan officers only; each action checks the token itself.

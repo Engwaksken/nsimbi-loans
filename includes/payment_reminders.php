@@ -5,6 +5,7 @@ declare(strict_types=1);
  * Payment reminders, once a day (cron/payment_reminders.php):
  *  - clients get an SMS every day from sms_settings.remind_days before a payment
  *    is due until it is paid or the due date passes;
+ *  - those with the app get a phone notification on the same days (includes/push.php);
  *  - on Mondays, admins and loan officers get an email of everyone due that week;
  *  - admins and loan officers get an email of who is late or at risk of it.
  * Officers get the loans they can see in the admin area; admins get all of them.
@@ -20,6 +21,7 @@ require_once __DIR__ . '/loan_repayments.php';
 require_once __DIR__ . '/loan_notifications.php';
 require_once __DIR__ . '/bookkeeping_nudge.php'; // client_nudges: who got what
 require_once __DIR__ . '/sms.php';
+require_once __DIR__ . '/push.php';
 
 const REMINDER_RISK_DAYS = 2;
 const REMINDER_EMAIL_ROWS = 200;
@@ -56,6 +58,102 @@ function reminder_text(string $template, string $name, int $loanId, array $state
     ]);
 }
 
+/** Is a reminder due today for a loan from repayment_open_loans()? */
+function reminder_is_due(array $loan, int $remindDays): bool
+{
+    $state = $loan['state'];
+    return $state['next_due'] !== '' && $state['days_to_due'] <= $remindDays && $state['next_amount'] >= 1
+        && $loan['slips_waiting'] < $state['next_amount']; // else they have sent a slip we have not checked yet
+}
+
+/** The account that signs in to the app for a loan; 0 when there is none (organisations). */
+function reminder_app_user(mysqli $conn, array $loan): int
+{
+    [$kind, $id] = officer_loan_client($conn, $loan);
+    return match ($kind) {
+        'customer', 'member' => (int)$id,
+        'startup' => (int)(loan_startup($conn, (int)$id)['startup_id'] ?? 0),
+        default => 0,
+    };
+}
+
+/** Title and text of the phone notification for one payment. @return array{0:string, 1:string} */
+function reminder_push_text(int $loanId, array $state): array
+{
+    $days = $state['days_to_due'];
+    return ['Loan payment due ' . ($days <= 0 ? 'today' : ($days === 1 ? 'tomorrow' : "in {$days} days")),
+        loan_money(ceil($state['next_amount'])) . " for loan #{$loanId} is due on " . date('j M Y', strtotime($state['next_due'])) . '. Tap to open the app and pay.'];
+}
+
+/**
+ * Today's phone notifications. Independent of SMS: a client may get both.
+ *
+ * @return array{on:bool, sent:int, failed:int, left:bool} loans; left: more can be sent today
+ */
+function reminder_send_push(mysqli $conn, array $s, array $loans, string $today, int $limit): array
+{
+    $c = push_credentials();
+    $out = ['on' => $c !== null, 'sent' => 0, 'failed' => 0, 'left' => false];
+    if ($c === null) {
+        return $out;
+    }
+    push_ensure_schema($conn);
+    bookkeeping_nudge_ensure_schema($conn);
+    $users = array_flip(array_column($conn->query('SELECT DISTINCT p.user_id FROM push_tokens p INNER JOIN user u ON u.id = p.user_id
+        WHERE COALESCE(u.status, 1) = 1 AND u.role IN (' . implode(',', PUSH_ROLES) . ')')->fetch_all(MYSQLI_ASSOC), 'user_id'));
+    $day = str_replace('-', '', $today);
+    $row = 0;
+    foreach ($loans as $loan) {
+        if (!reminder_is_due($loan, $s['remind_days'])) {
+            continue;
+        }
+        $id = (int)$loan['id'];
+        $kind = "push_due:{$id}";
+        $userId = 0;
+        $claimed = false;
+        try {
+            $userId = reminder_app_user($conn, $loan);
+            if (!isset($users[$userId])) {
+                continue;
+            }
+            if ($out['sent'] + $out['failed'] >= $limit) {
+                $out['left'] = true;
+                break;
+            }
+            $claim = $conn->prepare('INSERT IGNORE INTO client_nudges (user_id, kind, week_key) VALUES (?, ?, ?)');
+            $claim->bind_param('iss', $userId, $kind, $day);
+            $claim->execute();
+            $claimed = $claim->affected_rows > 0;
+            $claim->close();
+            if (!$claimed) {
+                continue; // already done today
+            }
+            [$title, $body] = reminder_push_text($id, $loan['state']);
+            $r = push_send($conn, $c, $userId, $title, $body, "loan-{$id}", ['type' => 'payment_due', 'loan_id' => $id]);
+        } catch (Throwable $e) {
+            $r = ['sent' => 0, 'failed' => 1, 'error' => $e->getMessage()];
+        }
+        if ($r['sent'] > 0) {
+            $out['sent']++;
+            $row = 0;
+        } elseif ($r['failed'] > 0) {
+            error_log("Phone notification for loan #{$id} failed: {$r['error']}");
+            if ($claimed) { // let the next run try again
+                $undo = $conn->prepare('DELETE FROM client_nudges WHERE user_id = ? AND kind = ? AND week_key = ?');
+                $undo->bind_param('iss', $userId, $kind, $day);
+                $undo->execute();
+                $undo->close();
+            }
+            $out['failed']++;
+            if (++$row >= 3) {
+                $out['left'] = true;
+                break;
+            }
+        }
+    }
+    return $out;
+}
+
 /**
  * Today's SMS reminders. Stops after 3 failures in a row (no credit, wrong key).
  *
@@ -70,8 +168,7 @@ function reminder_send_sms(mysqli $conn, array $s, array $loans, string $today, 
     $row = 0;
     foreach ($loans as $loan) {
         $state = $loan['state'];
-        if ($state['next_due'] === '' || $state['days_to_due'] > $s['remind_days'] || $state['next_amount'] < 1
-            || $loan['slips_waiting'] >= $state['next_amount']) { // they have sent a slip we have not checked yet
+        if (!reminder_is_due($loan, $s['remind_days'])) {
             continue;
         }
         if ($out['sent'] + $out['failed'] >= $limit) {
@@ -305,10 +402,12 @@ function payment_reminders_run(mysqli $conn, int $smsLimit = 2000, ?string $toda
     $loans = repayment_open_loans($conn, $today);
     $mail = reminder_send_staff_emails($conn, $s, $loans, $today);
     $sms = reminder_send_sms($conn, $s, $loans, $today, $smsLimit);
-    if (!$sms['left'] && !$sms['failed'] && !$mail['failed']) {
+    $push = reminder_send_push($conn, $s, $loans, $today, $smsLimit);
+    if (!$sms['left'] && !$sms['failed'] && !$push['left'] && !$push['failed'] && !$mail['failed']) {
         app_setting_set($conn, 'payment_reminders_done', $today, 0);
     }
     return "Payment SMS: {$sms['sent']} sent, {$sms['failed']} failed" . ($s['enabled'] ? '' : ' (SMS is off)')
+        . '. Phone notifications: ' . ($push['on'] ? "{$push['sent']} sent, {$push['failed']} failed" : 'not set up')
         . ". Staff emails: {$mail['sent']} sent, {$mail['failed']} failed.";
 }
 

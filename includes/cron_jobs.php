@@ -29,7 +29,7 @@ const CRON_JOBS = [
     ],
     'payment_reminders' => [
         'title'       => 'Payment reminders',
-        'description' => 'Texts clients whose payment is due soon, and emails admins and loan officers who is due this week (Mondays), late or at risk. Also goes out in small batches while staff use the system.',
+        'description' => 'Texts clients whose payment is due soon (and notifies those with the app), and emails admins and loan officers who is due this week (Mondays), late or at risk. Also goes out in small batches while staff use the system.',
         'schedule'    => '0 8 * * *',
         'when'        => 'Every day at 08:00',
     ],
