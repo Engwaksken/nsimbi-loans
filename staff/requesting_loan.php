@@ -206,6 +206,32 @@ foreach ($open_purposes as $purpose => $purpose_label) {
     opacity: .6;
     cursor: not-allowed;
 }
+.form-select {
+    padding-right: 2.5rem;
+    text-overflow: ellipsis;
+}
+
+.loan-review-note {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 12px;
+    color: #1e3a8a;
+    font-size: 14px;
+    padding: 12px 16px;
+}
+
+/* Phones and small tablets, where the columns stack: the form comes first. */
+@media (max-width: 991.98px) {
+    .loan-summary-col { order: 2; }
+}
+
+@media (max-width: 575.98px) {
+    .loan-tabs { flex-wrap: nowrap; gap: 8px; }
+    .loan-tab-btn { flex: 1 1 0; min-width: 0; padding: 10px 6px; }
+    /* Under 16px, iPhones zoom in when a box is tapped. */
+    #loanRequestForm .form-control,
+    #loanRequestForm .form-select { font-size: 16px !important; }
+}
 </style>
 
 <div class="container-fluid py-4">
@@ -240,7 +266,7 @@ foreach ($open_purposes as $purpose => $purpose_label) {
 
     <div class="row g-4">
 
-        <div class="col-xl-4 col-lg-5">
+        <div class="col-xl-4 col-lg-5 loan-summary-col">
 
             <div class="loan-side-card primary p-4 mb-3">
                 <div class="loan-muted-label">Salary Loan Limit</div>
@@ -463,7 +489,7 @@ foreach ($open_purposes as $purpose => $purpose_label) {
                                 </div>
                             </div>
 
-                            <div class="alert alert-info mt-4">
+                            <div class="loan-review-note mt-4">
                                 <i class="fas fa-info-circle me-2"></i>
                                 Your request will be submitted for review before approval and disbursement.
                             </div>
