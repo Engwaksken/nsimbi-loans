@@ -81,7 +81,6 @@ foreach (STAFF_LOAN_PURPOSES as $purpose => $purpose_label) {
     $active_balance += $balance > 0 ? $balance : (float)($activeLoan['loan_balance'] ?? 0);
 }
 $business = staff_business_details($conn, $member_id);
-$business_limit = staff_business_error($business) === '' ? staff_business_limit($business, $member_id) : 0.0;
 
 $loan_count = (int)($loanStats['loan_count'] ?? 0);
 $loan_limit = (float)($user['loan_limit'] ?? 0);
@@ -283,7 +282,7 @@ foreach ($open_purposes as $purpose => $purpose_label) {
                 <div class="loan-muted-label">Salary Loan Limit</div>
                 <div class="loan-value"><?= money($loan_limit) ?></div>
                 <div class="loan-muted-label mt-3">Business Loan Limit</div>
-                <div class="loan-value"><?= $business_limit > 0 ? money($business_limit) : 'Set from your business sales' ?></div>
+                <div class="loan-value">Set by the loan product you choose</div>
             </div>
 
             <div class="loan-side-card warning p-4 mb-3">
@@ -633,11 +632,11 @@ document.addEventListener("DOMContentLoaded", function () {
             }
         }
         limitNote.textContent = isBusiness
-            ? "Your business loan limit is worked out from the sales you enter."
+            ? "The loan product you choose sets how much you can request. Your salary does not affect it."
             : "Maximum allowed: <?= money($loan_limit) ?>";
     }
 
-    // Salary loans: say so while still on the Loan tab. The server checks both limits.
+    // Salary loans: say so while still on the Loan tab. The server checks it too.
     function checkLimit() {
         const amount = parseFloat(amountInput.value || "0");
         const limit = <?= json_encode($loan_limit) ?>;

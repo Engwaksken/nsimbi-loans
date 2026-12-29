@@ -1526,9 +1526,8 @@ function staffLoanTerms(mysqli $conn, int $userId): never
             "purpose" => $purpose,
             "label" => $label,
             "open" => staff_open_loan($conn, $userId, $purpose) === null,
-            // 0 = not known yet: a business limit needs the sales of the business.
-            "limit" => $purpose === "salary" ? (float)($member["loan_limit"] ?? 0)
-                : (staff_business_error($business) === "" ? staff_business_limit($business, $userId) : 0.0),
+            // Business: always 0, the maximum_amount of the chosen product is the limit.
+            "limit" => $purpose === "salary" ? (float)($member["loan_limit"] ?? 0) : 0.0,
             "products" => array_map("loan_product_public", loan_products_for_client($conn, staff_loan_product_category($purpose))),
         ];
     }

@@ -325,7 +325,8 @@ may be open at the same time.
 - `get_loan_terms`: adds `staff`: `kinds` (`purpose`, `label`, `open`, `limit`,
   `products`), the saved `business` details, the lists `business_types`,
   `business_periods` and `business_sales`, and `phone`, `bank_name`,
-  `bank_account`. A business `limit` of 0 means the sales are not known yet.
+  `bank_account`. `limit` is for salary loans. For a business loan it
+  is always 0: the `maximum_amount` of the chosen product is the limit (0 = none).
 - `request_loan`: also needs `loan_purpose` (`salary` or `business`) and
   `loan_method` (`Mobile Money` with `phone`, or `Bank Transfer` with
   `bank_name` and `bank_account`); a business loan needs `business_name`,

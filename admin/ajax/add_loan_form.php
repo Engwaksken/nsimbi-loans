@@ -331,10 +331,8 @@ if ($memberResult) {
             'purpose'     => $memberPurpose,
             'business'    => $memberBusiness,
             'other_loans' => person_other_loans_text($conn, $clientId, $row['nin'], $phone),
-            // Business limits need the sales of the business; none until they are given.
-            'limit' => $memberPurpose === 'salary'
-                ? (float)($row['loan_limit'] ?? 0)
-                : (staff_business_error($memberBusiness) === '' ? staff_business_limit($memberBusiness, $clientId) : 0.0),
+            // Business loans are limited by the loan product, not by the person.
+            'limit' => $memberPurpose === 'salary' ? (float)($row['loan_limit'] ?? 0) : 0.0,
         ];
     }
 

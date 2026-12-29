@@ -176,7 +176,7 @@ function bo_pending_loans(mysqli $conn): void
             }
             $nin = trim((string)($c['nin'] ?? ''));
         }
-        // Staff: a salary loan is limited by net salary, a business loan by the business's sales.
+        // Staff: a salary loan is limited by net salary, a business loan by its loan product (0 = no maximum).
         $purpose = '';
         $business = [];
         $otherLoans = '';

@@ -87,7 +87,7 @@ require dirname(__DIR__) . '/includes/loan_products.php';
 loan_products_ensure_schema($db);
 $db->query("DELETE FROM loan_products");
 $db->query("INSERT INTO loan_products (id, product_code, product_name, loan_period_months, interest_rate, minimum_amount, maximum_amount, client_category, status) VALUES
-    (1, 'S1', 'Staff Quick', 3, 5, 0, 0, 'staff', 'active'), (2, 'B1', 'Shop Growth', 2, 10, 0, 0, 'business', 'active')");
+    (1, 'S1', 'Staff Quick', 3, 5, 0, 0, 'staff', 'active'), (2, 'B1', 'Shop Growth', 2, 10, 0, 5000000, 'business', 'active')");
 
 $failures = 0;
 function check(string $what, bool $ok, mixed $got = null): void
@@ -139,12 +139,16 @@ http($moses, '/staff/requested_loan.php', $request + ['loan_purpose' => 'busines
 check('a business loan needs the business details', $loans() === 2);
 http($moses, '/staff/requested_loan.php', ['loan_purpose' => 'business', 'product_id' => 1] + $request + $business);
 check('a business loan cannot use a staff product', $loans() === 2);
-http($moses, '/staff/requested_loan.php', ['loan_purpose' => 'business', 'product_id' => 2, 'amount' => 90000000] + $request + $business);
-check('a business loan over the business limit is refused', $loans() === 2);
-http($moses, '/staff/requested_loan.php', ['loan_purpose' => 'business', 'product_id' => 2] + $request + $business);
+http($moses, '/staff/requested_loan.php', ['loan_purpose' => 'business', 'product_id' => 2, 'amount' => 5000001] + $request + $business);
+check('a business loan over the product maximum is refused', $loans() === 2);
+// 4,000,000 is over both the salary limit (1,000,000) and what the sales suggest; no salary at all must not matter either.
+$db->query('UPDATE members SET loan_limit = 0 WHERE user_id = 11');
+http($moses, '/staff/requested_loan.php', ['loan_purpose' => 'business', 'product_id' => 2, 'amount' => 4000000] + $request + $business);
+$db->query('UPDATE members SET loan_limit = 1000000 WHERE user_id = 11');
 $b = $db->query("SELECT * FROM loan WHERE loan_purpose = 'business'")->fetch_assoc();
 check('the business loan is saved next to the salary loan', $loans() === 3 && $b && $b['client_type'] === 'member' && (int)$b['client_id'] === 11
-    && $b['status'] === 'PENDING' && (int)$b['loan_product_id'] === 2 && (float)$b['system_amount'] >= 750000, $b);
+    && $b['status'] === 'PENDING' && (int)$b['loan_product_id'] === 2 && (float)$b['amount'] === 4000000.0
+    && (float)$b['system_amount'] >= 750000 && (float)$b['system_amount'] < 4000000, $b);
 $bId = (int)($b['id'] ?? 0);
 http($moses, '/staff/requested_loan.php', ['loan_purpose' => 'business', 'product_id' => 2] + $request + $business);
 check('a second business loan is refused', $loans() === 3);
@@ -153,8 +157,10 @@ check('with both open, the form is closed', !str_contains(http($moses, '/staff/r
 echo "Editing the pending business loan\n";
 $r = json_decode(http($moses, '/staff/ajax_update_pending_loan.php', ['loan_id' => $bId, 'amount' => 500000, 'product_id' => 1]), true);
 check('it cannot move to a staff product', ($r['success'] ?? null) === false, $r);
-$r = json_decode(http($moses, '/staff/ajax_update_pending_loan.php', ['loan_id' => $bId, 'amount' => 90000000, 'product_id' => 2]), true);
-check('it cannot go over the limit', ($r['success'] ?? null) === false, $r);
+$r = json_decode(http($moses, '/staff/ajax_update_pending_loan.php', ['loan_id' => $bId, 'amount' => 5000001, 'product_id' => 2]), true);
+check('it cannot go over the product maximum', ($r['success'] ?? null) === false, $r);
+$r = json_decode(http($moses, '/staff/ajax_update_pending_loan.php', ['loan_id' => $bId, 'amount' => 4500000, 'product_id' => 2]), true);
+check('it can go over the salary limit', ($r['success'] ?? null) === true, $r);
 $r = json_decode(http($moses, '/staff/ajax_update_pending_loan.php', ['loan_id' => $bId, 'amount' => 500000, 'product_id' => 2]), true);
 check('the amount can change', ($r['success'] ?? null) === true && (float)$one("SELECT amount FROM loan WHERE id = {$bId}") === 500000.0, $r);
 foreach (['pending_loans', 'loans', 'dashboard', 'loan_calculator', 'repayment_schedule', "view_loan.php?id={$bId}"] as $p) {
@@ -206,13 +212,23 @@ require_once dirname(__DIR__) . '/includes/staff_business_loans.php';
 $b = $db->query("SELECT * FROM loan WHERE id = {$bId}")->fetch_assoc();
 $s = $db->query('SELECT * FROM loan WHERE id = 1')->fetch_assoc();
 check('admin edit offers the right products', loan_edit_category($db, $b) === 'business' && loan_edit_category($db, $s) === 'staff');
-check('each loan has its own limit', staff_loan_limit($db, 11, $s) === 1000000.0 && staff_loan_limit($db, 11, $b) >= 750000.0
-    && staff_loan_limit($db, 11, $b) !== 1000000.0, staff_loan_limit($db, 11, $b));
+check('each loan has its own limit', staff_loan_limit($db, 11, $s) === 1000000.0 && staff_loan_limit($db, 11, $b) === 5000000.0, staff_loan_limit($db, 11, $b));
 $db->query("UPDATE loan SET status = 'OUTSTANDING', loan_balance = 550000 WHERE id = {$bId}");
 http($admin, '/admin/includes/process-loan-topup.php', ['loan_id' => $bId, 'user_id' => 11, 'client_type' => 'member', 'loan_period' => 1, 'amount' => 50000000, 'notes' => 'x']);
-check('a top-up over the business limit is refused', (int)$one('SELECT COUNT(*) FROM loan_topup_requests') === 0);
-http($admin, '/admin/includes/process-loan-topup.php', ['loan_id' => $bId, 'user_id' => 11, 'client_type' => 'member', 'loan_period' => 1, 'amount' => 50000, 'notes' => 'x']);
-check('a top-up within it is accepted', (int)$one('SELECT COUNT(*) FROM loan_topup_requests') === 1);
+check('a top-up over the product maximum is refused', (int)$one('SELECT COUNT(*) FROM loan_topup_requests') === 0);
+http($admin, '/admin/includes/process-loan-topup.php', ['loan_id' => $bId, 'user_id' => 11, 'client_type' => 'member', 'loan_period' => 1, 'amount' => 2000000, 'notes' => 'x']);
+check('a top-up within it, over the salary limit, is accepted', (int)$one('SELECT COUNT(*) FROM loan_topup_requests') === 1);
+require_once dirname(__DIR__) . '/includes/loan_disbursement.php';
+$topup = $db->query('SELECT * FROM loan_topup_requests')->fetch_assoc();
+check('and can be paid out', loan_topup_disburse_problem($db, $topup) === '', loan_topup_disburse_problem($db, $topup));
+$page = http($admin, "/admin/staff_loan_topup.php?id=11&loan={$bId}");
+check('the old top-up page shows the product maximum', str_contains($page, '5,000,000'), strip_tags(substr($page, -900)));
+$old = ['user_id' => 11, 'loan_id' => $bId, 'loan_period' => 1, 'interest' => 10];
+http($admin, '/admin/process_staff_topup.php', ['amount' => 4500000] + $old);
+check('the old top-up refuses over the product maximum', (float)$one("SELECT loan_balance FROM loan WHERE id = {$bId}") === 550000.0);
+$page = http($admin, '/admin/process_staff_topup.php', ['amount' => 1500000] + $old);
+check('the old top-up allows over the salary limit, on the chosen loan only', (float)$one("SELECT loan_balance FROM loan WHERE id = {$bId}") === 2200000.0
+    && (float)$one('SELECT loan_balance FROM loan WHERE id = 1') === 330000.0, strip_tags($page));
 $db->query("UPDATE loan SET status = 'CLEARED', loan_balance = 0 WHERE id = 1");
 check('clearing the salary loan frees only that kind', staff_open_loan($db, 11, 'salary') === null && (int)(staff_open_loan($db, 11, 'business')['id'] ?? 0) === $bId);
 
@@ -244,7 +260,8 @@ $r = $app('get_loan_terms');
 $kinds = array_column($r['data']['staff']['kinds'] ?? [], null, 'purpose');
 check('the app gets both kinds with their products and limits', array_keys($kinds) === ['salary', 'business']
     && array_column($kinds['salary']['products'], 'name') === ['Staff Quick'] && array_column($kinds['business']['products'], 'name') === ['Shop Growth']
-    && $kinds['salary']['open'] && $kinds['business']['open'] && (float)$kinds['salary']['limit'] === 1000000.0 && $kinds['business']['limit'] >= 750000
+    && $kinds['salary']['open'] && $kinds['business']['open'] && (float)$kinds['salary']['limit'] === 1000000.0 && (float)$kinds['business']['limit'] === 0.0
+    && (float)$kinds['business']['products'][0]['maximum_amount'] === 5000000.0
     && $r['data']['staff']['business']['business_name'] === 'Moses Boutique' && $r['data']['staff']['phone'] === '0701000222', $r);
 
 $salary = ['loan_purpose' => 'salary', 'product_id' => 1] + $request;
@@ -271,7 +288,7 @@ check('a salary loan is sent', $r['code'] === 200 && $row && $row['client_type']
 $r = $app('request_loan', $salary);
 check('a second one is refused', $r['code'] === 422 && str_contains($r['message'], 'uncleared salary loan'), $r);
 $db->query("UPDATE loan SET status = 'OUTSTANDING', due_date = NOW() + INTERVAL 80 DAY WHERE id = {$sId}");
-$r = $app('request_loan', ['loan_purpose' => 'business', 'product_id' => 2] + $request + $business);
+$r = $app('request_loan', ['loan_purpose' => 'business', 'product_id' => 2, 'amount' => 3000000] + $request + $business);
 $bId = (int)($r['data']['loan_id'] ?? 0);
 check('a business loan is sent as well', $r['code'] === 200 && $one("SELECT CONCAT(client_type, ' ', loan_purpose) FROM loan WHERE id = {$bId}") === 'member business', $r);
 
@@ -288,7 +305,7 @@ check('neither kind can be applied for now', array_column($r['data']['staff']['k
 $r = $api(1, 1, 'bo_pending_loans');
 $l = array_column($r['data']['loans'] ?? [], null, 'id')[$bId] ?? [];
 check('the admin app shows the business, its limit and the other open loan', ($l['client_type'] ?? '') === 'member' && $l['loan_purpose'] === 'business'
-    && array_column($l['business'], 'value', 'label')['Business name'] === 'Moses Boutique' && $l['loan_limit'] >= 750000 && $l['makes_offer'] === false
+    && array_column($l['business'], 'value', 'label')['Business name'] === 'Moses Boutique' && (float)$l['loan_limit'] === 5000000.0 && $l['makes_offer'] === false
     && str_contains($l['other_open_loans'], "#{$sId} (salary loan"), $l ?: $r);
 check('a client still gets the client products', array_column($api(10, 3, 'get_loan_terms')['data']['products'] ?? [], 'name') === ['Shop Growth']
     && !isset($api(10, 3, 'get_loan_terms')['data']['staff']));

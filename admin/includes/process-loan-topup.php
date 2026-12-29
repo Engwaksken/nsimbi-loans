@@ -116,7 +116,7 @@ if ($existing) {
 // disbursement time in case the limit changes in the meantime).
 if (in_array($clientType, ['customer', 'member'], true)) {
     if ($clientType === 'member') {
-        // Net salary, or the business limit for a staff business loan.
+        // Net salary, or the loan product's maximum for a staff business loan.
         require_once __DIR__ . '/../../includes/staff_business_loans.php';
         $loanLimit = staff_loan_limit($conn, $clientId, $loan);
     } else {

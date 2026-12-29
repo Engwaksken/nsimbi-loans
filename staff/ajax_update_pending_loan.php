@@ -78,9 +78,10 @@ $product_error = loan_product_amount_error($product, $amount);
 if ($product_error !== '') {
     json_response(false, $product_error);
 }
-// Same limit as a new request; an amount already on the loan (set by an admin) may stay.
+// Salary loans: same limit as a new request; an amount already on the loan (set by an admin) may stay.
+// Business loans are limited by the chosen product only, checked above.
 $loan_limit = staff_loan_limit($conn, $client_id, $loan);
-if ($amount > $loan_limit && $amount > (float)$loan['amount']) {
+if (!loan_is_staff_business($loan) && $amount > $loan_limit && $amount > (float)$loan['amount']) {
     json_response(false, "The most you can request for this loan is " . loan_money($loan_limit) . ".");
 }
 if (loan_info_is_open($loan) && !$info_files && $info_note === '') {

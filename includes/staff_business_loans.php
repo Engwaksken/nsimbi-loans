@@ -9,8 +9,9 @@ declare(strict_types=1);
  * tells them apart ('business', or 'salary' / blank for older loans):
  *
  *   salary    Staff loan products, limited by net salary (members.loan_limit)
- *   business  business loan products, limited by the sales of the business the
- *             staff member described (members.business_*), scored like a client
+ *   business  business loan products, limited only by the product chosen
+ *             (its minimum and maximum), never by the salary. The sales of the
+ *             business (members.business_*) give reviewers a suggested amount
  *
  * One open loan of each purpose is allowed. This file also finds open loans the
  * same person has under other loans or accounts (same NIN or phone number), so
@@ -165,17 +166,21 @@ function staff_business_assessment_row(array $details, int $userId): array
     ];
 }
 
-/** Business loan limit from the declared sales, the same formula as business clients. 0 = no sales given. */
-function staff_business_limit(array $details, int $userId): float
+/** Amount suggested to reviewers from the declared sales (same formula as business clients). Not a limit. 0 = no sales given. */
+function staff_business_suggested_amount(array $details, int $userId): float
 {
     return (float)staff_business_assessment_row($details, $userId)['loan_limit'];
 }
 
-/** The limit that applies to a staff loan: net salary, or the business limit for a business loan. */
+/**
+ * The limit that applies to a staff loan: net salary for a salary loan, the
+ * maximum of its loan product for a business loan (0 = the product has none).
+ */
 function staff_loan_limit(mysqli $conn, int $userId, array $loan): float
 {
     if (loan_is_staff_business($loan)) {
-        return staff_business_limit(staff_business_details($conn, $userId), $userId);
+        require_once __DIR__ . '/loan_products.php';
+        return (float)(loan_product_get($conn, (int)($loan['loan_product_id'] ?? 0))['maximum_amount'] ?? 0);
     }
     $stmt = $conn->prepare('SELECT loan_limit FROM members WHERE user_id = ? LIMIT 1');
     $stmt->bind_param('i', $userId);
@@ -249,14 +254,14 @@ function staff_loan_request(mysqli $conn, int $userId, array $input): array
         throw new DomainException("FAILED. You already have an uncleared {$kind}.");
     }
 
+    // Only salary loans are limited by the salary; the product's own minimum
+    // and maximum, checked above, are the limits of a business loan.
     $limit = (float)$member['loan_limit'];
-    if ($purpose === 'business') {
-        // Kept for the next application too; the limit comes from the business's sales.
-        staff_business_save($conn, $userId, $business);
-        $limit = staff_business_limit($business, $userId);
-    }
-    if ($amount > $limit) {
+    if ($purpose === 'salary' && $amount > $limit) {
         throw new DomainException("FAILED. The most you can request for a {$kind} is " . loan_money($limit) . '.');
+    }
+    if ($purpose === 'business') {
+        staff_business_save($conn, $userId, $business); // kept for the next application too
     }
 
     // Interest, balance and due date from the product (all its terms are saved below).
@@ -280,7 +285,7 @@ function staff_loan_request(mysqli $conn, int $userId, array $input): array
     [$names, $types, $values] = loan_product_existing_columns(
         $conn,
         loan_product_request_columns($product, $amount) + ['requested_amount' => ['d', $amount], 'loan_purpose' => ['s', $purpose]]
-            + ($purpose === 'business' ? ['system_amount' => ['d', $limit]] : [])
+            + ($purpose === 'business' ? ['system_amount' => ['d', staff_business_suggested_amount($business, $userId)]] : [])
             + loan_application_text_columns($applicationText)
             + loan_existing_loans_columns($existingLoans)
     );

@@ -18,6 +18,7 @@ function clean_amount($value) {
 $staffId    = isset($_POST['user_id']) ? (int)$_POST['user_id'] : 0;
 require_once dirname(__DIR__) . '/includes/officer_assignment.php';
 officer_require_client($conn, 'member', $staffId);
+$loanId     = (int)($_POST['loan_id'] ?? 0);
 $newAmount  = clean_amount($_POST['amount'] ?? '');
 $newPeriod  = isset($_POST['loan_period']) ? (int)$_POST['loan_period'] : 0;
 
@@ -39,12 +40,11 @@ $newInterest = $newAmount * ($newRate / 100);
 $loanSql = "
     SELECT *
     FROM loan
-    WHERE client_id = ? AND status = 'OUTSTANDING'
-    ORDER BY id DESC
+    WHERE id = ? AND client_id = ? AND organisation_id IS NULL AND status = 'OUTSTANDING'
     LIMIT 1
 ";
 $loanStmt = $conn->prepare($loanSql);
-$loanStmt->bind_param("i", $staffId);
+$loanStmt->bind_param("ii", $loanId, $staffId);
 $loanStmt->execute();
 $loan = $loanStmt->get_result()->fetch_assoc();
 $loanStmt->close();
@@ -84,10 +84,13 @@ if (!$client) {
     exit;
 }
 
-$loanLimit = (float)$client['loan_limit'];
+// Net salary, or the loan product's maximum for a business loan (0 = none).
+require_once dirname(__DIR__) . '/includes/staff_business_loans.php';
+$isBusiness = loan_is_staff_business($loan);
+$loanLimit = staff_loan_limit($conn, $staffId, $loan);
 
-if ($newAmount > $loanLimit) {
-    echo "<script>alert('FAILED: Top-up exceeds staff loan limit.'); window.location='staff_loan_topup.php?id={$staffId}';</script>";
+if ($isBusiness ? ($loanLimit > 0 && $oldBalance + $newAmount > $loanLimit) : $newAmount > $loanLimit) {
+    echo "<script>alert('FAILED: Top-up exceeds staff loan limit.'); window.location='staff_loan_topup.php?id={$staffId}&loan={$loanId}';</script>";
     exit;
 }
 
@@ -120,7 +123,7 @@ $updateStmt->bind_param(
 if ($updateStmt->execute()) {
     echo "<script>alert('Loan top-up successfully applied.'); window.location='staff_loans.php';</script>";
 } else {
-    echo "<script>alert('Top-up failed. Please try again or contact support.'); window.location='staff_loan_topup.php?id={$staffId}';</script>";
+    echo "<script>alert('Top-up failed. Please try again or contact support.'); window.location='staff_loan_topup.php?id={$staffId}&loan={$loanId}';</script>";
 }
 
 $updateStmt->close();

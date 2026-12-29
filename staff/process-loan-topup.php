@@ -102,7 +102,7 @@ if ($existing) {
 }
 
 // Same limit check the admin side uses: current balance + new money.
-// Business loans have their own limit (includes/staff_business_loans.php).
+// Business loans are limited by their loan product, not the salary (includes/staff_business_loans.php).
 require_once __DIR__ . '/../includes/staff_business_loans.php';
 $loanLimit = staff_loan_limit($conn, $clientId, $loan);
 $currentBalance = (float)($loan['loan_balance'] ?? 0);

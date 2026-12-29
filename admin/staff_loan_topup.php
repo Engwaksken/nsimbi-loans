@@ -46,6 +46,11 @@ if ($stmt2 = $conn->prepare($loanQuery)) {
     $loan = $stmt2->get_result()->fetch_assoc();
     $stmt2->close();
 }
+
+// Net salary, or the loan product's maximum for a business loan (0 = none).
+require_once dirname(__DIR__) . '/includes/staff_business_loans.php';
+$loanLimit = staff_loan_limit($conn, $clientId, $loan ?: []);
+$loanLimitText = $loan && loan_is_staff_business($loan) && $loanLimit <= 0 ? 'No maximum on this loan product' : number_format($loanLimit);
 ?>
 
 <div class="row">
@@ -66,7 +71,7 @@ if ($stmt2 = $conn->prepare($loanQuery)) {
                                 <span class="mb-2"><strong>First Name:</strong> <?= htmlspecialchars($client['fname']) ?></span><hr>
                                 <span class="mb-2"><strong>Last Name:</strong> <?= htmlspecialchars($client['lname']) ?></span><hr>
                                 <span class="mb-2"><strong>Phone:</strong> <?= htmlspecialchars($client['phone']) ?></span><hr>
-                                <span class="mb-2"><strong>Loan Limit:</strong> <?= number_format($client['loan_limit']) ?></span><hr>
+                                <span class="mb-2"><strong>Loan Limit:</strong> <?= htmlspecialchars($loanLimitText) ?></span><hr>
                                 <span class="mb-2"><strong>Account Created:</strong> <?= htmlspecialchars($client['created_at']) ?></span><hr>
 
                                 <?php if ($loan): ?>
