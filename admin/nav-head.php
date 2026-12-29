@@ -268,6 +268,7 @@ $navSections = [
   'staffhr' => ['Staff HR', $hrLinks],
   'finance' => ['Finance', [
     ['loan_payments.php', 'fa-money-bill-wave', 'Payments'],
+    ...(in_array((int)$role, [1, 6], true) ? [['payments_no_slip.php', 'fa-file-circle-question', 'Payments Without Slips']] : []),
     ['income_expenses.php', 'fa-chart-bar', 'Income & Expenses'],
     ['expenses.php', 'fa-receipt', 'Expenses'],
     ...(in_array((int)$role, [1, 6], true) ? [['travel_logs.php', 'fa-route', 'Travel Logs']] : []),
