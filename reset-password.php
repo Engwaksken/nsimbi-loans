@@ -2,8 +2,11 @@
 $token = $_GET['token'] ?? '';
 
 if (empty($token) || !preg_match('/^[a-zA-Z0-9]{32,}$/', $token)) {
-    header("Location: login.php?error=invalid_token");
-    exit;
+    require_once __DIR__ . '/includes/config.php';
+    require_once __DIR__ . '/includes/error_page.php';
+    site_error_page($conn, 400, 'This password reset link is not valid',
+        'The link may be incomplete. Please request a new one.',
+        ['href' => '/forgot-password.php', 'label' => 'Request a new link']);
 }
 
 session_start();
@@ -365,7 +368,7 @@ if (empty($_SESSION['csrf_token'])) {
 
                        
                         <div class="back-link">
-                            <a href="index.php" class="text-info text-gradient font-weight-bold">
+                            <a href="/login" class="text-info text-gradient font-weight-bold">
                                 <i class="fas fa-arrow-left me-2"></i>
                                 Back to Login
                             </a>

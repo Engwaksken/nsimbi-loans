@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->bind_param("sss", $email, $token, $expires);
         $stmt->execute();
 
-        $resetLink = "https://nsimbiimpact.com/loans/reset-password.php?token=$token";
+        $resetLink = "https://nsimbiimpact.com/reset-password.php?token=$token";
         sendPasswordResetEmail($email, $resetLink);
         $_SESSION['status'] = "Reset link sent to your email: $email";
         header('Location: ../forgot-password.php');

@@ -30,6 +30,10 @@ if (isset($_SESSION['logged_in'])) {
 $error = $_SESSION['error'] ?? '';
 unset($_SESSION['error']);
 
+// Set by php/update-password.php after a password reset.
+$status = $_SESSION['status'] ?? '';
+unset($_SESSION['status']);
+
 $oldLogin = $_SESSION['old_login'] ?? '';
 unset($_SESSION['old_login']);
 ?>
@@ -119,6 +123,13 @@ unset($_SESSION['old_login']);
             <div class="alert alert-danger" style="margin-bottom:1.2rem;text-align:left;">
                 <i class="fas fa-exclamation-circle"></i>
                 <?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($status): ?>
+            <div class="alert alert-success" style="margin-bottom:1.2rem;text-align:left;">
+                <i class="fas fa-check-circle"></i>
+                <?= htmlspecialchars($status, ENT_QUOTES, 'UTF-8') ?>
             </div>
         <?php endif; ?>
 

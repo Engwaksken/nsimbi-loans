@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/includes/config.php';
-require_once __DIR__ . '/includes/site_public.php';
+require_once __DIR__ . '/includes/error_page.php';
 
 $slug = preg_replace('/[^a-z0-9-]/', '', strtolower((string)($_GET['slug'] ?? '')));
 if ($slug === 'home') { header('Location: /', true, 301); exit; }
@@ -16,7 +16,7 @@ $page = $findPage();
 if (!$page && in_array($slug, array_column(site_default_pages(), 'slug'), true) && site_settings($conn)['default_pages_seeded'] !== '1') {
     try { site_cms_ensure_schema($conn); $page = $findPage(); } catch (Throwable $e) { error_log('Default page setup failed: ' . $e->getMessage()); }
 }
-if (!$page) { http_response_code(404); exit('Page not found'); }
+if (!$page) site_error_page($conn, 404);
 
 site_settings($conn);
 [$sections, $slides] = site_page_blocks($conn, (int)$page['id']);

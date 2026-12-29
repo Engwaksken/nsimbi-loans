@@ -253,7 +253,7 @@ function sendAdminNotification($newUserName, $newUserEmail, $conn) {
         }
 
         $subject = "New Client Registration - Nsimbi Impact";
-        $dashboardLink = "https://nsimbiimpact.com/loans/index.php";
+        $dashboardLink = "https://nsimbiimpact.com/login";
         $body = "
             <h3>New Client Registration</h3>
             <p>A new client has registered on <strong>Nsimbi Impact Loan System</strong>.</p>
@@ -296,7 +296,7 @@ function sendAdminLoanRequest($userName, $userEmail, $conn) {
         }
 
         $subject = "New Loan Request - Nsimbi Impact";
-        $dashboardLink = "https://nsimbiimpact.com/loans/index.php";
+        $dashboardLink = "https://nsimbiimpact.com/login";
         $body = "
             <p>A client has submitted a new loan request on <strong>Nsimbi Impact Loan System</strong>.</p>
             <p><strong>Name:</strong> {$userName}<br></p>

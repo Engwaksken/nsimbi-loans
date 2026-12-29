@@ -207,7 +207,7 @@ try {
     
     // Send registration email
     $userName = $fname . ' ' . $lname;
-    $loginLink = "https://nsimbiimpact.com/loans/index.php";
+    $loginLink = "https://nsimbiimpact.com/login";
 
     
 try {

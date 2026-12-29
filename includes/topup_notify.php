@@ -10,7 +10,7 @@ declare(strict_types=1);
  * (php/mail-function.php).
  */
 
-const TOPUP_ADMIN_URL = 'https://nsimbiimpact.com/loans/admin/';
+const TOPUP_ADMIN_URL = 'https://nsimbiimpact.com/admin/';
 
 /**
  * Top-ups (alias t) waiting on the officer bound to the one "?": assigned to

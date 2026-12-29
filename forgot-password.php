@@ -37,7 +37,7 @@
               }, 4000);
 
               setTimeout(() => {
-                window.location.href = "index.php";
+                window.location.href = "/login";
               }, 5000);
             </script>
           <?php endif; ?>
@@ -50,7 +50,7 @@
             <button type="submit" class="btn btn-primary w-100">Send Reset Link</button>
           </form>
 
-          <a href="index.php" class="d-block mt-3 text-center text-info text-gradient text-decoration-none"><i class="fas fa-arrow-left me-2"></i>Back to login</a>
+          <a href="/login" class="d-block mt-3 text-center text-info text-gradient text-decoration-none"><i class="fas fa-arrow-left me-2"></i>Back to login</a>
         </div>
       </div>
     </div>
