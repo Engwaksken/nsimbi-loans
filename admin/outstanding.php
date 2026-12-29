@@ -5,6 +5,7 @@ require "nav-head.php";
 require_once dirname(__DIR__) . '/includes/organisations.php';
 organisations_ensure_table($conn);
 require "services_check.php";
+require_once __DIR__ . '/includes/loan_manage_modals.php';
 require_once __DIR__ . "/loan_audit.php";
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -739,6 +740,7 @@ foreach ($loans as $loan) {
                                                 <i class="fas fa-hourglass-half"></i> Top-up in progress
                                             </button>
                                         <?php endif; ?>
+                                        <?= loan_manage_buttons($loan, (string)$clientName) ?>
 
                                     </div>
 
@@ -1088,5 +1090,6 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 <?php
 $stmt->close();
+loan_manage_modals();
 require "footer.php";
 ?>

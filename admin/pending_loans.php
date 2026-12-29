@@ -5,6 +5,7 @@ $phead = 'Pending Loans';
 require "nav-head.php";
 require "services_check.php";
 require_once __DIR__ . "/loan_audit.php";
+require_once __DIR__ . '/includes/loan_manage_modals.php';
 require_once __DIR__ . "/../includes/loan_workflow.php";
 require_once __DIR__ . "/../includes/loan_assessment.php";
 require_once __DIR__ . "/../includes/loan_repayments.php";
@@ -1075,6 +1076,7 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                                             data-review-open="reviewModal-<?= $loanId ?>" aria-haspopup="dialog">
                                         <i class="fas fa-clipboard-check"></i> Review
                                     </button>
+                                    <?= loan_manage_buttons($loan, loan_borrower($conn, $loan)['name'], true) ?>
                                 <?php else: ?>
                                     <?php if ($isAssignedToMe && $status === 'INFO_REQUESTED'): ?>
                                         <a href="officer_loan_requests.php" class="btn btn-info btn-sm">
@@ -1573,4 +1575,5 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 
+<?php loan_manage_modals(); ?>
 <?php require "footer.php"; ?>

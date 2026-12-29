@@ -8,6 +8,7 @@ organisations_ensure_table($conn);
 require_once dirname(__DIR__) . '/includes/loan_workflow.php';
 loan_clear_paid_overdue($conn);
 require "services_check.php";
+require_once __DIR__ . '/includes/loan_manage_modals.php';
 
 if (!isset($conn)) {
     page_error(500, '', 'Database connection not established.');
@@ -672,6 +673,7 @@ $statsStmt->close();
                                                 data-balance="<?= h($loan['loan_balance'] ?? 0) ?>">
                                             <i class="fas fa-money-bill-wave"></i>
                                         </button>
+                                        <?= loan_manage_buttons($loan, (string)$clientName) ?>
                                     </div>
                                 </td>
                             </tr>
@@ -862,5 +864,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
 <?php
 $stmt->close();
+loan_manage_modals();
 require "footer.php";
 ?>
