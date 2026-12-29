@@ -15,7 +15,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (!isset($conn) || !$conn instanceof mysqli) {
-    die("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 
 $current_user_role = $_SESSION['role'] ?? 0;
@@ -268,7 +268,7 @@ $sql = "
 $stmt = $conn->prepare($sql);
 
 if (!$stmt) {
-    die("Query failed: " . h($conn->error));
+    page_error(500, '', 'Query failed: ' . $conn->error);
 }
 
 if (!empty($bindParams)) {

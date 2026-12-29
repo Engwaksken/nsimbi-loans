@@ -27,7 +27,7 @@ function redirectWithAlert(string $message, string $url = 'disbursement.php'): n
 }
 
 if (!$conn) {
-    die("Connection failed: " . mysqli_connect_error());
+    page_error(500, '', 'Connection failed: ' . mysqli_connect_error());
 }
 
 $role    = isset($_SESSION['role']) ? (int)$_SESSION['role'] : 0;

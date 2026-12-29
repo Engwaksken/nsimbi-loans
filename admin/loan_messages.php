@@ -13,7 +13,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (!isset($conn)) {
-    exit("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 
 require_once dirname(__DIR__) . '/includes/loan_messages_filter.php';

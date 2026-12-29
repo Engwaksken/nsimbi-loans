@@ -27,7 +27,7 @@ $products = mysqli_query($conn, "
 ");
 
 if (!$products) {
-    die('Loan products query failed: ' . mysqli_error($conn));
+    page_error(500, '', 'Loan products query failed: ' . mysqli_error($conn));
 }
 ?>
 

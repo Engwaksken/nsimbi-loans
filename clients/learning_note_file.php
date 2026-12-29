@@ -14,8 +14,7 @@ require_once __DIR__ . '/../includes/client_learning.php';
 
 $user_id = (int)($_SESSION['user_id'] ?? $_SESSION['logged_in'] ?? 0);
 if ($user_id <= 0 || (int)($_SESSION['role'] ?? 0) !== 3) {
-    http_response_code(403);
-    exit('Please log in.');
+    page_error(403, 'Please sign in to continue.');
 }
 
 $noteId = (int)($_GET['id'] ?? 0);
@@ -28,8 +27,7 @@ $stmt->close();
 
 $note = $shared ? learning_note_find($conn, $noteId) : null;
 if (!$note) {
-    http_response_code(404);
-    exit('Note not found.');
+    page_error(404, 'Note not found.');
 }
 
 $stmt = $conn->prepare('UPDATE literacy_note_shares SET viewed_at = NOW() WHERE note_id = ? AND user_id = ? AND viewed_at IS NULL');

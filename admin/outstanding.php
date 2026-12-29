@@ -12,7 +12,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (!isset($conn)) {
-    die("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 
 $phead = "Outstanding Loans";
@@ -292,7 +292,7 @@ $sql = "
 $stmt = $conn->prepare($sql);
 
 if (!$stmt) {
-    die("Loan query failed: " . h($conn->error));
+    page_error(500, '', 'Loan query failed: ' . $conn->error);
 }
 
 if (!empty($bindParams)) {

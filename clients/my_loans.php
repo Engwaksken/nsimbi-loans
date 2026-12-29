@@ -10,7 +10,7 @@ require_once __DIR__ . '/../includes/loan_products.php';
 require_once __DIR__ . '/../includes/loan_info_requests.php';
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
-    die('Database connection error.');
+    page_error(500, '', 'Database connection error.');
 }
 
 $conn->set_charset('utf8mb4');
@@ -87,7 +87,7 @@ $customerStmt = $conn->prepare("
 ");
 
 if (!$customerStmt) {
-    die('Failed to prepare customer query.');
+    page_error(500, '', 'Failed to prepare customer query.');
 }
 
 $customerStmt->bind_param('i', $user_id);
@@ -261,7 +261,7 @@ $loanStmt = $conn->prepare("
 ");
 
 if (!$loanStmt) {
-    die('Failed to prepare loan query.');
+    page_error(500, '', 'Failed to prepare loan query.');
 }
 
 $loanStmt->bind_param('i', $client_id);

@@ -9,7 +9,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
-    exit("Database connection not found.");
+    page_error(500, '', 'Database connection not found.');
 }
 
 $conn->set_charset("utf8mb4");

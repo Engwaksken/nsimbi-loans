@@ -5,11 +5,11 @@ session_start();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($_POST['loan_id'])) {
-        exit("Error: Loan ID is required.");
+        page_error(400, 'No loan was chosen.');
     }
 
     if (empty($_SESSION['fname'])) {
-        exit("Error: User not logged in.");
+        page_error(403, 'Please sign in to continue.');
     }
 
     $loanRequestId = $conn->real_escape_string($_POST['loan_id']);

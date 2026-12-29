@@ -14,14 +14,12 @@ require_once dirname(__DIR__) . '/includes/loan_financing.php';
 require_once dirname(__DIR__) . '/includes/officer_assignment.php';
 
 if (empty($_SESSION['logged_in']) || !in_array((int)($_SESSION['role'] ?? 0), [1, 2, 6], true)) {
-    http_response_code(403);
-    exit('Staff only.');
+    page_error(403, 'This is for staff only.');
 }
 
 $attachment = loan_attachment_find($conn, (int)($_GET['id'] ?? 0));
 if (!$attachment) {
-    http_response_code(404);
-    exit('File not found.');
+    page_error(404, 'File not found.');
 }
 
 officer_require_loan($conn, (int)$attachment['loan_id']);

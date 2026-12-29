@@ -13,7 +13,7 @@ $sql = "SELECT * FROM loan
 $lget = mysqli_query($conn, $sql);
 
 if (!$lget) {
-    die("Query failed: " . mysqli_error($conn));
+    page_error(500, '', 'Query failed: ' . mysqli_error($conn));
 }
 ?>
 

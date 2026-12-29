@@ -6,7 +6,7 @@ session_start();
 require_once __DIR__ . '/../php/db.php';
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
-    die('Database connection error.');
+    page_error(500, '', 'Database connection error.');
 }
 
 $conn->set_charset('utf8mb4');
@@ -56,7 +56,7 @@ $recentStmt = $conn->prepare("
     ORDER BY id DESC
     LIMIT 5
 ");
-if (!$recentStmt) die('Failed to load recent loans.');
+if (!$recentStmt) page_error(500, '', 'Failed to load recent loans.');
 $recentStmt->bind_param('i', $client_id);
 $recentStmt->execute();
 $recentLoans = $recentStmt->get_result();

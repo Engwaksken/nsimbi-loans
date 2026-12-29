@@ -11,11 +11,11 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (empty($_SESSION['logged_in'])) {
-    exit("User not logged in.");
+    page_error(403, 'Please sign in to continue.');
 }
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
-    exit("Database connection not found.");
+    page_error(500, '', 'Database connection not found.');
 }
 
 $conn->set_charset("utf8mb4");

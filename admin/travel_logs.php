@@ -11,10 +11,7 @@ require "nav-head.php";
 require_once dirname(__DIR__) . '/includes/outreach.php';
 
 if (!in_array((int)$role, [1, 6], true)) {
-    http_response_code(403);
-    echo '<div class="container-fluid py-4"><div class="alert alert-danger">Only admins and accountants can view travel logs.</div></div>';
-    require "footer.php";
-    exit;
+    page_error(403, 'Only admins and accountants can view travel logs.');
 }
 
 outreach_ensure_schema($conn);

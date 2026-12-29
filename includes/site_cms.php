@@ -1303,7 +1303,7 @@ function site_csrf_token(): string
 function site_csrf_check(): void
 {
     if (!hash_equals(site_csrf_token(), (string)($_POST['csrf'] ?? ''))) {
-        http_response_code(403); exit('Your session expired. Go back, refresh the page and try again.');
+        page_error(403, 'Your session expired. Go back, refresh the page and try again.');
     }
 }
 

@@ -20,19 +20,19 @@ use Dompdf\Dompdf;
 use Dompdf\Options;
 
 if (!$conn) {
-    die("Connection failed: " . mysqli_connect_error());
+    page_error(500, '', 'Connection failed: ' . mysqli_connect_error());
 }
 
 // Only the accountant who disburses funds, or a reviewer double-checking the
 // paper trail, should be able to pull a voucher.
 $role = isset($_SESSION['role']) ? (int)$_SESSION['role'] : 0;
 if (!role_can_disburse($conn, $role, (int)($_SESSION['user_id'] ?? 0))) {
-    die("Not authorized to view disbursement vouchers.");
+    page_error(403, 'Not authorized to view disbursement vouchers.');
 }
 
 $loan_id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 if (!$loan_id) {
-    die("Invalid loan id.");
+    page_error(400, 'Invalid loan id.');
 }
 
 $stmt = $conn->prepare("
@@ -49,7 +49,7 @@ $loan = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
 if (!$loan) {
-    die("Loan not found.");
+    page_error(404, 'Loan not found.');
 }
 
 // A startup's or organisation's client_id is not a user id.
@@ -64,7 +64,7 @@ if (!empty($loan['organisation_id']) || in_array(strtolower(trim((string)($loan[
 }
 
 if (empty($loan['disbursed_at'])) {
-    die("This loan has not been disbursed yet - no voucher to generate.");
+    page_error(400, 'This loan has not been disbursed yet - no voucher to generate.');
 }
 
 // Who disbursed it.

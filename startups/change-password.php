@@ -8,7 +8,7 @@ if (!isset($_SESSION['id'], $_SESSION['role']) || (int)$_SESSION['role'] !== 5) 
 }
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
-    die("Database connection not found.");
+    page_error(500, '', 'Database connection not found.');
 }
 
 function h($value): string

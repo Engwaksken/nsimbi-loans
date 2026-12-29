@@ -11,8 +11,7 @@ require_once __DIR__ . '/db.php';
 require_once dirname(__DIR__) . '/includes/payment_slips.php';
 
 if (!isset($_SESSION['logged_in']) || !in_array((int)($_SESSION['role'] ?? 0), PAYMENT_SLIP_REVIEW_ROLES, true)) {
-    http_response_code(403);
-    exit('Staff only.');
+    page_error(403, 'This is for staff only.');
 }
 
 payment_slips_ensure_schema($conn);
@@ -25,8 +24,7 @@ $row = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
 if (!$row || empty($row['slip_path'])) {
-    http_response_code(404);
-    exit('Slip not found.');
+    page_error(404, 'Slip not found.');
 }
 // Loan officers may only open slips for their own loans.
 officer_require_loan($conn, (int)$row['loan_id']);

@@ -6,7 +6,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (!isset($_SESSION['logged_in'])) {
-    exit("User not logged in.");
+    page_error(403, 'Please sign in to continue.');
 }
 
 $user_id = intval($_SESSION['logged_in']);
@@ -16,7 +16,7 @@ $result = false;
 
 if ($message_id > 0) {
     if (!isset($conn)) {
-        exit("Database connection not established.");
+        page_error(500, '', 'Database connection not established.');
     }
 
     $stmt = $conn->prepare("UPDATE loan_messages SET is_read = 1 WHERE id = ? AND user_id = ?");

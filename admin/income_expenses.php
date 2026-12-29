@@ -2,7 +2,7 @@
 require "nav-head.php";
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
-    die("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 
 $selected_year = isset($_GET['year']) ? intval($_GET['year']) : date('Y');
@@ -36,18 +36,18 @@ $query = "
 
 $stmt = $conn->prepare($query);
 if (!$stmt) {
-    die("Prepare failed: " . $conn->error);
+    page_error(500, '', 'Prepare failed: ' . $conn->error);
 }
 
 $stmt->bind_param("ii", $selected_year, $selected_year);
 
 if (!$stmt->execute()) {
-    die("Execute failed: " . $stmt->error);
+    page_error(500, '', 'Execute failed: ' . $stmt->error);
 }
 
 $result = $stmt->get_result();
 if (!$result) {
-    die("get_result() failed. Make sure mysqlnd is installed: " . $stmt->error);
+    page_error(500, '', 'get_result() failed. Make sure mysqlnd is installed: ' . $stmt->error);
 }
 
 $report_data = [];

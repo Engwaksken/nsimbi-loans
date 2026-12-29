@@ -693,8 +693,7 @@ function hr_file_stream(array $file, bool $download = false): void
 {
     $path = hr_file_path($file);
     if ($path === null) {
-        http_response_code(404);
-        exit('File not found.');
+        page_error(404, 'File not found.');
     }
     $mime = array_key_exists($file['mime_type'], HR_FILE_MIME) ? $file['mime_type'] : 'application/octet-stream';
     $name = preg_replace('/[^A-Za-z0-9._ -]/', '_', (string)($file['original_name'] ?: basename($path)));

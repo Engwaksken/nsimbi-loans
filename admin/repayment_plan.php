@@ -5,7 +5,7 @@ require_once dirname(__DIR__) . '/includes/loan_products.php';
 loan_products_ensure_schema($conn);
 
 if (!isset($_SESSION['logged_in'])) {
-    exit("User not logged in.");
+    page_error(403, 'Please sign in to continue.');
 }
 
 $firstName = $_SESSION['fname'] ?? '';
@@ -13,7 +13,7 @@ $lastName = $_SESSION['lname'] ?? '';
 $username = htmlspecialchars(trim("$firstName $lastName"));
 
 if (!isset($_GET['id'])) {
-    die("Loan ID missing.");
+    page_error(400, 'No loan was chosen.');
 }
 
 $loan_id = (int)$_GET['id'];
@@ -24,7 +24,7 @@ $loan_query = "SELECT * FROM loan WHERE id = $loan_id AND status = 'OUTSTANDING'
 $loan_result = mysqli_query($conn, $loan_query);
 
 if (!$loan_result || mysqli_num_rows($loan_result) === 0) {
-    die("Loan not found or not outstanding.");
+    page_error(404, 'Loan not found or not outstanding.');
 }
 
 $loan = mysqli_fetch_assoc($loan_result);

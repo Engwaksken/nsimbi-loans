@@ -2,7 +2,7 @@
 require "nav-head.php";
 
 if (!isset($_SESSION['logged_in'])) {
-    die("Access denied.");
+    page_error(403, 'Your account cannot open this page.');
 }
 
 $user_id = mysqli_real_escape_string($conn, $_SESSION['logged_in']);

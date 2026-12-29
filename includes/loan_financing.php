@@ -285,8 +285,7 @@ function loan_attachment_stream(array $attachment, bool $download = false): void
     $relative = (string)$attachment['file_path'];
     $path = loan_attachments_root() . '/' . $relative;
     if (!preg_match('#^\d+/att_[a-f0-9]{24}\.(jpg|png|webp|pdf)$#', $relative) || !is_file($path)) {
-        http_response_code(404);
-        exit('File not found.');
+        page_error(404, 'File not found.');
     }
 
     $mime = isset(LOAN_ATTACHMENT_MIME[$attachment['mime_type']]) ? $attachment['mime_type'] : 'application/octet-stream';

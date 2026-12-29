@@ -6,11 +6,11 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
-    exit("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 
 if (!isset($_SESSION['user_id'])) {
-    exit("User not logged in.");
+    page_error(403, 'Please sign in to continue.');
 }
 
 $currentUserId = (int)$_SESSION['user_id'];
@@ -18,7 +18,7 @@ $currentUserId = (int)$_SESSION['user_id'];
 $currentRole   = (int)($_SESSION['role'] ?? 0);
 
 if (!in_array($currentRole, [1, 2, 6], true)) {
-    exit("Access denied.");
+    page_error(403, 'Your account cannot open this page.');
 }
 
 $conn->set_charset('utf8mb4');

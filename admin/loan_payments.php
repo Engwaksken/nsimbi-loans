@@ -179,7 +179,7 @@ $query = "SELECT * FROM ($baseSql) x ORDER BY payment_id DESC";
 $stmt = $conn->prepare($query);
 
 if (!$stmt) {
-    die("Payment query failed: " . h($conn->error));
+    page_error(500, '', 'Payment query failed: ' . $conn->error);
 }
 
 $stmt->bind_param($bindTypes, ...$bindParams);

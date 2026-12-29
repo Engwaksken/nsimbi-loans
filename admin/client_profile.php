@@ -8,8 +8,7 @@ require_once dirname(__DIR__) . '/includes/loan_offers.php';
 require_once dirname(__DIR__) . '/includes/officer_assignment.php';
 // Staff only.
 if (empty($_SESSION['logged_in']) || !in_array((int)($_SESSION['role'] ?? 0), [1, 2], true)) {
-    http_response_code(403);
-    exit('Not authorized.');
+    page_error(403, 'Your account cannot open this page.');
 }
 loan_offers_ensure_schema($conn);
 
@@ -44,9 +43,7 @@ function fmt_datetime(?string $value): string {
 $user_id = (int)($_GET['user_id'] ?? $_GET['client_id'] ?? $_GET['id'] ?? 0);
 
 if ($user_id <= 0) {
-    http_response_code(400);
-    echo 'Invalid client selected.';
-    exit;
+    page_error(400, 'Invalid client selected.');
 }
 officer_require_client($conn, 'customer', $user_id);
 
@@ -108,9 +105,7 @@ $client = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
 if (!$client) {
-    http_response_code(404);
-    echo 'Client not found.';
-    exit;
+    page_error(404, 'Client not found.');
 }
 
 // Who referred the client and whether they have had business training (sign-up answers).

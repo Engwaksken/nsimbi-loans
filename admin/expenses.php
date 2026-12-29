@@ -4,7 +4,7 @@ declare(strict_types=1);
 require "nav-head.php";
 
 if (!isset($conn)) {
-    die("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 
 function h($value): string

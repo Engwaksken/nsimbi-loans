@@ -8,7 +8,7 @@
 require "nav-head.php";
 
 if (!isset($_SESSION['logged_in'])) {
-    exit("User not logged in.");
+    page_error(403, 'Please sign in to continue.');
 }
 
 require_once dirname(__DIR__) . '/includes/profile_photo.php';

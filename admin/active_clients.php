@@ -5,7 +5,7 @@ $table_name = "Clients";
 $phead = "ACTIVE CLIENTS";
 
 if (!isset($conn)) {
-    die("Database connection not found.");
+    page_error(500, '', 'Database connection not found.');
 }
 
 // Corrected query with proper INNER JOIN and WHERE condition
@@ -18,7 +18,7 @@ $lget = mysqli_query($conn, "
 ");
 
 if (!$lget) {
-    die("Database query failed: " . mysqli_error($conn));
+    page_error(500, '', 'Database query failed: ' . mysqli_error($conn));
 }
 ?>
 

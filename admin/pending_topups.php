@@ -12,7 +12,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (!isset($conn) || !$conn instanceof mysqli) {
-    die("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 
 $currentRole   = isset($_SESSION['role']) ? (int)$_SESSION['role'] : 0;

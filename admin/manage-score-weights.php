@@ -13,7 +13,7 @@ require "nav-head.php";
 require_once dirname(__DIR__) . '/includes/score_weights.php';
 
 if (!isset($conn)) {
-    die("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 
 if (!function_exists('h')) {

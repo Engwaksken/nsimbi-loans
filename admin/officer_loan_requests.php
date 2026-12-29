@@ -11,7 +11,7 @@ require_once __DIR__ . "/../includes/loan_info_requests.php";
 loan_info_ensure_schema($conn);
 
 if (!isset($conn) || !$conn instanceof mysqli) {
-    die("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 
 // Loan officers (role 2) answer requests for their own loans; admins (role 1)
@@ -20,7 +20,7 @@ $role   = isset($_SESSION['role']) ? (int)$_SESSION['role'] : 0;
 $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
 
 if (!in_array($role, [1, 2], true) || $userId <= 0) {
-    die("Not authorized. This page is for loan officers and admins only.");
+    page_error(403, 'This page is for loan officers and admins only.');
 }
 $allOfficers = $role === 1 ? 1 : 0;
 

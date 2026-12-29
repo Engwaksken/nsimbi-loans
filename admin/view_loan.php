@@ -120,7 +120,7 @@ function pickDueDate(array $loan): string
    VALIDATE LOAN
 ============================================================ */
 if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
-    die('Invalid loan selected.');
+    page_error(400, 'Invalid loan selected.');
 }
 
 $loan_id = (int)$_GET['id'];
@@ -133,7 +133,7 @@ try {
     $loan = fetchOne($conn, "SELECT * FROM loan WHERE id = ? LIMIT 1", 'i', [$loan_id]);
 
     if (!$loan) {
-        die('Loan not found.');
+        page_error(404, 'Loan not found.');
     }
 
     // Loan officers may only open their own loans (also covers ?export=pdf).
@@ -274,11 +274,7 @@ try {
     ", 'i', [$loan_id]);
 
 } catch (Throwable $e) {
-    die('
-        <div style="padding:20px;margin:20px;background:#fef2f2;color:#991b1b;border:1px solid #fecaca;border-radius:8px;font-family:Arial">
-            <strong>Error:</strong> ' . h($e->getMessage()) . '
-        </div>
-    ');
+    page_error(500, '', 'View loan: ' . $e->getMessage());
 }
 
 /* ============================================================
@@ -553,8 +549,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
         require_once $autoload;
     } catch (Throwable $e) {
         error_log('view_loan PDF export failed: ' . $e->getMessage());
-        http_response_code(500);
-        exit('PDF export is unavailable: ' . h($e->getMessage()));
+        page_error(500, 'PDF export is unavailable.');
     }
 
     $options = new Options();

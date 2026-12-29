@@ -751,6 +751,5 @@ function officer_require_user(mysqli $conn, int $userId): void
 
 function officer_forbidden(): never
 {
-    http_response_code(403);
-    exit('<div style="font-family:sans-serif;padding:2rem"><h3>Not your client</h3><p>This client is assigned to another loan officer.</p><p><a href="dashboard.php">Back to dashboard</a></p></div>');
+    page_error(403, 'This client is assigned to another loan officer.');
 }

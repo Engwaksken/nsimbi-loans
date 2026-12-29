@@ -66,9 +66,7 @@ function is_counted_payment(?string $status): bool {
 
 function render_invalid(string $message, bool $wantsPdf): void {
     if ($wantsPdf) {
-        http_response_code(400);
-        echo $message;
-        exit;
+        page_error(400, $message);
     }
 
     ?>

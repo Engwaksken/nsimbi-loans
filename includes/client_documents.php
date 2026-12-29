@@ -485,8 +485,7 @@ function client_docs_stream(array $doc, bool $download = false): void
 {
     $path = client_docs_file_path($doc);
     if ($path === null) {
-        http_response_code(404);
-        exit('File not found.');
+        page_error(404, 'File not found.');
     }
 
     $mime = array_key_exists($doc['mime_type'], CLIENT_DOC_MIME) ? $doc['mime_type'] : 'application/octet-stream';

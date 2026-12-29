@@ -6,7 +6,7 @@
 require "nav-head.php";
 
 if (!isset($_SESSION['logged_in'])) {
-    die("Access denied.");
+    page_error(403, 'Your account cannot open this page.');
 }
 
 if (empty($_SESSION['staff_settings_csrf'])) {

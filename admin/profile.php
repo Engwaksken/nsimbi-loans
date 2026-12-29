@@ -9,7 +9,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (!isset($_SESSION['logged_in'])) {
-    die("Access denied. User not logged in.");
+    page_error(403, 'Please sign in to continue.');
 }
 
 if (!isset($conn)) {
@@ -31,7 +31,7 @@ $stmt = $conn->prepare("
 ");
 
 if (!$stmt) {
-    die("User query failed: " . h($conn->error));
+    page_error(500, '', 'User query failed: ' . $conn->error);
 }
 
 $stmt->bind_param("i", $userId);
@@ -40,7 +40,7 @@ $user = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
 if (!$user) {
-    die("User not found.");
+    page_error(404, 'User not found.');
 }
 
 $fullName = trim(($user['fname'] ?? '') . ' ' . ($user['lname'] ?? ''));

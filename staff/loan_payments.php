@@ -8,11 +8,11 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
-    exit("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 
 if (empty($_SESSION['logged_in'])) {
-    exit("User not logged in.");
+    page_error(403, 'Please sign in to continue.');
 }
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
@@ -87,11 +87,11 @@ $payCols = getColumns($conn, "payments");
 $requestCols = getColumns($conn, "loan_repayment_requests");
 
 if (!$loanCols) {
-    exit("Loan table not found.");
+    page_error(500, '', 'Loan table not found.');
 }
 
 if (!$payCols) {
-    exit("Payments table not found.");
+    page_error(500, '', 'Payments table not found.');
 }
 
 $loanClientField = pick($loanCols, ["client_id", "user_id"], "client_id");

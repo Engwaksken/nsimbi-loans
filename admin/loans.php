@@ -200,7 +200,7 @@ $sql = "$baseSql ORDER BY id DESC";
 $stmt = $conn->prepare($sql);
 
 if (!$stmt) {
-    die("SQL Prepare Error: " . e($conn->error));
+    page_error(500, '', 'SQL Prepare Error: ' . $conn->error);
 }
 
 $stmt->execute();

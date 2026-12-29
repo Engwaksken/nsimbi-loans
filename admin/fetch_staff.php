@@ -16,7 +16,7 @@ $sql = "
 $result = mysqli_query($conn, $sql);
 
 if (!$result) {
-    die("Database error: " . mysqli_error($conn));
+    page_error(500, '', 'Database error: ' . mysqli_error($conn));
 }
 
 $staff = [];

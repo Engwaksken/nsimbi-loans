@@ -2,7 +2,7 @@
 require "nav-head.php";
 
 if (!isset($conn)) {
-    die("Database connection failed.");
+    page_error(500, '', 'Database connection failed.');
 }
 
 $cat_result = $conn->query("SELECT id, name FROM expense_categories ORDER BY name ASC");

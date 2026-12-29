@@ -78,13 +78,11 @@ function books_dash_handle_post(mysqli $conn, int $userId): void
         || !in_array(($_POST['books_action'] ?? ''), [BOOKS_DASH_ENTRY_ACTION, BOOKS_DASH_UPDATE_ACTION, BOOKS_DASH_DELETE_ACTION], true)) return;
 
     if ($userId <= 0 || session_status() !== PHP_SESSION_ACTIVE) {
-        http_response_code(403);
-        exit('Please log in to add a ledger record.');
+        page_error(403, 'Please sign in to continue.');
     }
     $token = (string)($_POST['csrf_token'] ?? '');
     if ($token === '' || !hash_equals(books_dash_csrf_token(), $token)) {
-        http_response_code(403);
-        exit('Security token expired. Refresh the page and try again.');
+        page_error(403, 'Security token expired. Refresh the page and try again.');
     }
 
     $action = (string)$_POST['books_action'];

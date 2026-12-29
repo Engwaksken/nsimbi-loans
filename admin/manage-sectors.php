@@ -60,7 +60,7 @@ unset($_SESSION['sector_flash']);
 require "nav-head.php";
 
 if (!isset($conn)) {
-    die("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 
 function h($value): string
@@ -85,7 +85,7 @@ $stmt = $conn->prepare("
 ");
 
 if (!$stmt) {
-    die("Sector query failed: " . h($conn->error));
+    page_error(500, '', 'Sector query failed: ' . $conn->error);
 }
 
 $stmt->execute();

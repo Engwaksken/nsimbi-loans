@@ -60,7 +60,7 @@ $stmt = $conn->prepare("
     WHERE s.id = ?
     LIMIT 1
 ");
-if (!$stmt) die("Failed to prepare statement.");
+if (!$stmt) page_error(500, '', 'Failed to prepare statement.');
 
 $stmt->bind_param("i", $startupId);
 $stmt->execute();
@@ -184,7 +184,7 @@ if ($export === 'pdf') {
     }
 
     if (!class_exists('\Dompdf\Dompdf')) {
-        die("DOMPDF not installed. Run: composer require dompdf/dompdf");
+        page_error(500, '', 'DOMPDF not installed. Run: composer require dompdf/dompdf');
     }
 
     $options = new \Dompdf\Options();

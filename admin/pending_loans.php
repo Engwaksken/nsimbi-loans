@@ -24,7 +24,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (!isset($conn) || !$conn instanceof mysqli) {
-    die("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 loan_offers_ensure_schema($conn);
 staff_business_ensure_schema($conn);
@@ -381,7 +381,7 @@ $summarySql = "
 
 $summaryStmt = $conn->prepare($summarySql);
 if (!$summaryStmt) {
-    die("Loan summary query failed: " . h($conn->error));
+    page_error(500, '', 'Loan summary query failed: ' . $conn->error);
 }
 if (!empty($bindParams)) {
     $summaryStmt->bind_param($bindTypes, ...$bindParams);
@@ -499,7 +499,7 @@ $pageBindParams[] = $offset;
 
 $stmt = $conn->prepare($sql);
 if (!$stmt) {
-    die("Loan query failed: " . h($conn->error));
+    page_error(500, '', 'Loan query failed: ' . $conn->error);
 }
 $stmt->bind_param($pageBindTypes, ...$pageBindParams);
 $stmt->execute();

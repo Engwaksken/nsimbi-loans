@@ -7,8 +7,7 @@ require_once 'db.php';
 require_once dirname(__DIR__) . '/includes/officer_assignment.php';
 // Staff only.
 if (empty($_SESSION['logged_in']) || !in_array((int)($_SESSION['role'] ?? 0), [1, 2], true)) {
-    http_response_code(403);
-    exit('Not authorized.');
+    page_error(403, 'Your account cannot open this page.');
 }
 require_once __DIR__ . '/vendor/autoload.php';
 
@@ -22,7 +21,7 @@ $generatedAt  = date('F d, Y \a\t H:i:s');
 
 /* ---------- VALIDATE INPUT ---------- */
 if (!isset($_REQUEST['user_id']) || trim($_REQUEST['user_id']) === '') {
-    die("User ID is required.");
+    page_error(400, 'No person was chosen.');
 }
 $user_id = trim($_REQUEST['user_id']);
 officer_require_client($conn, 'member', (int)$user_id);
@@ -162,7 +161,7 @@ $staffStmt->execute();
 $staffResult = $staffStmt->get_result();
 
 if (!$staffResult || $staffResult->num_rows === 0) {
-    die("No staff member found for this ID.");
+    page_error(404, 'No staff member found for this ID.');
 }
 $staffData = $staffResult->fetch_assoc();
 $staffStmt->close();

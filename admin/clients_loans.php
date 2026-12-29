@@ -7,7 +7,7 @@ $table_name = "Loans";
 $phead = "CLIENT LOANS";
 
 if (!isset($conn)) {
-    die("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 
 $lget = mysqli_query($conn, "

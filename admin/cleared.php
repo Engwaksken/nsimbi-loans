@@ -10,7 +10,7 @@ loan_clear_paid_overdue($conn);
 require "services_check.php";
 
 if (!isset($conn)) {
-    die("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 
 $phead = "Cleared Loans";
@@ -257,7 +257,7 @@ $sql = "
 $stmt = $conn->prepare($sql);
 
 if (!$stmt) {
-    die("Loan query failed: " . h($conn->error));
+    page_error(500, '', 'Loan query failed: ' . $conn->error);
 }
 
 if (!empty($bindParams)) {

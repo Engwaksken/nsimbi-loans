@@ -33,8 +33,7 @@ if (($_GET['tab'] ?? '') === 'books' && ($_GET['export'] ?? '') === 'pdf') {
 
     $user_id = (int)($_GET['user_id'] ?? $_GET['client_id'] ?? $_GET['id'] ?? 0);
     if ($user_id <= 0) {
-        http_response_code(400);
-        exit('Invalid client selected.');
+        page_error(400, 'Invalid client selected.');
     }
     officer_require_client($conn, 'customer', $user_id);
 
@@ -52,8 +51,7 @@ if (($_GET['tab'] ?? '') === 'books' && ($_GET['export'] ?? '') === 'pdf') {
     ");
     if (!$clientStmt) {
         error_log('books pdf: client lookup prepare failed: ' . $conn->error);
-        http_response_code(500);
-        exit('Something went wrong. Please try again.');
+        page_error(500, '', 'Something went wrong. Please try again.');
     }
 
     $clientStmt->bind_param('i', $user_id);
@@ -62,16 +60,14 @@ if (($_GET['tab'] ?? '') === 'books' && ($_GET['export'] ?? '') === 'pdf') {
     $clientStmt->close();
 
     if (!$client) {
-        http_response_code(404);
-        exit('Client not found.');
+        page_error(404, 'Client not found.');
     }
 
     $fullName = trim(($client['fname'] ?? '') . ' ' . ($client['lname'] ?? ''));
     $books = books_tab_view_model($conn, $user_id, true);
 
     if (!empty($books['failed'])) {
-        http_response_code(500);
-        exit('Books history is temporarily unavailable. Please try again shortly.');
+        page_error(503, 'Books history is temporarily unavailable. Please try again shortly.');
     }
 
     $generatedAt = date('F d, Y H:i:s');

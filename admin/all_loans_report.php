@@ -479,12 +479,7 @@ try {
     }
 
 } catch (Throwable $e) {
-    die('
-        <div style="padding:20px;margin:20px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-family:Arial;border-radius:8px">
-            <h3 style="margin-top:0">All Loans Report Error</h3>
-            <p>' . e($e->getMessage()) . '</p>
-        </div>
-    ');
+    page_error(500, '', 'All loans report: ' . $e->getMessage());
 }
 
 /* ============================================================

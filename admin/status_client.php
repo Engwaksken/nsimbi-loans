@@ -7,8 +7,7 @@ require_once dirname(__DIR__) . '/includes/officer_assignment.php';
 //require "nav-head.php"; 
 // Staff only.
 if (empty($_SESSION['logged_in']) || !in_array((int)($_SESSION['role'] ?? 0), [1, 2], true)) {
-    http_response_code(403);
-    exit('Not authorized.');
+    page_error(403, 'Your account cannot open this page.');
 }
 
 // Whole numbers only: these go into SQL and the redirect below.

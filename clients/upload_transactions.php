@@ -1,7 +1,7 @@
 <?php 
 require "nav-head.php";  
 if (!isset($_SESSION['logged_in'])) {
-    exit("User not logged in.");
+    page_error(403, 'Please sign in to continue.');
 }
 
 
@@ -17,12 +17,12 @@ $sql = "SELECT user.fname, user.lname, user.email, user.status, customers.*
 $lget = mysqli_query($conn, $sql);
 
 if (!$lget) {
-    exit("Database query failed: " . mysqli_error($conn));
+    page_error(500, '', 'Database query failed: ' . mysqli_error($conn));
 }
 
 $lfect = mysqli_fetch_assoc($lget);
 if (!$lfect) {
-    exit("No customer record found for user ID: " . $user_id);
+    page_error(404, 'No customer record was found for your account.');
 }
 
 $clog = mysqli_query($conn, "SELECT COUNT(*) AS loan_count FROM loan WHERE client_id = '$user_id'");

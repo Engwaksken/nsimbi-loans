@@ -14,9 +14,10 @@ require_once __DIR__ . '/site_public.php';
 function site_error_texts(): array
 {
     return [
-        400 => ['This request could not be understood', 'The link may be incomplete. Please check it and try again.'],
+        400 => ['This page could not be opened', 'The link may be incomplete. Please check it and try again.'],
         403 => ['You do not have access to this page', 'If you think you should, sign in with the right account or contact us.'],
         404 => ['Page not found', 'The page may have moved, or the link may be incomplete or out of date.'],
+        410 => ['This is no longer available', 'It has been removed.'],
         500 => ['Something went wrong', 'The problem is on our side. Please try again in a few minutes.'],
         503 => ['We will be back shortly', 'The site is busy or being updated. Please try again in a few minutes.'],
     ];

@@ -329,8 +329,7 @@ function learning_note_stream(array $note, bool $download = false): void
 {
     $path = learning_note_path($note);
     if ($path === null) {
-        http_response_code(404);
-        exit('File not found.');
+        page_error(404, 'File not found.');
     }
     $mime = array_key_exists($note['mime_type'], LEARNING_NOTE_MIME) ? $note['mime_type'] : 'application/octet-stream';
     // Only PDFs and images open in the browser; Office files download.

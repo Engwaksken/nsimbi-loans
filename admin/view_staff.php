@@ -7,7 +7,7 @@ use Dompdf\Dompdf;
 use Dompdf\Options;
 
 if (!isset($_REQUEST['user_id']) || trim((string)$_REQUEST['user_id']) === '') {
-    die("User ID is required.");
+    page_error(400, 'No person was chosen.');
 }
 
 $user_id = (int)$_REQUEST['user_id'];
@@ -68,7 +68,7 @@ $staffStmt->execute();
 $staffResult = $staffStmt->get_result();
 
 if (!$staffResult || $staffResult->num_rows === 0) {
-    die("No staff member found for this ID.");
+    page_error(404, 'No staff member found for this ID.');
 }
 
 $staffData = $staffResult->fetch_assoc();

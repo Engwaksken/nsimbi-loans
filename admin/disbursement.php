@@ -15,7 +15,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (!isset($conn) || !$conn instanceof mysqli) {
-    die("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 
 // Accountants (role 6), admins (role 1) and Esther Kayondo disburse funds. Role 5 is startups.
@@ -24,7 +24,7 @@ $currentUserId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
 $isAccountant  = role_can_disburse($conn, $currentRole, $currentUserId);
 
 if (!$isAccountant) {
-    die("Not authorized. This page is for accountants, admins and Esther Kayondo only.");
+    page_error(403, 'This page is for accountants, admins and Esther Kayondo only.');
 }
 
 function h($value): string

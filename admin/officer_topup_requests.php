@@ -11,7 +11,7 @@ require_once __DIR__ . '/../php/mail-function.php';
 require_once __DIR__ . '/../includes/topup_notify.php';
 
 if (!isset($conn) || !$conn instanceof mysqli) {
-    die("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 
 $role   = isset($_SESSION['role']) ? (int)$_SESSION['role'] : 0;
@@ -19,7 +19,7 @@ $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
 
 // Loan officers (role 2) review their own top-ups; admins (role 1) may review any.
 if (!in_array($role, [1, 2], true) || $userId <= 0) {
-    die("Not authorized. This page is for loan officers and admins only.");
+    page_error(403, 'This page is for loan officers and admins only.');
 }
 $allOfficers = $role === 1;
 // Admins see every open request, not only those assigned to them.

@@ -10,7 +10,7 @@ loan_clear_paid_overdue($conn);
 require "services_check.php";
 
 if (!isset($conn)) {
-    die("Database connection not established.");
+    page_error(500, '', 'Database connection not established.');
 }
 
 function h($value): string
@@ -320,7 +320,7 @@ $countSql = "SELECT COUNT(*) AS total FROM ($derivedSql) x";
 $countStmt = $conn->prepare($countSql);
 
 if (!$countStmt) {
-    die("Count query failed: " . h($conn->error));
+    page_error(500, '', 'Count query failed: ' . $conn->error);
 }
 
 if (!empty($bindParams)) {
@@ -347,7 +347,7 @@ $dataTypes = $bindTypes . 'ii';
 $stmt = $conn->prepare($dataSql);
 
 if (!$stmt) {
-    die("Loan query failed: " . h($conn->error));
+    page_error(500, '', 'Loan query failed: ' . $conn->error);
 }
 
 $stmt->bind_param($dataTypes, ...$dataParams);
@@ -364,7 +364,7 @@ $statsSql = "SELECT x.*, x.loan_type_label AS client_type FROM ($derivedSql) x";
 $statsStmt = $conn->prepare($statsSql);
 
 if (!$statsStmt) {
-    die("Stats query failed: " . h($conn->error));
+    page_error(500, '', 'Stats query failed: ' . $conn->error);
 }
 
 if (!empty($bindParams)) {

@@ -8,11 +8,11 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (!isset($_SESSION['logged_in'])) {
-    die("Access denied.");
+    page_error(403, 'Your account cannot open this page.');
 }
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
-    die("Database connection not found.");
+    page_error(500, '', 'Database connection not found.');
 }
 
 $conn->set_charset("utf8mb4");
@@ -53,7 +53,7 @@ $user = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
 if (!$user) {
-    die("Client profile not found.");
+    page_error(404, 'Client profile not found.');
 }
 
 $stmt = $conn->prepare("

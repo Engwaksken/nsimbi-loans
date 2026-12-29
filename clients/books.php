@@ -42,8 +42,7 @@ require_once __DIR__ . '/includes/books-dashboard.php';
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
     error_log('My Books: no valid mysqli connection available.');
-    http_response_code(503);
-    exit('The books service is temporarily unavailable.');
+    page_error(503, 'The books service is temporarily unavailable.');
 }
 
 // The updated dashboard module validates CSRF, entry type, amount, date,

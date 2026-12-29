@@ -3,7 +3,7 @@ require "nav-head.php";
 require "services_check.php";
 
 if (!isset($_SESSION['logged_in'])) {
-    exit("User not logged in.");
+    page_error(403, 'Please sign in to continue.');
 }
 
 $client_id = mysqli_real_escape_string($conn, $_SESSION['logged_in']);
