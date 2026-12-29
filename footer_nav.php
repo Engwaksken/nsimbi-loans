@@ -8,7 +8,7 @@
         <h6 class="text-uppercase fw-bold text-white">Quick Links</h6>
         <ul class="list-unstyled">
           <li><a href="index.php" class="text-white text-decoration-none">Home</a></li>
-          <li><a href="../loans/clients/index.php" class="text-white text-decoration-none">Sign Up</a></li>
+          <li><a href="/apply" class="text-white text-decoration-none">Sign Up</a></li>
         </ul>
       </div>
 
