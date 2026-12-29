@@ -161,6 +161,18 @@ foreach (['pending_loans', 'loans', 'dashboard', 'loan_calculator', 'repayment_s
     check("staff page {$p} opens", strlen($page) > 2000 && !str_contains($page, '<title>Sign in') && !preg_match('/(Fatal error|Warning|Deprecated)<?\/?b?>?:/', $page), strip_tags(substr($page, -500)));
 }
 
+echo "Loan page is private\n";
+check('own loan opens', str_contains(http($moses, "/staff/view_loan.php?id={$bId}"), "LOAN-{$bId}"));
+foreach (['/staff/view_loan.php?id=2', '/staff/view_loan.php?id=2&user_id=10'] as $p) {
+    $page = http($moses, $p);
+    check("another person's loan does not open ({$p})", str_contains($page, 'Loan record not found') && !str_contains($page, '210,000'));
+}
+$page = http($moses, "/staff/view_loan.php?id={$bId}&user_id=12");
+check('user_id in the address cannot show another person', str_contains($page, 'Moses') && !str_contains($page, 'Nora'));
+$db->query("INSERT INTO loan (id, client_id, client_type, amount, status) VALUES (900, 11, 'startup', 123456, 'OUTSTANDING')");
+check('a startup loan with the same number does not open', str_contains(http($moses, '/staff/view_loan.php?id=900'), 'Loan record not found'));
+$db->query('DELETE FROM loan WHERE id = 900');
+
 echo "Admin\n";
 $page = http($admin, '/admin/pending_loans.php');
 check('review page shows the staff business loan', str_contains($page, 'Member - business') && str_contains($page, 'Moses Boutique'), strip_tags(substr($page, -900)));

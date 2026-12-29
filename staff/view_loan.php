@@ -44,8 +44,14 @@ if ($loan_id <= 0) {
     exit;
 }
 
-$stmt = $conn->prepare("SELECT * FROM loan WHERE id = ? LIMIT 1");
-$stmt->bind_param("i", $loan_id);
+// Only the signed-in staff member's own loans; any user_id in the URL is ignored
+// (old links still pass one). Startup and organisation loans can hold the same
+// number as client_id, so they are left out.
+$user_id = (int)$_SESSION["logged_in"];
+require_once __DIR__ . '/../includes/organisations.php';
+organisations_ensure_table($conn); // loan.organisation_id
+$stmt = $conn->prepare("SELECT l.* FROM loan l WHERE l.id = ? AND l.client_id = ? AND " . loan_person_on($conn) . " LIMIT 1");
+$stmt->bind_param("ii", $loan_id, $user_id);
 $stmt->execute();
 $loan = $stmt->get_result()->fetch_assoc();
 $stmt->close();
@@ -54,18 +60,6 @@ if (!$loan) {
     echo "<div class='container-fluid py-4'><div class='alert alert-danger'>Loan record not found.</div></div>";
     require "footer.php";
     exit;
-}
-
-$user_id = 0;
-
-if (isset($_GET["user_id"]) && (int)$_GET["user_id"] > 0) {
-    $user_id = (int)$_GET["user_id"];
-} elseif (!empty($loan["user_id"])) {
-    $user_id = (int)$loan["user_id"];
-} elseif (!empty($loan["client_id"])) {
-    $user_id = (int)$loan["client_id"];
-} elseif (!empty($_SESSION["logged_in"])) {
-    $user_id = (int)$_SESSION["logged_in"];
 }
 
 $stmt = $conn->prepare("
