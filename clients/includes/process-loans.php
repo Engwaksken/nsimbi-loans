@@ -658,10 +658,14 @@ if ($action === 'cancel_pending_loan') {
 |--------------------------------------------------------------------------
 */
 if ($action === 'pay_loan') {
+    // The payment waits as PENDING with its slip. The balance only drops when
+    // staff approve it on Loans > Payment Slips (includes/payment_slips.php).
+    require_once __DIR__ . '/../../includes/payment_slips.php';
+
     $loan_id = (int)($_POST['loan_id'] ?? 0);
     $amount = normalize_money($_POST['amount'] ?? 0);
-    $payment_method = clean_text($_POST['payment_method'] ?? '');
     $reference = clean_text($_POST['reference'] ?? '');
+    $slip = $_FILES['slip'] ?? null;
 
     if ($loan_id <= 0) {
         json_response(false, 'Invalid loan selected.');
@@ -671,186 +675,38 @@ if ($action === 'pay_loan') {
         json_response(false, 'Please enter a valid payment amount.');
     }
 
-    if ($payment_method === '') {
-        json_response(false, 'Please select a payment method.');
+    if ($reference === '' || strlen($reference) > 100) {
+        json_response(false, 'Please enter the transaction number from your payment.');
     }
 
-    $stmt = $conn->prepare("
-        SELECT
-            *
-        FROM loan
-        WHERE id = ?
-          AND client_id = ?
-        LIMIT 1
-    ");
-
-    if (!$stmt) {
-        json_response(false, 'Failed to check loan.');
+    if (!is_array($slip) || (int)($slip['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        json_response(false, 'Please attach your payment slip.');
     }
 
-    $stmt->bind_param('ii', $loan_id, $client_id);
-    $stmt->execute();
-
-    $res = $stmt->get_result();
-    $loan = $res ? $res->fetch_assoc() : null;
-
-    $stmt->close();
-
-    if (!$loan) {
-        json_response(false, 'Loan not found.');
+    if ((int)$slip['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string)$slip['tmp_name'])) {
+        json_response(false, 'The payment slip did not upload. Please try again (max 5 MB).');
     }
-
-    $status = strtoupper((string)$loan['status']);
-    $balance = (float)$loan['loan_balance'];
-
-    if (!in_array($status, ['OUTSTANDING', 'OVERDUE'], true)) {
-        json_response(false, 'Only outstanding or overdue loans can be paid.');
-    }
-
-    if ($balance <= 0) {
-        json_response(false, 'This loan has no outstanding balance.');
-    }
-
-    if ($amount > $balance) {
-        json_response(false, 'Payment amount cannot exceed outstanding balance.');
-    }
-
-    $new_balance = round($balance - $amount, 2);
-    $new_status = $new_balance <= 0 ? 'CLEARED' : $status;
-    $payment_status = 'SUCCESSFUL';
-    $created_at = date('Y-m-d H:i:s');
-
-    $conn->begin_transaction();
 
     try {
-        /*
-        |--------------------------------------------------------------------------
-        | Insert into payments table dynamically based on available columns.
-        |--------------------------------------------------------------------------
-        */
-        $columns = [];
-        $values = [];
-        $types = '';
-        $params = [];
-
-        if (table_has_column($conn, 'payments', 'user_id')) {
-            $columns[] = 'user_id';
-            $values[] = '?';
-            $types .= 'i';
-            $params[] = $user_id;
-        }
-
-        if (table_has_column($conn, 'payments', 'loan_id')) {
-            $columns[] = 'loan_id';
-            $values[] = '?';
-            $types .= 'i';
-            $params[] = $loan_id;
-        }
-
-        if (table_has_column($conn, 'payments', 'client_id')) {
-            $columns[] = 'client_id';
-            $values[] = '?';
-            $types .= 'i';
-            $params[] = $client_id;
-        }
-
-        if (table_has_column($conn, 'payments', 'amount')) {
-            $columns[] = 'amount';
-            $values[] = '?';
-            $types .= 'd';
-            $params[] = $amount;
-        }
-
-        if (table_has_column($conn, 'payments', 'payment_method')) {
-            $columns[] = 'payment_method';
-            $values[] = '?';
-            $types .= 's';
-            $params[] = $payment_method;
-        }
-
-        if (table_has_column($conn, 'payments', 'method')) {
-            $columns[] = 'method';
-            $values[] = '?';
-            $types .= 's';
-            $params[] = $payment_method;
-        }
-
-        if (table_has_column($conn, 'payments', 'reference')) {
-            $columns[] = 'reference';
-            $values[] = '?';
-            $types .= 's';
-            $params[] = $reference;
-        }
-
-        if (table_has_column($conn, 'payments', 'transaction_reference')) {
-            $columns[] = 'transaction_reference';
-            $values[] = '?';
-            $types .= 's';
-            $params[] = $reference;
-        }
-
-        if (table_has_column($conn, 'payments', 'status')) {
-            $columns[] = 'status';
-            $values[] = '?';
-            $types .= 's';
-            $params[] = $payment_status;
-        }
-
-        if (table_has_column($conn, 'payments', 'datetime')) {
-            $columns[] = 'datetime';
-            $values[] = '?';
-            $types .= 's';
-            $params[] = $created_at;
-        }
-
-        if (table_has_column($conn, 'payments', 'created_at')) {
-            $columns[] = 'created_at';
-            $values[] = '?';
-            $types .= 's';
-            $params[] = $created_at;
-        }
-
-        if (empty($columns)) {
-            throw new Exception('Payments table columns not found.');
-        }
-
-        $sql = "INSERT INTO payments (" . implode(',', $columns) . ") VALUES (" . implode(',', $values) . ")";
-        $payStmt = $conn->prepare($sql);
-
-        if (!$payStmt) {
-            throw new Exception('Failed to prepare payment insert. ' . $conn->error);
-        }
-
-        // mysqli_stmt::bind_param() requires every value to be passed by
-        // reference. Unpacking a normal value array can fail on newer PHP
-        // versions (the later arguments are not referenceable).
-        $bindParams = [$types];
-        foreach ($params as $index => &$param) {
-            $bindParams[] = &$param;
-        }
-        unset($param);
-
-        if (!call_user_func_array([$payStmt, 'bind_param'], $bindParams)) {
-            throw new Exception('Failed to bind payment values.');
-        }
-
-        if (!$payStmt->execute()) {
-            throw new Exception($payStmt->error);
-        }
-
-        $payStmt->close();
-
-        require_once dirname(__DIR__, 2) . '/includes/loan_balances.php';
-        loan_save_payment($conn, $loan, $amount, $new_status);
-
-        $conn->commit();
-
-        json_response(true, 'Payment submitted successfully.');
-
+        payment_slip_submit(
+            $conn,
+            (int)$client_id,
+            $loan_id,
+            $amount,
+            (string)($_POST['payment_method'] ?? ''),
+            $reference,
+            (string)file_get_contents((string)$slip['tmp_name']),
+            (string)($slip['name'] ?? ''),
+            'web'
+        );
+    } catch (DomainException $e) {
+        json_response(false, $e->getMessage());
     } catch (Throwable $e) {
-        $conn->rollback();
-        json_response(false, 'Payment failed. ' . $e->getMessage());
+        error_log('Client payment submit failed: ' . $e->getMessage());
+        json_response(false, 'Payment could not be submitted. Please try again.');
     }
+
+    json_response(true, 'Payment submitted. A loan officer will check your slip and update your balance.');
 }
 
 json_response(false, 'Unknown action.');

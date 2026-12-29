@@ -1420,20 +1420,27 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                     <label class="form-label">Payment Method</label>
                     <select class="form-select" name="payment_method" required>
                         <option value="">Select method</option>
-                        <option value="Mobile Money">Mobile Money</option>
-                        <option value="Bank Transfer">Bank Transfer</option>
-                        <option value="Cash">Cash</option>
+                        <option value="mobile_money">Mobile Money</option>
+                        <option value="bank_transfer">Bank deposit / transfer</option>
+                        <option value="cash">Cash at office</option>
+                        <option value="other">Other</option>
                     </select>
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Reference / Transaction ID</label>
-                    <input type="text" class="form-control" name="reference" placeholder="Optional transaction reference">
+                    <label class="form-label">Transaction Number</label>
+                    <input type="text" class="form-control" name="reference" maxlength="100" required placeholder="e.g. MP240312.1234.A56789">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="pay_slip">Payment Slip</label>
+                    <input type="file" class="form-control" id="pay_slip" name="slip" accept="image/jpeg,image/png,image/webp,application/pdf" required>
+                    <div class="form-help">Photo or screenshot of the receipt (JPG, PNG, WebP or PDF, max 5 MB).</div>
                 </div>
 
                 <div class="alert alert-info">
                     <i class="fa fa-info-circle"></i>
-                    <span>Payment will reduce your outstanding loan balance after submission.</span>
+                    <span>Pay first, then send the details here. A loan officer checks your slip, then your balance is updated.</span>
                 </div>
             </div>
 
@@ -1746,6 +1753,7 @@ if (file_exists(__DIR__ . '/services_check.php')) {
 
             if (methodSel) methodSel.value = '';
             if (refInput) refInput.value = '';
+            document.getElementById('pay_slip').value = '';
 
             openModal('payLoanModal');
         });
@@ -1782,6 +1790,7 @@ if (file_exists(__DIR__ . '/services_check.php')) {
 
             const btn = form.querySelector('.btn-submit');
             const originalText = btn ? btn.textContent.trim() : '';
+            let saved = false;
 
             if (btn) {
                 btn.disabled = true;
@@ -1803,14 +1812,15 @@ if (file_exists(__DIR__ . '/services_check.php')) {
 
                 showAlert(alertBox, data.message || 'Payment submitted successfully.', 'success');
 
+                saved = true; // Keeps the button off, so a second click cannot send it twice.
                 setTimeout(function () {
                     window.location.reload();
-                }, 900);
+                }, 2500);
 
             } catch (error) {
                 showAlert(alertBox, 'Network error. Please try again.');
             } finally {
-                if (btn) {
+                if (btn && !saved) {
                     btn.disabled = false;
                     btn.textContent = originalText;
                 }
