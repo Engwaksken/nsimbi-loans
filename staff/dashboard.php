@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require "db.php";
 require "nav-head.php";
+require_once __DIR__ . '/../includes/loan_workflow.php';
 require "services_check.php";
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -358,6 +359,7 @@ $recentLoans = $stmt->get_result();
 
                                 <td>
                                     <span class="loan-pill"><?= e($loan_no) ?></span>
+                                    <div class="text-xs text-muted mt-1"><?= loan_is_staff_business($loan) ? 'Business loan' : 'Salary loan' ?></div>
                                 </td>
 
                                 <td class="fw-bold"><?= money($loan['amount'] ?? 0) ?></td>

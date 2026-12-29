@@ -161,13 +161,18 @@ function loan_topup_disburse_problem(mysqli $conn, array $topup, ?array $loan = 
     }
     // Authoritative loan-limit check, re-verified now in case it changed
     // since the request was first submitted.
-    $limitTable = match ((string)$topup['client_type']) { 'customer' => 'customers', 'member' => 'members', default => '' };
-    if ($limitTable !== '') {
-        $stmt = $conn->prepare("SELECT loan_limit FROM {$limitTable} WHERE user_id = ? LIMIT 1");
-        $stmt->bind_param('i', $clientId);
-        $stmt->execute();
-        $loanLimit = (float)($stmt->get_result()->fetch_assoc()['loan_limit'] ?? 0);
-        $stmt->close();
+    $borrowerType = (string)$topup['client_type'];
+    if ($borrowerType === 'customer' || $borrowerType === 'member') {
+        if ($borrowerType === 'member') {
+            require_once __DIR__ . '/staff_business_loans.php';
+            $loanLimit = staff_loan_limit($conn, $clientId, $loan);
+        } else {
+            $stmt = $conn->prepare('SELECT loan_limit FROM customers WHERE user_id = ? LIMIT 1');
+            $stmt->bind_param('i', $clientId);
+            $stmt->execute();
+            $loanLimit = (float)($stmt->get_result()->fetch_assoc()['loan_limit'] ?? 0);
+            $stmt->close();
+        }
         if ($loanLimit > 0 && ((float)($loan['loan_balance'] ?? 0) + (float)$topup['amount']) > $loanLimit) {
             return 'Top-up exceeds client loan limit.';
         }

@@ -83,6 +83,8 @@ function loan_offers_ensure_schema(mysqli $conn): void
         // Loans the applicant already has elsewhere (see loan_existing_loans_columns()).
         'has_existing_loans'     => 'ADD COLUMN has_existing_loans VARCHAR(3) NULL',
         'existing_loans_details' => 'ADD COLUMN existing_loans_details TEXT NULL',
+        // Staff loans: 'salary' or 'business' (includes/staff_business_loans.php). Blank = salary.
+        'loan_purpose'      => 'ADD COLUMN loan_purpose VARCHAR(20) NULL',
     ];
     // Who the loan is for: customer, member, startup or organisation.
     $loanColumns['client_type'] = 'ADD COLUMN client_type VARCHAR(20) NULL';

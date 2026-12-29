@@ -645,7 +645,7 @@ foreach ($loans as $loan) {
                                 <!-- TYPE -->
                                 <td>
                                     <span class="badge <?= typeBadge($clientType) ?>">
-                                        <?= h(ucfirst($clientType)) ?>
+                                        <?= h(loan_client_type_label($loan, $clientType)) ?>
                                     </span>
                                 </td>
 

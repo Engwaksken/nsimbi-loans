@@ -10,6 +10,7 @@ require_once dirname(__DIR__) . '/includes/credit_scoring.php';
 require_once dirname(__DIR__) . '/includes/file_links.php';
 require_once dirname(__DIR__) . '/includes/loan_financing.php';
 require_once dirname(__DIR__) . '/includes/loan_repayments.php';
+require_once dirname(__DIR__) . '/includes/staff_business_loans.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -127,6 +128,7 @@ $loan_id = (int)$_GET['id'];
 try {
     require_once dirname(__DIR__) . '/includes/organisations.php';
     organisations_ensure_table($conn);
+    staff_business_ensure_schema($conn);
 
     $loan = fetchOne($conn, "SELECT * FROM loan WHERE id = ? LIMIT 1", 'i', [$loan_id]);
 
@@ -225,7 +227,7 @@ try {
         ", 'i', [$client_id]);
 
         if ($member) {
-            $clientType = 'Staff Member';
+            $clientType = loan_is_staff_business($loan) ? 'Staff Member - business loan' : 'Staff Member';
             $clientSource = 'member';
             $client = $member;
         }
@@ -319,7 +321,14 @@ if ($clientSource === 'startup') {
 $issueDate = pickLoanDate($loan);
 $dueDate = pickDueDate($loan);
 
-$assessment = loan_assessment($clientSource === 'customer' ? $client : null, $principal);
+// Staff business loans are assessed on the business, like a client.
+$staffBusiness = $clientSource === 'member' && loan_is_staff_business($loan) ? staff_business_details($conn, $client_id) : null;
+$assessment = loan_assessment(
+    $staffBusiness !== null ? staff_business_assessment_row($staffBusiness, $client_id) : ($clientSource === 'customer' ? $client : null),
+    $principal
+);
+$otherLoansText = in_array($clientSource, ['customer', 'member'], true)
+    ? person_other_loans_text($conn, $client_id, $client['nin'] ?? '', $client['phone'] ?? '', $loan_id) : '';
 
 /* Everything the applicant attached: registration files, collateral,
    supporting documents and credit documents. */
@@ -628,6 +637,9 @@ $openDiscussions = $discussionKind !== '' ? discussion_open_count($conn, $discus
     <?php endif; ?>
 
     <?= repayment_record_html(repayment_record_for_loan($conn, $loan)) ?>
+    <?php if ($otherLoansText !== ''): ?>
+        <div class="alert alert-warning mt-3"><strong>Other open loans of this person:</strong> <?= h($otherLoansText) ?></div>
+    <?php endif; ?>
 
     <div class="loan-tabs-wrapper">
         <ul class="nav nav-pills loan-tabs" id="loanTabs" role="tablist">
@@ -813,6 +825,14 @@ $openDiscussions = $discussionKind !== '' ? discussion_open_count($conn, $discus
                 </div>
 
                 <div class="info-grid">
+                    <?php if ($staffBusiness !== null): ?>
+                        <?php foreach (STAFF_BUSINESS_FIELDS as $field => $label): ?>
+                            <div class="info-item">
+                                <span class="info-label"><?= h($label) ?></span>
+                                <span class="info-value"><?= h($staffBusiness[$field] !== '' ? $staffBusiness[$field] : 'Not given') ?></span>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
                     <?php if ($clientSource === 'startup'): ?>
 
                         <div class="info-item">

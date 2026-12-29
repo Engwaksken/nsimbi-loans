@@ -4,6 +4,7 @@ require 'db.php';
 require_once __DIR__ . '/../php/mail-function.php';
 require_once __DIR__ . '/../includes/loan_workflow.php';
 require_once __DIR__ . '/../includes/loan_products.php';
+require_once __DIR__ . '/../includes/staff_business_loans.php';
 
 date_default_timezone_set('Africa/Nairobi');
 
@@ -41,10 +42,11 @@ $existing_loans_error = loan_existing_loans_error($existing_loans);
 if ($existing_loans_error !== '') {
     redirect_with_message($existing_loans_error);
 }
-loan_offers_ensure_schema($conn);
+staff_business_ensure_schema($conn);
 
-// Staff loans are priced by a loan product available to Staff.
-$product = loan_product_for_request($conn, $product_id, 'staff');
+// Salary loans use Staff products; business loans use the business products.
+$purpose = staff_loan_purpose($_POST['loan_purpose'] ?? '');
+$product = loan_product_for_request($conn, $product_id, staff_loan_product_category($purpose));
 if (!$product) {
     redirect_with_message("Please choose a loan product.");
 }
@@ -63,23 +65,28 @@ if ($get_client->num_rows === 0) {
 }
 $client = $get_client->fetch_assoc();
 
-if ($amount > $client['loan_limit']) {
-    redirect_with_message("FAILED. Loan limit exceeded.");
+$loan_limit = (float)$client['loan_limit'];
+$system_amount = null;
+if ($purpose === 'business') {
+    $business = staff_business_from_input($_POST);
+    $business_error = staff_business_error($business);
+    if ($business_error !== '') {
+        redirect_with_message($business_error);
+    }
 }
 
-$loan_stmt = $conn->prepare("SELECT * FROM loan WHERE client_id = ? ORDER BY id DESC LIMIT 1");
-$loan_stmt->bind_param('i', $client_id);
-$loan_stmt->execute();
-$get_loan = $loan_stmt->get_result();
-$loan_stmt->close();
-if ($get_loan->num_rows > 0) {
-    $latest_loan = $get_loan->fetch_assoc();
-    $latestStatus = strtoupper(trim((string)($latest_loan['status'] ?? '')));
+// One open loan of each kind: a salary loan does not block a business loan.
+if (staff_open_loan($conn, $client_id, $purpose)) {
+    redirect_with_message("FAILED. You already have an uncleared " . strtolower(STAFF_LOAN_PURPOSES[$purpose]) . ".");
+}
 
-    // Rejected and cancelled requests must not block a new application.
-    if (!in_array($latestStatus, ['CLEARED', 'REJECTED', 'CANCELLED', 'DELETED'], true)) {
-        redirect_with_message("FAILED. You have an uncleared loan.");
-    }
+if ($purpose === 'business') {
+    // Kept for the next application too; the limit comes from the business's sales.
+    staff_business_save($conn, $client_id, $business);
+    $loan_limit = $system_amount = staff_business_limit($business, $client_id);
+}
+if ($amount > $loan_limit) {
+    redirect_with_message("FAILED. The most you can request for a " . strtolower(STAFF_LOAN_PURPOSES[$purpose]) . " is " . loan_money($loan_limit) . ".");
 }
 
 // Interest, balance and due date from the product (all its terms are saved below).
@@ -104,7 +111,8 @@ if ($stmt->execute()) {
     // Save the product's terms (period unit, fee, penalty, installments...) on the loan.
     [$names, $types, $values] = loan_product_existing_columns(
         $conn,
-        loan_product_request_columns($product, $amount) + ['requested_amount' => ['d', $amount]]
+        loan_product_request_columns($product, $amount) + ['requested_amount' => ['d', $amount], 'loan_purpose' => ['s', $purpose]]
+            + ($system_amount !== null ? ['system_amount' => ['d', $system_amount]] : [])
             + loan_application_text_columns($application_text)
             + loan_existing_loans_columns($existing_loans)
     );

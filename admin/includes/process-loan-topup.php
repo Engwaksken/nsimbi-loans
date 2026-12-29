@@ -115,14 +115,18 @@ if ($existing) {
 // Early loan-limit sanity check (re-checked again, authoritatively, at
 // disbursement time in case the limit changes in the meantime).
 if (in_array($clientType, ['customer', 'member'], true)) {
-    $limitTable = $clientType === 'customer' ? 'customers' : 'members';
-    $limitStmt = $conn->prepare("SELECT loan_limit FROM {$limitTable} WHERE user_id = ? LIMIT 1");
-    $limitStmt->bind_param('i', $clientId);
-    $limitStmt->execute();
-    $limitRow = $limitStmt->get_result()->fetch_assoc();
-    $limitStmt->close();
-
-    $loanLimit = (float)($limitRow['loan_limit'] ?? 0);
+    if ($clientType === 'member') {
+        // Net salary, or the business limit for a staff business loan.
+        require_once __DIR__ . '/../../includes/staff_business_loans.php';
+        $loanLimit = staff_loan_limit($conn, $clientId, $loan);
+    } else {
+        $limitStmt = $conn->prepare('SELECT loan_limit FROM customers WHERE user_id = ? LIMIT 1');
+        $limitStmt->bind_param('i', $clientId);
+        $limitStmt->execute();
+        $limitRow = $limitStmt->get_result()->fetch_assoc();
+        $limitStmt->close();
+        $loanLimit = (float)($limitRow['loan_limit'] ?? 0);
+    }
     $currentBalance = (float)($loan['loan_balance'] ?? 0);
 
     if ($loanLimit > 0 && ($currentBalance + $newAmount) > $loanLimit) {

@@ -30,7 +30,7 @@ function loan_edit_category(mysqli $conn, array $loan): ?string
 {
     $type = loan_edit_type($loan);
     if ($type === 'member') {
-        return 'staff';
+        return loan_is_staff_business($loan) ? 'business' : 'staff';
     }
     if ($type !== 'customer') {
         return null;

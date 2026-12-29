@@ -707,7 +707,7 @@ function loan_notify_summary_rows(array $loan): array
     $rows = [
         'Loan'             => '#' . (int)$loan['id'],
         'Client'           => $loan['_client_name'],
-        'Client type'      => ucfirst(strtolower(trim((string)($loan['client_type'] ?? ''))) ?: 'Unknown'),
+        'Client type'      => loan_client_type_label($loan, strtolower(trim((string)($loan['client_type'] ?? ''))) ?: 'unknown'),
         'Amount requested' => loan_notify_money(loan_notify_requested($loan)),
     ];
     if ($period > 0) {

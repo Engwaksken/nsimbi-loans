@@ -20,10 +20,15 @@ $conn->set_charset("utf8mb4");
 
 $client_id = (int)$_SESSION['logged_in'];
 
-// Staff loans use the loan products made available to Staff (Admin > Loan Products).
+// Salary loans use the Staff products, business loans the business ones (Admin > Loan Products).
 require_once __DIR__ . '/../includes/loan_products.php';
 require_once __DIR__ . '/../includes/loan_info_requests.php';
-$staff_products = loan_products_for_client($conn, 'staff');
+require_once __DIR__ . '/../includes/staff_business_loans.php';
+staff_business_ensure_schema($conn);
+$purpose_products = [];
+foreach (STAFF_LOAN_PURPOSES as $purpose => $purpose_label) {
+    $purpose_products[$purpose] = loan_products_for_client($conn, staff_loan_product_category($purpose));
+}
 loan_info_ensure_schema($conn);
 
 function e($value): string
@@ -45,6 +50,7 @@ $stmt = $conn->prepare("
         loan_period,
         loan_period_unit,
         loan_product_id,
+        loan_purpose,
         loan_balance,
         status,
         datetime,
@@ -281,6 +287,7 @@ $stmt->close();
 
                                 <td>
                                     <span class="loan-pill">LOAN-<?= $loanId ?></span>
+                                    <div class="text-xs text-muted mt-1"><?= e(STAFF_LOAN_PURPOSES[staff_loan_purpose($loan['loan_purpose'])]) ?></div>
                                 </td>
 
                                 <td class="fw-bold"><?= money($amount) ?></td>
@@ -306,6 +313,7 @@ $stmt->close();
                                             "id" => $loanId,
                                             "amount" => $amount,
                                             "product_id" => (int)($loan['loan_product_id'] ?? 0),
+                                            "purpose" => staff_loan_purpose($loan['loan_purpose']),
                                             "info_open" => loan_info_is_open($loan),
                                             "info_details" => (string)($loan['info_request_details'] ?? '')
                                         ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'
@@ -376,12 +384,14 @@ $stmt->close();
                     <label class="form-label">Loan Product</label>
                     <select name="product_id" id="edit_product_id" class="form-select" required>
                         <option value="">Select loan product</option>
-                        <?php foreach ($staff_products as $product): ?>
-                            <option value="<?= (int)$product['id'] ?>"><?= e(loan_product_label($product)) ?></option>
+                        <?php foreach ($purpose_products as $purpose => $products): ?>
+                            <?php foreach ($products as $product): ?>
+                                <option value="<?= (int)$product['id'] ?>" data-purpose="<?= e($purpose) ?>"><?= e(loan_product_label($product)) ?></option>
+                            <?php endforeach; ?>
                         <?php endforeach; ?>
                     </select>
-                    <?php if (!$staff_products): ?>
-                        <small class="text-danger">No staff loan products are available. Please contact the administrator.</small>
+                    <?php if (!array_filter($purpose_products)): ?>
+                        <small class="text-danger">No loan products are available. Please contact the administrator.</small>
                     <?php endif; ?>
                 </div>
 
@@ -523,6 +533,11 @@ function openEditModal(loan) {
 
     document.getElementById("edit_loan_id").value = loan.id || "";
     document.getElementById("edit_amount").value = loan.amount || "";
+    document.querySelectorAll("#edit_product_id option[data-purpose]").forEach(function (option) {
+        const show = option.dataset.purpose === loan.purpose;
+        option.hidden = !show;
+        option.disabled = !show;
+    });
     document.getElementById("edit_product_id").value = loan.product_id || "";
     document.getElementById("edit_info_box").classList.toggle("d-none", !loan.info_open);
     document.getElementById("edit_info_details").textContent = loan.info_details || "";

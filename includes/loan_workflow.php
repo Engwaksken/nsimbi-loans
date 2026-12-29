@@ -195,6 +195,18 @@ function loan_borrower(mysqli $conn, array $loan): array
     return ['name' => $name !== '' ? $name : 'Client #' . $clientId, 'email' => $email, 'user_id' => $userId];
 }
 
+/** A staff member's business loan (they may also hold a salary loan; includes/staff_business_loans.php). */
+function loan_is_staff_business(array $loan): bool
+{
+    return strtolower(trim((string)($loan['loan_purpose'] ?? ''))) === 'business';
+}
+
+/** Client type as shown on admin pages: staff business loans are marked. */
+function loan_client_type_label(array $loan, string $type): string
+{
+    return ucfirst($type) . (strtolower($type) === 'member' && loan_is_staff_business($loan) ? ' - business' : '');
+}
+
 /**
  * Assign a loan to the loan officer with the smallest active workload.
  * Existing manual assignments are never overwritten.

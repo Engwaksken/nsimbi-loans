@@ -106,6 +106,7 @@ require_once __DIR__ . '/../../includes/loan_workflow.php';
 require_once __DIR__ . '/../../includes/loan_products.php';
 require_once __DIR__ . '/../../includes/organisations.php';
 require_once __DIR__ . '/../../includes/loan_financing.php';
+require_once __DIR__ . '/../../includes/staff_business_loans.php';
 // Before any transaction: adding a column would commit it early.
 organisations_ensure_table($conn);
 loan_financing_ensure_schema($conn);
@@ -327,8 +328,21 @@ if (!officer_may_access_client($conn, $clientType, $clientId)) {
 */
 $product = null;
 
+// Staff may hold a salary loan and a business loan at the same time.
+staff_business_ensure_schema($conn);
+$loanPurpose = $clientType === 'member' ? staff_loan_purpose($_POST['loan_purpose'] ?? '') : '';
+$business = null;
+
+if ($loanPurpose === 'business') {
+    $business = staff_business_from_input($_POST);
+    $businessError = staff_business_error($business);
+    if ($businessError !== '') {
+        loanRespond(false, $businessError);
+    }
+}
+
 if ($clientType === 'customer' || $clientType === 'member') {
-    $customerCategory = $clientType === 'member' ? 'staff' : 'business';
+    $customerCategory = $clientType === 'member' ? staff_loan_product_category($loanPurpose) : 'business';
 
     if ($clientType === 'customer' && loanTableHasColumn($conn, 'customers', 'client_category')) {
         $categoryStatement = $conn->prepare(
@@ -609,7 +623,13 @@ try {
         'APPROVED',
     ];
 
-    if ($clientType === 'organisation') {
+    if ($clientType === 'member') {
+        // One open loan of each purpose: a salary loan does not block a business loan.
+        $duplicateSql = 'SELECT l.id, l.status FROM loan l WHERE l.client_id = ? AND '
+            . staff_open_loan_sql('l', $loanPurpose) . ' ORDER BY l.id DESC LIMIT 1 FOR UPDATE';
+        $duplicateValues = [$clientId];
+        $duplicateTypes = 'i';
+    } elseif ($clientType === 'organisation') {
         $duplicateSql = "
             SELECT id, status
             FROM loan
@@ -754,6 +774,12 @@ try {
         $insertValues[]  = $clientType;
     }
 
+    if ($loanPurpose !== '') {
+        $insertColumns[] = 'loan_purpose';
+        $insertTypes    .= 's';
+        $insertValues[]  = $loanPurpose;
+    }
+
     $insertColumns[] = 'status';
     $insertTypes    .= 's';
     $insertValues[]  = $status;
@@ -856,6 +882,10 @@ try {
             throw new RuntimeException('The organisation could not be linked to the loan.');
         }
         $organisationStatement->close();
+    }
+
+    if ($business !== null) {
+        staff_business_save($conn, $clientId, $business);
     }
 
     // Loan type (standard / LPO / asset financing) and its documents.

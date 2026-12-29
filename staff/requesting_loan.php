@@ -66,33 +66,25 @@ $stmt->execute();
 $loanStats = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
-$stmt = $conn->prepare("
-    SELECT 
-        id,
-        loan_balance,
-        outstanding_balance,
-        status
-    FROM loan
-    WHERE client_id = ?
-    AND UPPER(status) IN ('OUTSTANDING', 'OVERDUE', 'PENDING', 'APPROVED')
-    ORDER BY id DESC
-    LIMIT 1
-");
-$stmt->bind_param("i", $member_id);
-$stmt->execute();
-$activeLoan = $stmt->get_result()->fetch_assoc();
-$stmt->close();
+// One open salary loan and one open business loan are allowed at a time.
+require_once __DIR__ . '/../includes/staff_business_loans.php';
+staff_business_ensure_schema($conn);
+$open_purposes = [];
+$active_balance = 0;
+foreach (STAFF_LOAN_PURPOSES as $purpose => $purpose_label) {
+    $activeLoan = staff_open_loan($conn, $member_id, $purpose);
+    if (!$activeLoan) {
+        $open_purposes[$purpose] = $purpose_label;
+        continue;
+    }
+    $balance = (float)($activeLoan['outstanding_balance'] ?? 0);
+    $active_balance += $balance > 0 ? $balance : (float)($activeLoan['loan_balance'] ?? 0);
+}
+$business = staff_business_details($conn, $member_id);
+$business_limit = staff_business_error($business) === '' ? staff_business_limit($business, $member_id) : 0.0;
 
 $loan_count = (int)($loanStats['loan_count'] ?? 0);
 $loan_limit = (float)($user['loan_limit'] ?? 0);
-$active_balance = 0;
-
-if ($activeLoan) {
-    $active_balance = (float)($activeLoan['outstanding_balance'] ?? 0);
-    if ($active_balance <= 0) {
-        $active_balance = (float)($activeLoan['loan_balance'] ?? 0);
-    }
-}
 
 $phone = $user['phone'] ?? '';
 $bank_name = $user['bank_name'] ?? '';
@@ -102,11 +94,16 @@ $message = $_SESSION['message'] ?? '';
 $message_type = $_SESSION['message_type'] ?? 'info';
 unset($_SESSION['message'], $_SESSION['message_type']);
 
-$can_apply = !$activeLoan;
+$can_apply = (bool)$open_purposes;
 
-// Staff loans use the loan products made available to Staff (Admin > Loan Products).
+// Salary loans use the Staff products, business loans the business ones (Admin > Loan Products).
 require_once __DIR__ . '/../includes/loan_products.php';
-$staff_products = loan_products_for_client($conn, 'staff');
+$purpose_products = [];
+$staff_products = [];
+foreach ($open_purposes as $purpose => $purpose_label) {
+    $purpose_products[$purpose] = loan_products_for_client($conn, staff_loan_product_category($purpose));
+    $staff_products = array_merge($staff_products, $purpose_products[$purpose]);
+}
 ?>
 
 <link rel="stylesheet" href="assets/css/loanpro.css">
@@ -215,8 +212,10 @@ $staff_products = loan_products_for_client($conn, 'staff');
         <div class="col-xl-4 col-lg-5">
 
             <div class="loan-side-card primary p-4 mb-3">
-                <div class="loan-muted-label">Loan Limit</div>
+                <div class="loan-muted-label">Salary Loan Limit</div>
                 <div class="loan-value"><?= money($loan_limit) ?></div>
+                <div class="loan-muted-label mt-3">Business Loan Limit</div>
+                <div class="loan-value"><?= $business_limit > 0 ? money($business_limit) : 'Set from your business sales' ?></div>
             </div>
 
             <div class="loan-side-card warning p-4 mb-3">
@@ -272,7 +271,7 @@ $staff_products = loan_products_for_client($conn, 'staff');
 
                         <div class="alert alert-warning mb-0">
                             <i class="fas fa-exclamation-triangle me-2"></i>
-                            You currently have an active, overdue, or pending loan. Please clear or wait for approval before applying for another loan.
+                            You already have an open salary loan and an open business loan. Please clear one of them, or wait for its decision, before applying again.
                         </div>
 
                     <?php else: ?>
@@ -285,22 +284,42 @@ $staff_products = loan_products_for_client($conn, 'staff');
 
                             <div class="row g-3">
 
+                                <div class="col-12">
+                                    <label for="loan_purpose" class="form-label">Salary Loan or Business Loan</label>
+                                    <select class="form-select" id="loan_purpose" name="loan_purpose" required>
+                                        <?php foreach ($open_purposes as $purpose => $purpose_label): ?>
+                                            <option value="<?= e($purpose) ?>"><?= e($purpose_label) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <small class="text-muted">
+                                        <?= count($open_purposes) === 1
+                                            ? 'You already have an open ' . e(strtolower(current(array_diff_key(STAFF_LOAN_PURPOSES, $open_purposes)))) . ', so you can only apply for this one.'
+                                            : 'You can have one of each at the same time.' ?>
+                                    </small>
+                                </div>
+
+                                <?php if (isset($open_purposes['business'])): ?>
+                                    <div class="col-12" id="business_section" hidden>
+                                        <div class="loan-section-title">About Your Business</div>
+                                        <div class="row g-3">
+                                            <?= staff_business_fields_html($business, 'col-md-6', true) ?>
+                                        </div>
+                                    </div>
+                                <?php endif; ?>
+
                                 <div class="col-md-6">
                                     <label for="amount" class="form-label">Loan Amount</label>
                                     <input
                                         type="number"
                                         step="0.01"
                                         min="1"
-                                        max="<?= e((string)$loan_limit) ?>"
                                         class="form-control"
                                         id="amount"
                                         name="amount"
                                         placeholder="Enter loan amount"
                                         required
                                     >
-                                    <small class="text-muted">
-                                        Maximum allowed: <?= money($loan_limit) ?>
-                                    </small>
+                                    <small class="text-muted" id="limit_note"></small>
                                 </div>
 
                                 <div class="col-md-6">
@@ -308,14 +327,16 @@ $staff_products = loan_products_for_client($conn, 'staff');
                                     <?php if ($staff_products): ?>
                                         <select class="form-select" id="product_id" name="product_id" required>
                                             <option value="" selected disabled>Select loan product</option>
-                                            <?php foreach ($staff_products as $product): ?>
-                                                <option value="<?= (int)$product['id'] ?>"><?= e(loan_product_label($product)) ?></option>
+                                            <?php foreach ($purpose_products as $purpose => $products): ?>
+                                                <?php foreach ($products as $product): ?>
+                                                    <option value="<?= (int)$product['id'] ?>" data-purpose="<?= e($purpose) ?>"><?= e(loan_product_label($product)) ?></option>
+                                                <?php endforeach; ?>
                                             <?php endforeach; ?>
                                         </select>
                                         <small class="text-muted" id="product_quote"></small>
                                     <?php else: ?>
                                         <div class="alert alert-warning mb-0 py-2">
-                                            No staff loan products are available yet. Please contact the administrator.
+                                            No loan products are available yet. Please contact the administrator.
                                         </div>
                                     <?php endif; ?>
                                 </div>
@@ -502,12 +523,50 @@ document.addEventListener("DOMContentLoaded", function () {
         amountInput.addEventListener("input", showQuote);
     }
 
+    // Salary and business loans have their own products, limit and questions.
+    const purposeSelect = document.getElementById("loan_purpose");
+    const businessBox = document.getElementById("business_section");
+    const limitNote = document.getElementById("limit_note");
+
+    function applyPurpose() {
+        if (!purposeSelect) return;
+        const isBusiness = purposeSelect.value === "business";
+        if (businessBox) {
+            businessBox.hidden = !isBusiness;
+            businessBox.querySelectorAll("[data-business-field]").forEach(function (field) {
+                field.disabled = !isBusiness;
+            });
+        }
+        let available = 0;
+        if (productSelect) {
+            productSelect.querySelectorAll("option[data-purpose]").forEach(function (option) {
+                const show = option.dataset.purpose === purposeSelect.value;
+                option.hidden = !show;
+                option.disabled = !show;
+                if (show) available++;
+            });
+            productSelect.value = "";
+            showQuote();
+            if (!available) {
+                quoteBox.textContent = "No " + (isBusiness ? "business" : "salary") + " loan products are available yet. Please contact the administrator.";
+            }
+        }
+        limitNote.textContent = isBusiness
+            ? "Your business loan limit is worked out from the sales you enter."
+            : "Maximum allowed: <?= money($loan_limit) ?>";
+    }
+
+    if (purposeSelect) {
+        purposeSelect.addEventListener("change", applyPurpose);
+        applyPurpose();
+    }
+
     if (form) {
         form.addEventListener("submit", function (e) {
             const amount = parseFloat(document.getElementById("amount").value || "0");
             const limit = parseFloat("<?= (float)$loan_limit ?>");
 
-            if (limit > 0 && amount > limit) {
+            if (purposeSelect.value !== "business" && limit > 0 && amount > limit) {
                 e.preventDefault();
                 alert("Loan amount cannot exceed your loan limit of <?= money($loan_limit) ?>.");
             }

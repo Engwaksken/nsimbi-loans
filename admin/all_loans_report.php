@@ -610,7 +610,7 @@ if ($export === 'pdf') {
                 <tr>
                     <td><?= e($loan['id'] ?? '') ?></td>
                     <td><?= e($loan['full_name'] ?: ($loan['business_name'] ?? '-')) ?></td>
-                    <td><?= e(ucfirst((string)($loan['report_client_type'] ?? ''))) ?></td>
+                    <td><?= e(loan_client_type_label($loan, (string)($loan['report_client_type'] ?? ''))) ?></td>
                     <td><?= e($loan['client_phone'] ?? '-') ?></td>
                     <td><?= mfmt($loan['amount'] ?? 0) ?></td>
                     <td><?= mfmt($loan['interest'] ?? 0) ?></td>
@@ -806,7 +806,7 @@ require 'nav-head.php';
 
                                 <td>
                                     <span class="badge <?= typeBadge((string)$loan['report_client_type']) ?>">
-                                        <?= e(ucfirst((string)$loan['report_client_type'])) ?>
+                                        <?= e(loan_client_type_label($loan, (string)$loan['report_client_type'])) ?>
                                     </span>
                                 </td>
 

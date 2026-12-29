@@ -14,6 +14,7 @@ require_once __DIR__ . "/../includes/districts.php";
 require_once __DIR__ . "/../includes/profile_photo.php";
 require_once __DIR__ . "/../includes/organisations.php";
 require_once __DIR__ . "/../includes/loan_info_requests.php";
+require_once __DIR__ . "/../includes/staff_business_loans.php";
 loan_info_ensure_schema($conn);
 organisations_ensure_table($conn);
 loan_products_ensure_schema($conn);
@@ -26,6 +27,7 @@ if (!isset($conn) || !$conn instanceof mysqli) {
     die("Database connection not established.");
 }
 loan_offers_ensure_schema($conn);
+staff_business_ensure_schema($conn);
 
 
 $currentRole   = isset($_SESSION['role']) ? (int)$_SESSION['role'] : 0;
@@ -465,6 +467,7 @@ $sql = "
         officer.fname AS officer_fname,
         officer.lname AS officer_lname,
 
+        " . implode(', ', array_map(static fn(string $f): string => "m.{$f}", array_keys(STAFF_BUSINESS_FIELDS))) . ",
         c.credit_score AS assess_credit_score,
         c.loan_limit AS assess_loan_limit,
         c.business_type AS assess_business_type,
@@ -938,8 +941,14 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
         $assignedOfficerId = (int)($loan['assigned_officer_id'] ?? 0);
         $isAssignedToMe = $isOfficer && $currentUserId > 0 && $assignedOfficerId === $currentUserId;
 
+        // Staff business loans are assessed on the business, like a client.
+        $staffBusiness = $clientType === 'member' && loan_is_staff_business($loan) ? staff_business_from_input($loan) : null;
+        $otherLoansText = in_array($clientType, ['customer', 'member'], true)
+            ? person_other_loans_text($conn, (int)$loan['client_id'], $loan['client_nin'] ?? '', $phone, $loanId) : '';
+
         $assessment = loan_assessment(
-            !empty($loan['customer_table_id']) ? [
+            $staffBusiness !== null ? staff_business_assessment_row($staffBusiness, (int)$loan['client_id'])
+            : (!empty($loan['customer_table_id']) ? [
                 'user_id'         => (int)($loan['customer_user_id'] ?? 0),
                 'credit_score'    => $loan['assess_credit_score'] ?? 0,
                 'loan_limit'      => $loan['assess_loan_limit'] ?? 0,
@@ -947,7 +956,7 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                 'business_period' => $loan['assess_business_period'] ?? '',
                 'amount_last'     => $loan['assess_amount_last'] ?? '',
                 'amount_this'     => $loan['assess_amount_this'] ?? '',
-            ] : null,
+            ] : null),
             (float)($loan['amount'] ?? 0)
         );
         ?>
@@ -1006,10 +1015,13 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                                     <?php if ($repayBadge): ?>
                                         <span class="badge <?= h($repayBadge[1]) ?>" title="<?= h(repayment_record_text($repayRecord)) ?>"><?= h($repayBadge[0]) ?></span>
                                     <?php endif; ?>
+                                    <?php if ($otherLoansText !== ''): ?>
+                                        <span class="badge badge-warning" title="<?= h($otherLoansText) ?>">Has another open loan</span>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </td>
-                        <td><span class="badge <?= typeBadge($clientType) ?>"><?= h(ucfirst($clientType)) ?></span></td>
+                        <td><span class="badge <?= typeBadge($clientType) ?>"><?= h(loan_client_type_label($loan, $clientType)) ?></span></td>
                         <td>
                             <span class="badge <?= statusBadge($status) ?>"><?= h(statusLabel($status)) ?></span>
                             <?php if ($status === 'INFO_PROVIDED'): ?>
@@ -1129,7 +1141,7 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
                     <div class="rs-label">Applied</div>
                     <div class="rs-value"><?= h($appliedDate) ?></div>
                     <div class="mt-1">
-                        <span class="badge <?= typeBadge($clientType) ?>"><?= h(ucfirst($clientType)) ?></span>
+                        <span class="badge <?= typeBadge($clientType) ?>"><?= h(loan_client_type_label($loan, $clientType)) ?></span>
                         <span class="badge <?= statusBadge($status) ?>"><?= h(statusLabel($status)) ?></span>
                     </div>
                 </div>
@@ -1139,6 +1151,17 @@ function paginationUrl(int $targetPage, string $search, string $typeFilter, int 
             $loanImpact = trim((string)($loan['expected_impact'] ?? ''));
             $loanOtherLoans = loan_existing_loans_html($loan);
             ?>
+            <?php if ($otherLoansText !== ''): ?>
+                <div class="alert alert-warning"><strong>Other open loans of this person:</strong> <?= h($otherLoansText) ?></div>
+            <?php endif; ?>
+            <?php if ($staffBusiness !== null): ?>
+                <div class="workflow-note">
+                    <strong><i class="fas fa-store"></i> Business loan for a staff member</strong>
+                    <?php foreach (STAFF_BUSINESS_FIELDS as $field => $label): ?>
+                        <div class="mt-1"><?= h($label) ?>: <?= h($staffBusiness[$field] !== '' ? $staffBusiness[$field] : 'Not given') ?></div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
             <div class="review-purpose">
                 <div>
                     <div class="rs-label"><i class="fas fa-bullseye"></i> Reason for the loan</div>

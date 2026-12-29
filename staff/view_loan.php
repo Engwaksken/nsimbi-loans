@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require "nav-head.php";
+require_once __DIR__ . '/../includes/loan_workflow.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -172,6 +173,7 @@ unset($_SESSION['success'], $_SESSION['error']);
                         <div class="col-md-6">
                             <small class="text-muted">Loan Number</small>
                             <div class="fw-bold"><?= e($loan_number) ?></div>
+                            <div class="text-xs text-muted mt-1"><?= loan_is_staff_business($loan) ? 'Business loan' : 'Salary loan' ?></div>
                         </div>
 
                         <div class="col-md-6">

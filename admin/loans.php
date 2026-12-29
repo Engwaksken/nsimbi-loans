@@ -570,7 +570,7 @@ function pageUrl(int $p, string $filter, string $search): string
 
                         <td>
                             <span class="badge <?= typeBadge($clientType) ?>">
-                                <?= e(ucfirst($clientType)) ?>
+                                <?= e(loan_client_type_label($loan, $clientType)) ?>
                             </span>
                         </td>
 

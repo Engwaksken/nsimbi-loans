@@ -102,13 +102,9 @@ if ($existing) {
 }
 
 // Same limit check the admin side uses: current balance + new money.
-$stmt = $conn->prepare('SELECT loan_limit FROM members WHERE user_id = ? LIMIT 1');
-$stmt->bind_param('i', $clientId);
-$stmt->execute();
-$member = $stmt->get_result()->fetch_assoc();
-$stmt->close();
-
-$loanLimit = (float)($member['loan_limit'] ?? 0);
+// Business loans have their own limit (includes/staff_business_loans.php).
+require_once __DIR__ . '/../includes/staff_business_loans.php';
+$loanLimit = staff_loan_limit($conn, $clientId, $loan);
 $currentBalance = (float)($loan['loan_balance'] ?? 0);
 if ($loanLimit > 0 && ($currentBalance + $amount) > $loanLimit) {
     topup_back('This top-up would take you over your loan limit of ' . topup_money($loanLimit)

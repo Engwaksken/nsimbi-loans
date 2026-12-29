@@ -14,6 +14,7 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../../includes/loan_products.php';
 require_once __DIR__ . '/../../includes/loan_financing.php';
+require_once __DIR__ . '/../../includes/staff_business_loans.php';
 
 if (empty($_SESSION['logged_in'])) {
     http_response_code(403);
@@ -130,6 +131,7 @@ $startupIdColumn = addLoanTableHasColumn(
 | Eligible client collections
 |--------------------------------------------------------------------------
 */
+staff_business_ensure_schema($conn);
 $customers = [];
 $members   = [];
 $startups  = [];
@@ -195,6 +197,7 @@ $customerSql = "
             )
         ) AS client_name,
         COALESCE(c.phone, '') AS phone,
+        COALESCE(c.nin, '') AS nin,
         COALESCE(c.loan_limit, 0) AS loan_limit,
         COALESCE(c.business_name, '') AS organisation
     FROM customers c
@@ -211,7 +214,7 @@ $customerSql = "
 $customerResult = $conn->query($customerSql);
 
 if ($customerResult) {
-    while ($row = $customerResult->fetch_assoc()) {
+    foreach ($customerResult->fetch_all(MYSQLI_ASSOC) as $row) {
         $clientId = (int)($row['client_id'] ?? 0);
         $name     = trim((string)($row['client_name'] ?? ''));
         $phone    = trim((string)($row['phone'] ?? ''));
@@ -240,6 +243,7 @@ if ($customerResult) {
             'label'    => $label,
             'limit'    => (float)($row['loan_limit'] ?? 0),
             'category' => ($row['client_category'] ?? '') === 'new_onboarded' ? 'new_onboarded' : 'business',
+            'other_loans' => person_other_loans_text($conn, $clientId, $row['nin'], $phone),
         ];
     }
 
@@ -256,39 +260,17 @@ if ($customerResult) {
 | Member/staff query
 |--------------------------------------------------------------------------
 */
-if ($loanHasClientType) {
-    $memberDuplicateCondition = "
+/* A salary loan and a business loan can be open at the same time, so staff are
+   listed once for each kind they do not have open. */
+$memberBusinessColumns = implode(', ', array_map(static fn(string $c): string => 'm.' . $c, array_keys(STAFF_BUSINESS_FIELDS)));
+
+foreach (array_keys(STAFF_LOAN_PURPOSES) as $memberPurpose) {
+$memberDuplicateCondition = '
         AND NOT EXISTS (
-            SELECT 1
-            FROM loan l
-            WHERE l.client_id = m.user_id
-              AND l.client_type = 'member'
-              AND UPPER(TRIM(l.status)) IN (
-                  'PENDING',
-                  'OUTSTANDING',
-                  'OVERDUE',
-                  'ACTIVE',
-                  'APPROVED'
-              )
+            SELECT 1 FROM loan l
+            WHERE l.client_id = m.user_id AND ' . staff_open_loan_sql('l', $memberPurpose) . '
         )
-    ";
-} else {
-    $memberDuplicateCondition = "
-        AND NOT EXISTS (
-            SELECT 1
-            FROM loan l
-            WHERE l.client_id = m.user_id
-              AND l.organisation_id IS NULL
-              AND UPPER(TRIM(l.status)) IN (
-                  'PENDING',
-                  'OUTSTANDING',
-                  'OVERDUE',
-                  'ACTIVE',
-                  'APPROVED'
-              )
-        )
-    ";
-}
+';
 
 $memberSql = "
     SELECT
@@ -301,6 +283,8 @@ $memberSql = "
             )
         ) AS client_name,
         COALESCE(m.phone, '') AS phone,
+        COALESCE(m.nin, '') AS nin,
+        {$memberBusinessColumns},
         COALESCE(m.loan_limit, 0) AS loan_limit,
         COALESCE(m.employer, '') AS organisation
     FROM members m
@@ -316,7 +300,7 @@ $memberSql = "
 $memberResult = $conn->query($memberSql);
 
 if ($memberResult) {
-    while ($row = $memberResult->fetch_assoc()) {
+    foreach ($memberResult->fetch_all(MYSQLI_ASSOC) as $row) {
         $clientId = (int)($row['client_id'] ?? 0);
         $name     = trim((string)($row['client_name'] ?? ''));
         $phone    = trim((string)($row['phone'] ?? ''));
@@ -340,10 +324,17 @@ if ($memberResult) {
             $label .= ' (' . $employer . ')';
         }
 
+        $memberBusiness = staff_business_from_input($row);
         $members[] = [
             'id'    => $clientId,
             'label' => $label,
-            'limit' => (float)($row['loan_limit'] ?? 0),
+            'purpose'     => $memberPurpose,
+            'business'    => $memberBusiness,
+            'other_loans' => person_other_loans_text($conn, $clientId, $row['nin'], $phone),
+            // Business limits need the sales of the business; none until they are given.
+            'limit' => $memberPurpose === 'salary'
+                ? (float)($row['loan_limit'] ?? 0)
+                : (staff_business_error($memberBusiness) === '' ? staff_business_limit($memberBusiness, $clientId) : 0.0),
         ];
     }
 
@@ -353,6 +344,7 @@ if ($memberResult) {
         '[Add Loan Form] Member query failed: ' .
         $conn->error
     );
+}
 }
 
 /*
@@ -552,6 +544,7 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
 
         clientType.value = selectedParts[0] || '';
         clientId.value = selectedParts[1] || '';
+        form.querySelector('[name=loan_purpose]').value = selectedParts[2] || '';
 
         messageBox.style.display = 'none';
         messageBox.textContent = '';
@@ -797,8 +790,26 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
                     var periodGroup = form.querySelector('[data-period-group]');
                     /* Customers and staff (members) borrow on a loan product. */
                     var isCustomer = clientType === 'customer' || clientType === 'member';
+                    var chosen = this.selectedOptions[0];
+                    var isBusiness = parts[2] === 'business';
+                    form.querySelector('[name=loan_purpose]').value = parts[2] || '';
+
+                    /* Staff business loans also need the details of the business. */
+                    var businessGroup = form.querySelector('[data-business-group]');
+                    var business = isBusiness ? JSON.parse(chosen.getAttribute('data-business')) : {};
+                    businessGroup.style.display = isBusiness ? '' : 'none';
+                    Array.prototype.forEach.call(businessGroup.querySelectorAll('[data-business-field]'), function (field) {
+                        field.disabled = !isBusiness;
+                        field.value = business[field.name] || '';
+                    });
+
+                    var otherLoans = chosen ? (chosen.getAttribute('data-other-loans') || '') : '';
+                    var otherBox = form.querySelector('[data-other-loans-box]');
+                    otherBox.textContent = otherLoans ? 'This person already has other open loans: ' + otherLoans + '.' : '';
+                    otherBox.style.display = otherLoans ? '' : 'none';
+
                     var category = clientType === 'member'
-                        ? 'staff'
+                        ? (isBusiness ? 'business' : 'staff')
                         : (clientType === 'customer' && this.selectedOptions[0]
                             ? (this.selectedOptions[0].getAttribute('data-category') || 'business')
                             : '');
@@ -884,6 +895,7 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
                             <option
                                 value="customer:<?= (int)$customer['id'] ?>"
                                 data-category="<?= addLoanEscape($customer['category']) ?>"
+                                data-other-loans="<?= addLoanEscape($customer['other_loans']) ?>"
                             >
                                 <?= addLoanEscape($customer['label']) ?>
 
@@ -896,11 +908,15 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
                     </optgroup>
                 <?php endif; ?>
 
-                <?php if ($members): ?>
-                    <optgroup label="Members / Staff">
-                        <?php foreach ($members as $member): ?>
+                <?php foreach (STAFF_LOAN_PURPOSES as $purpose => $purposeLabel): ?>
+                    <?php $purposeMembers = array_filter($members, static fn(array $m): bool => $m['purpose'] === $purpose); ?>
+                    <?php if (!$purposeMembers) continue; ?>
+                    <optgroup label="Members / Staff - <?= addLoanEscape($purposeLabel) ?>">
+                        <?php foreach ($purposeMembers as $member): ?>
                             <option
-                                value="member:<?= (int)$member['id'] ?>"
+                                value="member:<?= (int)$member['id'] ?>:<?= addLoanEscape($purpose) ?>"
+                                data-other-loans="<?= addLoanEscape($member['other_loans']) ?>"
+                                <?php if ($purpose === 'business'): ?>data-business="<?= addLoanEscape(json_encode($member['business'])) ?>"<?php endif; ?>
                             >
                                 <?= addLoanEscape($member['label']) ?>
 
@@ -911,7 +927,7 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
                             </option>
                         <?php endforeach; ?>
                     </optgroup>
-                <?php endif; ?>
+                <?php endforeach; ?>
 
                 <?php if ($startups): ?>
                     <optgroup label="Startups">
@@ -934,8 +950,12 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
             </select>
 
             <small class="form-help">
-                Only <?= $onlyType !== '' ? $typeLabels[$onlyType][1] : 'clients' ?> without pending or open loans are listed.<?php if ($onlyType !== ''): ?> <a href="#" onclick="addLoanModal(); return false;">Show all clients</a><?php endif; ?>
+                Only <?= $onlyType !== '' ? $typeLabels[$onlyType][1] : 'clients' ?> without pending or open loans are listed. Staff can have a salary loan and a business loan at the same time.<?php if ($onlyType !== ''): ?> <a href="#" onclick="addLoanModal(); return false;">Show all clients</a><?php endif; ?>
             </small>
+
+            <div class="alert alert-warning mt-2" data-other-loans-box style="display:none"></div>
+
+            <input type="hidden" name="loan_purpose" value="">
 
             <input
                 type="hidden"
@@ -950,6 +970,13 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
                 id="client_id"
                 value=""
             >
+        </div>
+
+        <!-- The business, for staff business loans -->
+        <div style="grid-column:1/-1;display:none" data-business-group>
+            <div class="grid-2">
+                <?= staff_business_fields_html([], 'form-group', true) ?>
+            </div>
         </div>
 
         <!-- Loan product (customers and staff) -->

@@ -6,6 +6,7 @@ session_start();
 require "db.php";
 require_once __DIR__ . '/../includes/loan_products.php';
 require_once __DIR__ . '/../includes/loan_info_requests.php';
+require_once __DIR__ . '/../includes/staff_business_loans.php';
 
 header("Content-Type: application/json");
 
@@ -41,16 +42,6 @@ if ($amount <= 0) {
     json_response(false, "Loan amount is required.");
 }
 
-// Staff loans are priced by a loan product available to Staff.
-$product = loan_product_for_request($conn, $product_id, 'staff');
-if (!$product) {
-    json_response(false, "Please choose a loan product.");
-}
-$product_error = loan_product_amount_error($product, $amount);
-if ($product_error !== '') {
-    json_response(false, $product_error);
-}
-
 // Files and a note sent with the edit (e.g. information the loan team asked for).
 try {
     $info_files = loan_info_files_from_request('info_files');
@@ -60,6 +51,7 @@ try {
 $info_note = trim((string)($_POST['info_note'] ?? ''));
 
 loan_info_ensure_schema($conn);
+staff_business_ensure_schema($conn);
 $stmt = $conn->prepare("
     SELECT *
     FROM loan
@@ -75,6 +67,21 @@ $stmt->close();
 
 if (!$loan) {
     json_response(false, "Loan not found or cannot be edited.");
+}
+
+// Salary loans use Staff products; business loans use the business products.
+$product = loan_product_for_request($conn, $product_id, staff_loan_product_category(staff_loan_purpose($loan['loan_purpose'] ?? '')));
+if (!$product) {
+    json_response(false, "Please choose a loan product.");
+}
+$product_error = loan_product_amount_error($product, $amount);
+if ($product_error !== '') {
+    json_response(false, $product_error);
+}
+// Same limit as a new request; an amount already on the loan (set by an admin) may stay.
+$loan_limit = staff_loan_limit($conn, $client_id, $loan);
+if ($amount > $loan_limit && $amount > (float)$loan['amount']) {
+    json_response(false, "The most you can request for this loan is " . loan_money($loan_limit) . ".");
 }
 if (loan_info_is_open($loan) && !$info_files && $info_note === '') {
     json_response(false, "Please attach the requested files (or write a short message) before saving.");
