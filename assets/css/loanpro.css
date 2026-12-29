@@ -4359,3 +4359,13 @@ tr.lm-selected td{background:#f5f7ff}
 .em-item{background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:.6rem .8rem}
 .em-item .l{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#64748b}
 .em-item .v{font-weight:600;overflow-wrap:anywhere}
+
+/* -- Search box for a long select (searchSelect in assets/js/loanpro.js) ---------- */
+.search-select{position:relative}
+.search-select-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;max-height:280px;overflow-y:auto;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,.16)}
+.search-select-list[hidden]{display:none}
+.search-select-group{padding:.5rem .8rem .25rem;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#64748b}
+.search-select-item{padding:.6rem .8rem;font-size:.88rem;color:#0f172a;cursor:pointer;overflow-wrap:anywhere}
+.search-select-item small{display:block;color:#64748b}
+.search-select-item:hover,.search-select-item[aria-selected="true"]{background:#eff6ff}
+.search-select-note{padding:.6rem .8rem;font-size:.82rem;color:#64748b}

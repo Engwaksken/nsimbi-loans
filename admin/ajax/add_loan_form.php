@@ -776,6 +776,7 @@ foreach (['business', 'new_onboarded', 'staff'] as $productCategory) {
                 name="client_ref"
                 id="client_ref"
                 class="form-select"
+                data-search-select="Search by name, phone, business or employer"
                 required
                 onchange="
                     var form = this.form;

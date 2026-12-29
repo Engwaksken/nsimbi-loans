@@ -421,6 +421,7 @@ window.addLoanModal = async function (type) {
     try {
         const html = await Ajax.get('ajax/add_loan_form.php' + (kind ? '?type=' + encodeURIComponent(kind) : ''));
         Modal.setBody(modalId, normalizeModalHtml(html));
+        document.querySelectorAll('#' + modalId + ' select[data-search-select]').forEach(searchSelect);
         bindAjaxForms(modalId);
 
     } catch (error) {
@@ -1282,3 +1283,149 @@ window.Popup = (function () {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
     else start();
 })();
+
+/*
+ * A long <select data-search-select="placeholder"> becomes a search box with a
+ * list of matches. The select stays in the form (hidden) and keeps its value and
+ * change handler, so nothing else has to know.
+ */
+function searchSelect(select) {
+    if (select.dataset.searchReady) return;
+    select.dataset.searchReady = '1';
+
+    const MAX = 50;
+    const clean = (s) => s.replace(/\s+/g, ' ').trim();
+    const norm = (s) => clean(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    // 0772..., 256772... and +256 772... are the same number.
+    const phone = (s) => s.replace(/\D/g, '').replace(/^(256|0)/, '');
+
+    const items = Array.from(select.options).filter((o) => o.value).map((o) => {
+        const group = o.parentNode.tagName === 'OPTGROUP' ? o.parentNode.label : '';
+        const [label, limit] = clean(o.textContent).split(/ (?=Limit: UGX)/);
+        return { value: o.value, label, limit: limit || '', group, text: norm(label + ' ' + group), digits: label.replace(/\D/g, '') };
+    });
+
+    const box = document.createElement('div');
+    box.className = 'search-select';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.id = select.id + '_search';
+    input.className = 'form-control';
+    input.placeholder = select.dataset.searchSelect;
+    input.autocomplete = 'off';
+    input.required = select.required;
+    const list = document.createElement('div');
+    list.className = 'search-select-list';
+    list.id = select.id + '_list';
+    list.hidden = true;
+    list.setAttribute('role', 'listbox');
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-controls', list.id);
+    input.setAttribute('aria-expanded', 'false');
+
+    select.required = false;
+    select.style.display = 'none';
+    select.before(box);
+    box.append(input, list);
+    document.querySelectorAll('label[for="' + select.id + '"]').forEach((l) => { l.htmlFor = input.id; });
+
+    let shown = [];
+    let active = -1;
+
+    function setValue(value) {
+        if (select.value === value) return;
+        select.value = value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function close() {
+        list.hidden = true;
+        active = -1;
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+    }
+
+    function choose(item) {
+        input.value = item.label + (item.group ? ' · ' + item.group : '');
+        setValue(item.value);
+        close();
+    }
+
+    function highlight(i) {
+        const rows = list.querySelectorAll('[role=option]');
+        if (!rows.length) return;
+        active = (i + rows.length) % rows.length;
+        rows.forEach((r, n) => r.setAttribute('aria-selected', n === active ? 'true' : 'false'));
+        rows[active].scrollIntoView({ block: 'nearest' });
+        input.setAttribute('aria-activedescendant', rows[active].id);
+    }
+
+    function render(query) {
+        const words = norm(query).split(' ').filter(Boolean);
+        const number = /^[\d\s+()-]+$/.test(query) ? phone(query) : '';
+        const found = items.filter((it) => words.every((w) => it.text.includes(w)) || (number !== '' && it.digits.includes(number)));
+        shown = found.slice(0, MAX);
+        list.textContent = '';
+        let group = null;
+        shown.forEach((it, i) => {
+            if (it.group !== group) {
+                group = it.group;
+                const head = document.createElement('div');
+                head.className = 'search-select-group';
+                head.textContent = group;
+                list.append(head);
+            }
+            const row = document.createElement('div');
+            row.className = 'search-select-item';
+            row.id = list.id + '_' + i;
+            row.setAttribute('role', 'option');
+            row.textContent = it.label;
+            if (it.limit) {
+                const small = document.createElement('small');
+                small.textContent = it.limit;
+                row.append(small);
+            }
+            row.addEventListener('click', () => choose(it));
+            list.append(row);
+        });
+        if (found.length === 0 || found.length > MAX) {
+            const note = document.createElement('div');
+            note.className = 'search-select-note';
+            note.textContent = found.length === 0
+                ? 'No match. People who already have a pending or open loan are not listed.'
+                : 'Showing ' + MAX + ' of ' + found.length + '. Type more to narrow the list.';
+            list.append(note);
+        }
+        list.hidden = false;
+        list.scrollTop = 0;
+        active = -1;
+        input.setAttribute('aria-expanded', 'true');
+        input.removeAttribute('aria-activedescendant');
+    }
+
+    input.addEventListener('focus', () => {
+        if (select.value) input.select(); else render(input.value);
+    });
+    input.addEventListener('click', () => { if (list.hidden) render(select.value ? '' : input.value); });
+    // Changing the text drops the earlier choice, so a loan never goes to someone no longer shown.
+    input.addEventListener('input', () => { setValue(''); render(input.value); });
+    input.addEventListener('blur', () => { close(); if (!select.value) input.value = ''; });
+    // Keep the box focused while the list is clicked or scrolled.
+    list.addEventListener('mousedown', (e) => e.preventDefault());
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (list.hidden) render(select.value ? '' : input.value);
+            highlight(e.key === 'ArrowDown' ? active + 1 : (active < 0 ? -1 : active - 1));
+        } else if (e.key === 'Enter' && !list.hidden) {
+            e.preventDefault();
+            if (active >= 0) choose(shown[active]);
+            else if (shown.length === 1) choose(shown[0]);
+        } else if (e.key === 'Escape' && !list.hidden) {
+            e.preventDefault();
+            e.stopPropagation(); // close the list, not the modal
+            close();
+        }
+    });
+}
