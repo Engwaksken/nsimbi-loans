@@ -280,7 +280,12 @@ function payment_slip_review(
 
         if ($actorRole === 2) {
             $assigned = (int)($loan['assigned_officer_id'] ?? 0);
-            if ($assigned !== $actorId) {
+            // Payments an officer records themselves follow the recording rules
+            // (Esther Kayondo: every loan); clients' slips stay with the assigned officer.
+            require_once __DIR__ . '/officer_assignment.php';
+            $recording = ($payment['submitted_via'] ?? '') === 'staff'
+                && officer_scope_id() === $actorId && officer_may_record_payment($conn, $loanId);
+            if ($assigned !== $actorId && !$recording) {
                 throw new DomainException('This loan is not assigned to you.');
             }
         }

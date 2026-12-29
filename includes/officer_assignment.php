@@ -688,6 +688,34 @@ function officer_may_access_loan(mysqli $conn, int $loanId): bool
     return $row !== null;
 }
 
+/** True when the signed-in officer records payments on every loan (Esther Kayondo). */
+function officer_records_all_payments(mysqli $conn): bool
+{
+    require_once __DIR__ . '/roles.php';
+    return role_records_all_payments($conn, OFFICER_ROLE, officer_scope_id());
+}
+
+/** officer_loan_sql() for the payment pages: no restriction for Esther Kayondo. */
+function officer_payment_sql(mysqli $conn, string $alias = 'l'): string
+{
+    $sql = officer_loan_sql($alias);
+    return $sql !== '' && officer_records_all_payments($conn) ? '' : $sql;
+}
+
+/** May the signed-in user record payments on this loan, and see its payments? */
+function officer_may_record_payment(mysqli $conn, int $loanId): bool
+{
+    return officer_may_access_loan($conn, $loanId) || officer_records_all_payments($conn);
+}
+
+/** Like officer_require_loan(), for recording and viewing payments. */
+function officer_require_payment_loan(mysqli $conn, int $loanId): void
+{
+    if (!officer_may_record_payment($conn, $loanId)) {
+        officer_require_loan($conn, $loanId);
+    }
+}
+
 /**
  * Stop the page unless the client is the signed-in officer's own (no-op for
  * everyone else). A record that isn't a client of this kind is refused too, so

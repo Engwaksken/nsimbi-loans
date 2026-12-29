@@ -26,8 +26,8 @@ $stmt->close();
 if (!$row || empty($row['slip_path'])) {
     page_error(404, 'Slip not found.');
 }
-// Loan officers may only open slips for their own loans.
-officer_require_loan($conn, (int)$row['loan_id']);
+// Loan officers open slips for their own loans; Esther Kayondo for every loan.
+officer_require_payment_loan($conn, (int)$row['loan_id']);
 
 client_docs_stream([
     'file_path' => (string)$row['slip_path'],

@@ -38,8 +38,8 @@ if (!in_array($type_filter, $allowed_types, true)) $type_filter = 'all';
 
 $month_display = date('F Y', strtotime($selected_month . '-01'));
 
-// Loan officers only see payments on their own loans ('' for everyone else).
-$wherePayment = "DATE_FORMAT(p.datetime, '%Y-%m') = ?" . officer_loan_sql('l');
+// Loan officers see payments on their own loans; Esther Kayondo sees every loan ('' = no restriction).
+$wherePayment = "DATE_FORMAT(p.datetime, '%Y-%m') = ?" . officer_payment_sql($conn, 'l');
 $paramsCustomer = [$selected_month];
 $paramsMember = [$selected_month];
 $paramsStartup = [$selected_month];
@@ -227,7 +227,7 @@ foreach ($payments as $payment) {
 }
 
 
-$openScope = officer_loan_sql('l');
+$openScope = officer_payment_sql($conn, 'l');
 $openLoansSql = "
     (
         SELECT 

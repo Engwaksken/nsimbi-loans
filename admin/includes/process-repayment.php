@@ -5,6 +5,9 @@ session_start();
 header('Content-Type: application/json');
 
 require_once __DIR__ . '/../db.php';
+// Admins, loan officers and accountants only.
+require_once dirname(__DIR__, 2) . '/includes/staff_guard.php';
+staff_area_require('json');
 
 date_default_timezone_set('Africa/Nairobi');
 
@@ -110,9 +113,9 @@ if (!isset($conn) || !$conn instanceof mysqli) {
 }
 
 $loanId = (int)postValue('loan_id', 0);
-// Loan officers may only record repayments on their own loans.
+// Loan officers record repayments on their own loans; Esther Kayondo on every loan.
 require_once dirname(__DIR__, 2) . '/includes/officer_assignment.php';
-officer_require_loan($conn, $loanId);
+officer_require_payment_loan($conn, $loanId);
 $amount = (float)postValue('amount', 0);
 $paymentMethod = trim((string)postValue('payment_method', 'Cash'));
 $reference = trim((string)postValue('reference', ''));

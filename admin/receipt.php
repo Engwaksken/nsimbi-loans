@@ -114,8 +114,8 @@ try {
     $s->execute();
     $loan = $s->get_result()->fetch_assoc() ?: null;
     $s->close();
-    // Loan officers may only open receipts for their own loans.
-    officer_require_loan($conn, $loanId);
+    // Loan officers open receipts for their own loans; Esther Kayondo for every loan.
+    officer_require_payment_loan($conn, $loanId);
 
     if (r_table_exists($conn, 'receipts')) {
         $s = $conn->prepare('SELECT * FROM receipts WHERE payment_id = ? ORDER BY id DESC LIMIT 1');

@@ -67,8 +67,8 @@ $stmt->close();
 if (!$loan) {
     payment_done(false, 'Loan not found.', $loanId);
 }
-// Loan officers may only take payments on their own loans.
-officer_require_loan($conn, $loanId);
+// Loan officers take payments on their own loans; Esther Kayondo on every loan.
+officer_require_payment_loan($conn, $loanId);
 
 $slip = $_FILES['slip'] ?? null;
 if (!$slip || (int)($slip['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
