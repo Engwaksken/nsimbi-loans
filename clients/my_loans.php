@@ -568,11 +568,20 @@ if (file_exists(__DIR__ . '/services_check.php')) {
 .lr-limit div{height:100%;width:0;background:var(--primary);transition:width .2s}
 .lr-limit.over div{background:var(--danger)}
 .form-control.is-invalid,.form-select.is-invalid{border-color:var(--danger)}
+.lr-tabs{display:flex;flex-wrap:wrap;gap:.45rem;margin-bottom:1.1rem}
+.lr-tabs[hidden],#loanRequestModal .modal-footer [hidden]{display:none!important}
+.lr-tab{flex:1 1 auto;border:0;border-radius:50px;padding:.65rem .6rem;background:var(--body-bg);color:var(--text-muted);font:inherit;font-size:.82rem;font-weight:700;cursor:pointer}
+.lr-tab.done{background:#dcfce7;color:#166534}
+.lr-tab.active{background:var(--primary);color:#fff}
 #loanRequestModal .modal-box{max-width:900px}
 .lr-blocked{text-align:center;padding:1rem .5rem}
 .lr-blocked i.lr-blocked-ico{font-size:2.2rem;color:var(--warning);display:block;margin-bottom:.8rem}
 .lr-blocked h4{font-size:1rem;margin:0 0 .4rem;color:var(--text-dark)}
 .lr-blocked p{font-size:.85rem;color:var(--text-muted);margin:0}
+@media(max-width:575.98px){
+    /* Under 16px, iPhones zoom in when a box is tapped. */
+    .modal-overlay .form-control,.modal-overlay .form-select{font-size:16px!important;min-height:44px}
+}
 @media(max-width:860px){.lr-form,.lr-steps{grid-template-columns:1fr}.lr-summary{position:static}}
 </style>
 
@@ -906,8 +915,12 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                     <span><?= $reopen_with_error ? esc($flash_message) : ''; ?></span>
                 </div>
 
+                <!-- Each [data-step] is one tab; without JavaScript they show as one long form. -->
+                <div class="lr-tabs" id="lrTabs" role="tablist" aria-label="Sections of the form" hidden></div>
+
                 <div class="lr-form">
                     <div>
+                        <div data-step="Loan">
                         <div class="lr-section"><i class="fas fa-calculator"></i> Loan details</div>
 
                         <div class="form-group">
@@ -934,6 +947,9 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                             <?php endif; ?>
                         </div>
 
+                        </div>
+
+                        <div data-step="Reason">
                         <div class="lr-section"><i class="fas fa-bullseye"></i> About the loan</div>
 
                         <div class="form-group">
@@ -964,6 +980,9 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                             <div class="form-help"><?= esc(LOAN_EXISTING_LOANS_DETAILS_HINT); ?></div>
                         </div>
 
+                        </div>
+
+                        <div data-step="Payout">
                         <div class="lr-section"><i class="fas fa-wallet"></i> Receive money via</div>
 
                         <div class="lr-methods">
@@ -993,7 +1012,10 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                             </div>
                         </div>
 
+                        </div>
+
                         <?php if ($is_new_onboarded): ?>
+                            <div data-step="Collateral">
                             <div class="lr-section"><i class="fas fa-shield-alt"></i> Collateral</div>
                             <div class="form-group">
                                 <label for="collateral_description" class="form-label">Description</label>
@@ -1003,6 +1025,7 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                                 <label for="collateral_document" class="form-label">Evidence</label>
                                 <input class="form-control" type="file" id="collateral_document" name="collateral_document" accept=".jpg,.jpeg,.png,.pdf" required>
                                 <div class="form-help">JPG, PNG or PDF, up to 5 MB.</div>
+                            </div>
                             </div>
                         <?php endif; ?>
                     </div>
@@ -1030,7 +1053,9 @@ if (file_exists(__DIR__ . '/services_check.php')) {
             </div>
 
             <div class="modal-footer">
-                <button type="button" class="btn btn-ghost" data-close-modal>Cancel</button>
+                <button type="button" class="btn btn-ghost" id="lrCancel" data-close-modal>Cancel</button>
+                <button type="button" class="btn btn-ghost" id="lrBack" hidden><i class="fas fa-arrow-left"></i> Back</button>
+                <button type="button" class="btn btn-primary" id="lrNext" hidden></button>
                 <button type="submit" class="btn btn-primary" id="lrSubmit">
                     <i class="fas fa-paper-plane"></i> Submit Request
                 </button>
@@ -1041,7 +1066,6 @@ if (file_exists(__DIR__ . '/services_check.php')) {
 
 <script>
 (function () {
-    const IS_NEW_ONBOARDED = <?= json_encode($is_new_onboarded); ?>;
     const MODAL_ID = 'loanRequestModal';
 
     const form = document.getElementById('loanRequestForm');
@@ -1116,31 +1140,102 @@ if (file_exists(__DIR__ . '/services_check.php')) {
     periodInput.addEventListener('change', update);
     form.querySelectorAll('input[name="loan_method"]').forEach((r) => r.addEventListener('change', toggleMethod));
 
+    /* What is still missing on a tab: [message, field], or null when it is complete. */
+    function problem(step) {
+        const empty = (id) => !$id(id).value.trim();
+        if (step === 'Loan') {
+            const amount = toNumber(amountInput.value);
+            if (amount <= 0) return ['Please enter the amount you want to borrow.', amountInput];
+            if (!periodInput.value) return ['Please choose a loan product.', periodInput];
+            const productError = LoanProducts.amountError(LoanProducts.get(periodInput.value), amount);
+            return productError ? [productError, amountInput] : null;
+        }
+        if (step === 'Reason') {
+            if (empty('loan_reason')) return ['Please tell us the reason for the loan.', $id('loan_reason')];
+            if (empty('expected_impact')) return ['Please tell us the growth or impact you expect from the loan.', $id('expected_impact')];
+            if (!$id('has_existing_loans').value) return ['Please tell us if you have any other loans right now.', $id('has_existing_loans')];
+            if ($id('has_existing_loans').value === 'yes' && empty('existing_loans_details')) return ['Please tell us about your other loans: who you owe, how much is left and what you pay each month.', $id('existing_loans_details')];
+            return null;
+        }
+        if (step === 'Payout') {
+            if (method() === 'Mobile Money' && empty('phone')) return ['Please enter your Mobile Money number.', $id('phone')];
+            if (method() === 'Bank Transfer') {
+                if (empty('bank_name')) return ['Please enter your bank name.', $id('bank_name')];
+                if (empty('bank_account')) return ['Please enter your account number.', $id('bank_account')];
+            }
+            return null;
+        }
+        const file = $id('collateral_document');
+        if (empty('collateral_description')) return ['Please describe your collateral.', $id('collateral_description')];
+        if (!file.files.length) return ['Please upload collateral evidence.', file];
+        if (file.files[0].size > 5 * 1024 * 1024) return ['Collateral evidence must be 5 MB or smaller.', file];
+        return null;
+    }
+
+    // The sections as tabs. Next checks the open tab; submitting checks them all.
+    const steps = Array.from(form.querySelectorAll('[data-step]'));
+    const tabBar = $id('lrTabs');
+    let current = 0;
+
+    steps.forEach((step, i) => {
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.className = 'lr-tab';
+        tab.textContent = step.dataset.step;
+        tab.setAttribute('role', 'tab');
+        tab.addEventListener('click', () => { showError(''); showStep(i); });
+        step.setAttribute('role', 'tabpanel');
+        tabBar.appendChild(tab);
+    });
+
+    function showStep(i) {
+        current = i;
+        const last = i === steps.length - 1;
+        steps.forEach((step, n) => {
+            const tab = tabBar.children[n];
+            step.hidden = n !== i;
+            tab.classList.toggle('active', n === i);
+            tab.classList.toggle('done', !problem(step.dataset.step));
+            tab.setAttribute('aria-selected', n === i ? 'true' : 'false');
+        });
+        $id('lrCancel').hidden = i > 0;
+        $id('lrBack').hidden = i === 0;
+        $id('lrNext').hidden = last;
+        submitBtn.hidden = !last;
+        if (!last) $id('lrNext').innerHTML = 'Next: ' + steps[i + 1].dataset.step + ' <i class="fas fa-arrow-right"></i>';
+        form.querySelector('.modal-body').scrollTop = 0;
+    }
+
+    /* Opens the tab with the problem and points at the field. */
+    function stopAt(i, found) {
+        showStep(i);
+        return showError(found[0], found[1]);
+    }
+
+    function goNext() {
+        const found = problem(steps[current].dataset.step);
+        if (found) return stopAt(current, found);
+        showError('');
+        showStep(current + 1);
+    }
+
+    $id('lrNext').addEventListener('click', goNext);
+    $id('lrBack').addEventListener('click', () => { showError(''); showStep(current - 1); });
+    tabBar.hidden = false;
+    showStep(0);
+
     form.addEventListener('submit', function (e) {
+        if (current < steps.length - 1) { // Enter pressed on an earlier tab
+            e.preventDefault();
+            goNext();
+            return;
+        }
+        for (let i = 0; i < steps.length; i++) {
+            const found = problem(steps[i].dataset.step);
+            if (found) { e.preventDefault(); return stopAt(i, found); }
+        }
+
         const amount = toNumber(amountInput.value);
-        const m = method();
-
-        if (amount <= 0) { e.preventDefault(); return showError('Please enter the amount you want to borrow.', amountInput); }
-        if (!periodInput.value) { e.preventDefault(); return showError('Please choose a loan product.', periodInput); }
-        const productError = LoanProducts.amountError(LoanProducts.get(periodInput.value), amount);
-        if (productError) { e.preventDefault(); return showError(productError, amountInput); }
-        if (!$id('loan_reason').value.trim()) { e.preventDefault(); return showError('Please tell us the reason for the loan.', $id('loan_reason')); }
-        if (!$id('expected_impact').value.trim()) { e.preventDefault(); return showError('Please tell us the growth or impact you expect from the loan.', $id('expected_impact')); }
-        if (!$id('has_existing_loans').value) { e.preventDefault(); return showError('Please tell us if you have any other loans right now.', $id('has_existing_loans')); }
-        if ($id('has_existing_loans').value === 'yes' && !$id('existing_loans_details').value.trim()) { e.preventDefault(); return showError('Please tell us about your other loans: who you owe, how much is left and what you pay each month.', $id('existing_loans_details')); }
-        if (m === 'Mobile Money' && !$id('phone').value.trim()) { e.preventDefault(); return showError('Please enter your Mobile Money number.', $id('phone')); }
-        if (m === 'Bank Transfer') {
-            if (!$id('bank_name').value.trim()) { e.preventDefault(); return showError('Please enter your bank name.', $id('bank_name')); }
-            if (!$id('bank_account').value.trim()) { e.preventDefault(); return showError('Please enter your account number.', $id('bank_account')); }
-        }
-        if (IS_NEW_ONBOARDED) {
-            const desc = $id('collateral_description');
-            const file = $id('collateral_document');
-            if (!desc.value.trim()) { e.preventDefault(); return showError('Please describe your collateral.', desc); }
-            if (!file.files.length) { e.preventDefault(); return showError('Please upload collateral evidence.', file); }
-            if (file.files[0].size > 5 * 1024 * 1024) { e.preventDefault(); return showError('Collateral evidence must be 5 MB or smaller.', file); }
-        }
-
         showError('');
         amountInput.value = String(amount);
         submitBtn.disabled = true;
@@ -1619,7 +1714,7 @@ if (file_exists(__DIR__ . '/services_check.php')) {
                 document.getElementById('edit_expected_impact').value = loan.expected_impact || '';
                 document.getElementById('edit_has_existing_loans').value = loan.has_existing_loans || '';
                 document.getElementById('edit_existing_loans_details').value = loan.existing_loans_details || '';
-                document.getElementById('edit_has_existing_loans').dispatchEvent(new Event('change'));
+                document.getElementById('edit_has_existing_loans').dispatchEvent(new Event('change', { bubbles: true }));
 
                 const amountInput = document.getElementById('edit_amount');
                 amountInput.value = String(parseFloat(loan.amount) || 0);
