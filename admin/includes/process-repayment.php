@@ -135,7 +135,7 @@ $conn->begin_transaction();
 
 try {
     $loanStmt = $conn->prepare("
-        SELECT id, client_id, amount, interest, loan_balance, status
+        SELECT *
         FROM loan
         WHERE id = ?
         LIMIT 1
@@ -170,7 +170,8 @@ try {
         throw new RuntimeException('Payment amount cannot exceed outstanding balance.');
     }
 
-    $newBalance = max($oldBalance - $amount, 0);
+    require_once dirname(__DIR__, 2) . '/includes/loan_balances.php';
+    $newBalance = loan_balances_after_payment($loan, $amount)['balance'];
     $newStatus = $newBalance <= 0 ? 'CLEARED' : 'OUTSTANDING';
     $now = date('Y-m-d H:i:s');
 
@@ -196,24 +197,7 @@ try {
     $paymentId = $paymentStmt->insert_id;
     $paymentStmt->close();
 
-    $updateStmt = $conn->prepare("
-        UPDATE loan
-        SET loan_balance = ?, status = ?
-        WHERE id = ?
-        LIMIT 1
-    ");
-
-    if (!$updateStmt) {
-        throw new RuntimeException('Loan update prepare failed: ' . $conn->error);
-    }
-
-    $updateStmt->bind_param('dsi', $newBalance, $newStatus, $loanId);
-
-    if (!$updateStmt->execute()) {
-        throw new RuntimeException('Loan update failed: ' . $updateStmt->error);
-    }
-
-    $updateStmt->close();
+    loan_save_payment($conn, $loan, $amount, $newStatus);
 
     $receiptNo = 'RCT-' . date('Ymd') . '-' . str_pad((string)$paymentId, 6, '0', STR_PAD_LEFT);
 

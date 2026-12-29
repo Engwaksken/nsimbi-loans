@@ -40,7 +40,7 @@ foreach ([
     'CREATE TABLE user (id INT PRIMARY KEY, fname VARCHAR(50), lname VARCHAR(50), email VARCHAR(90), role INT, status INT, image_url VARCHAR(90))',
     'CREATE TABLE customers (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT, phone VARCHAR(30), email VARCHAR(90), loan_limit DECIMAL(14,2))',
     'CREATE TABLE loan (id INT AUTO_INCREMENT PRIMARY KEY, client_id INT, organisation_id INT NULL, client_type VARCHAR(20), amount DECIMAL(14,2),
-        processing_fee DECIMAL(14,2) NULL, interest DECIMAL(14,2) NULL, interest_rate DECIMAL(8,3) NULL, loan_balance DECIMAL(14,2) NULL, loan_period INT, loan_period_unit VARCHAR(10) NULL, phone VARCHAR(30) NULL, loan_method VARCHAR(30) NULL,
+        processing_fee DECIMAL(14,2) NULL, interest DECIMAL(14,2) NULL, interest_rate DECIMAL(8,3) NULL, loan_balance DECIMAL(14,2) NULL, outstanding_balance DECIMAL(14,2) NULL, interest_balance DECIMAL(14,2) NULL, principal_balance DECIMAL(14,2) NULL, loan_period INT, loan_period_unit VARCHAR(10) NULL, phone VARCHAR(30) NULL, loan_method VARCHAR(30) NULL,
         disbursed_at DATETIME NULL, disbursed_by INT NULL, disbursement_method VARCHAR(30) NULL, disbursement_reference VARCHAR(60) NULL,
         disbursement_notes TEXT NULL, due_date DATETIME NULL, datetime DATETIME NULL, updated_at DATETIME NULL, status VARCHAR(30))',
     'CREATE TABLE loan_audit_trail (id INT AUTO_INCREMENT PRIMARY KEY, loan_id INT, topup_id INT NULL, actor_id INT, actor_role INT, action VARCHAR(50), comments TEXT,
@@ -184,6 +184,8 @@ check('top-up paid in full (no fee)', $r['status'] === 'SUCCEEDED' && (end($stat
 check('top-up recorded and added to its loan', $topup(6)['status'] === 'DISBURSED' && $topup(6)['disbursement_method'] === 'mobile_money'
     && str_starts_with((string)$topup(6)['disbursement_reference'], 'YO') && (float)$loan['amount'] === 300000.0
     && (float)$loan['loan_balance'] === 302000.0, [$topup(6), $loan]);
+check('top-up added to the balance the borrower sees', (float)$loan['outstanding_balance'] === 302000.0
+    && (float)$loan['principal_balance'] === (float)$topup(6)['amount'], $loan);
 check('top-up history labelled', yo_latest_topup_payouts($conn, [6])[6]['loan_id'] == 6 && yo_latest_payouts($conn, [6]) === []);
 check('cannot pay the same top-up twice', refused(fn() => yo_topup_payout_send($conn, 6, '0772000001', 2, 6), 'not awaiting') === 'refused');
 

@@ -345,8 +345,12 @@ function loan_clear_paid_overdue(mysqli $conn): int
 {
     try {
         $paid = 'loan_balance IS NOT NULL AND loan_balance < ' . LOAN_PAID_BELOW;
+        $zero = '';
+        foreach (['outstanding_balance', 'interest_balance', 'principal_balance'] as $column) {
+            $zero .= loan_table_has_column($conn, 'loan', $column) ? ", {$column} = 0" : '';
+        }
         $conn->query("
-            UPDATE loan SET status = 'CLEARED', loan_balance = 0
+            UPDATE loan SET status = 'CLEARED', loan_balance = 0{$zero}
             WHERE {$paid}
               AND (
                 UPPER(TRIM(COALESCE(status, ''))) IN ('OVERDUE', 'DEFAULTED')

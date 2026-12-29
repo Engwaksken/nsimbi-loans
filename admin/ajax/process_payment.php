@@ -24,10 +24,10 @@ $conn->begin_transaction();
 try {
     $s=$conn->prepare("INSERT INTO payments (loan_id,amount,datetime,status,payment_method,notes) VALUES (?,?,?,'SUCCESSFUL',?,?)");
     $s->bind_param("idsss",$lid,$amount,$date,$method,$notes); $s->execute();
-    $nb=$loan['loan_balance']-$amount;
+    require_once __DIR__ . '/../../includes/loan_balances.php';
+    $nb=loan_balances_after_payment($loan, $amount)['balance'];
     $ns=$nb<=0?'CLEARED':$loan['status'];
-    $u=$conn->prepare("UPDATE loan SET loan_balance=?,status=? WHERE id=?");
-    $u->bind_param("dsi",$nb,$ns,$lid); $u->execute();
+    loan_save_payment($conn, $loan, $amount, $ns);
     $conn->commit();
     echo json_encode(['success'=>true,'message'=>$nb<=0?'Payment recorded. Loan is now CLEARED!':'Payment of UGX '.number_format($amount).' recorded successfully.']);
 } catch (Exception $e) { $conn->rollback(); echo json_encode(['success'=>false,'message'=>'DB error: '.$e->getMessage()]); }

@@ -246,6 +246,7 @@ $navSections = [
     ...(role_can_disburse($conn, (int)$role, (int)($_SESSION['user_id'] ?? 0)) ? [['disbursement.php', 'fa-hand-holding-usd', 'Disbursement']] : []),
     ...($yo_on && role_can_disburse($conn, (int)$role, (int)($_SESSION['user_id'] ?? 0)) ? [['yo_payouts.php', 'fa-mobile-alt', 'Yo Payments', $yo_waiting, 'red']] : []),
     ...($count_payouts > 0 || $cp === 'payout_check.php' ? [['payout_check.php', 'fa-search-dollar', 'Payouts to Check', $count_payouts, 'red']] : []),
+    ...((int)$role === 1 ? [['balance_check.php', 'fa-balance-scale', 'Balance Check']] : []),
     ['outstanding.php', 'fa-exclamation-circle', 'Outstanding'],
     ['overdue.php', 'fa-clock', 'Overdue'],
     ['cleared.php', 'fa-check-circle', 'Cleared'],

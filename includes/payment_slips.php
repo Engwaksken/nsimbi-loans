@@ -19,6 +19,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/client_documents.php';
 require_once __DIR__ . '/loan_offers.php';
 require_once __DIR__ . '/loan_workflow.php';  // loan_table_has_column
+require_once __DIR__ . '/loan_balances.php';  // loan_save_payment
 
 const PAYMENT_SLIP_MAX_BYTES = 5 * 1024 * 1024;
 const PAYMENT_METHODS = [
@@ -318,31 +319,9 @@ function payment_slip_review(
         }
         $amount = min($amount, $oldBalance);
 
-        $newBalance = round(max(0.0, $oldBalance - $amount), 2);
-        $interestBalance = max(0.0, (float)($loan['interest_balance'] ?? 0));
-        $principalBalance = max(0.0, (float)($loan['principal_balance'] ?? 0));
-        $left = $amount;
-        $interestPaid = min($interestBalance, $left);
-        $interestBalance -= $interestPaid;
-        $left -= $interestPaid;
-        $principalBalance = max(0.0, $principalBalance - $left);
-
-        $loanStatus = strtoupper((string)$loan['status']);
-        if ($newBalance <= 0) {
-            $loanStatus = 'CLEARED';
-            $interestBalance = 0.0;
-            $principalBalance = 0.0;
-        }
-
-        $stmt = $conn->prepare('
-            UPDATE loan
-            SET loan_balance = ?, outstanding_balance = ?, interest_balance = ?, principal_balance = ?,
-                status = ?, updated_at = NOW()
-            WHERE id = ?
-        ');
-        $stmt->bind_param('ddddsi', $newBalance, $newBalance, $interestBalance, $principalBalance, $loanStatus, $loanId);
-        $stmt->execute();
-        $stmt->close();
+        $newBalance = loan_balances_after_payment($loan, $amount)['balance'];
+        $loanStatus = $newBalance <= 0 ? 'CLEARED' : strtoupper((string)$loan['status']);
+        loan_save_payment($conn, $loan, $amount, $loanStatus);
 
         $status = 'SUCCESSFUL';
         $stmt = $conn->prepare('UPDATE payments SET status = ?, amount = ?, reviewed_by = ?, reviewed_at = NOW(), review_note = ? WHERE id = ?');

@@ -677,10 +677,7 @@ if ($action === 'pay_loan') {
 
     $stmt = $conn->prepare("
         SELECT
-            id,
-            client_id,
-            loan_balance,
-            status
+            *
         FROM loan
         WHERE id = ?
           AND client_id = ?
@@ -843,24 +840,8 @@ if ($action === 'pay_loan') {
 
         $payStmt->close();
 
-        $update = $conn->prepare("
-            UPDATE loan
-            SET loan_balance = ?, status = ?
-            WHERE id = ?
-              AND client_id = ?
-        ");
-
-        if (!$update) {
-            throw new Exception('Failed to prepare loan balance update.');
-        }
-
-        $update->bind_param('dsii', $new_balance, $new_status, $loan_id, $client_id);
-
-        if (!$update->execute()) {
-            throw new Exception($update->error);
-        }
-
-        $update->close();
+        require_once dirname(__DIR__, 2) . '/includes/loan_balances.php';
+        loan_save_payment($conn, $loan, $amount, $new_status);
 
         $conn->commit();
 

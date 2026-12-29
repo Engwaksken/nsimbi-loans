@@ -263,11 +263,14 @@ function loan_topup_disburse(mysqli $conn, int $topupId, int $actorId, int $role
 
         $stmt = $conn->prepare('
             UPDATE loan
-            SET amount = ?, interest_rate = ?, interest = ?, loan_period = ?, due_date = ?, loan_balance = ?, updated_at = NOW()
+            SET amount = ?, interest_rate = ?, interest = ?, loan_period = ?, due_date = ?, loan_balance = ?,
+                outstanding_balance = ?, principal_balance = COALESCE(principal_balance, 0) + ?,
+                interest_balance = COALESCE(interest_balance, 0) + ?, updated_at = NOW()
             WHERE id = ?
             LIMIT 1
         ');
-        $stmt->bind_param('dddisdi', $totalAmount, $newRate, $totalInterest, $totalPeriod, $newDueDate, $newBalance, $loanId);
+        $stmt->bind_param('dddisddddi', $totalAmount, $newRate, $totalInterest, $totalPeriod, $newDueDate, $newBalance,
+            $newBalance, $newAmount, $newInterest, $loanId);
         if (!$stmt->execute()) {
             throw new RuntimeException('Top-up merge failed: ' . $stmt->error);
         }

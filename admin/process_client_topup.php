@@ -100,19 +100,25 @@ $updateSql = "
         loan_period = loan_period + ?,
         due_date = ?,
         loan_balance = ?,
+        outstanding_balance = ?,
+        principal_balance = COALESCE(principal_balance, 0) + ?,
+        interest_balance = COALESCE(interest_balance, 0) + ?,
         datetime = ?,
         updated_at = NOW()
     WHERE id = ?
 ";
 $updateStmt = $conn->prepare($updateSql);
 $updateStmt->bind_param(
-    "dddisdsi",
+    "dddisddddsi",
     $totalAmount,
     $newRate,
     $totalInterest,
     $newPeriod,
     $newDueDate,
     $newBalance,
+    $newBalance,
+    $newAmount,
+    $newInterest,
     $loanDate,
     $loanId
 );
