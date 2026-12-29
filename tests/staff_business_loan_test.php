@@ -130,7 +130,8 @@ ob_end_flush();
 echo "Staff application\n";
 $page = http($moses, '/staff/requesting_loan.php');
 check('page opens with a salary loan already running', str_contains($page, 'loanRequestForm') && !preg_match('/Fatal error|Warning:/', $page), strip_tags(substr($page, -900)));
-check('only the business loan is offered', str_contains($page, '<option value="business">') && !str_contains($page, '<option value="salary">'));
+check('only the business loan is offered', str_contains($page, 'id="loan_purpose" value="business"')
+    && preg_match('/data-purpose-tab="salary"[^>]* disabled>/', $page) === 1 && preg_match('/data-purpose-tab="business"[^>]* disabled>/', $page) === 0);
 check('only business products are offered', str_contains($page, 'Shop Growth') && !str_contains($page, 'Staff Quick'));
 http($moses, '/staff/requested_loan.php', $request + ['loan_purpose' => 'salary', 'product_id' => 1]);
 check('a second salary loan is refused', $loans() === 2);

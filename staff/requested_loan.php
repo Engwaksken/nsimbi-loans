@@ -22,6 +22,10 @@ $bank_name = $_POST['bank_name'] ?? '';
 $bank_account = $_POST['bank_account'] ?? '';
 
 function redirect_with_message($message, $type = 'error', $location = 'requesting_loan.php') {
+    // Back to the tab they were on.
+    if ($location === 'requesting_loan.php' && ($_POST['loan_purpose'] ?? '') === 'business') {
+        $location .= '?type=business';
+    }
     $_SESSION['message'] = $message;
     $_SESSION['message_type'] = $type;
     header("Location: $location");

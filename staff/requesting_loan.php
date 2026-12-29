@@ -95,6 +95,11 @@ $message_type = $_SESSION['message_type'] ?? 'info';
 unset($_SESSION['message'], $_SESSION['message_type']);
 
 $can_apply = (bool)$open_purposes;
+// The tab shown first: ?type= (after a refused request), else the first one available.
+$first_purpose = staff_loan_purpose($_GET['type'] ?? '');
+if (!isset($open_purposes[$first_purpose])) {
+    $first_purpose = (string)array_key_first($open_purposes);
+}
 
 // Salary loans use the Staff products, business loans the business ones (Admin > Loan Products).
 require_once __DIR__ . '/../includes/loan_products.php';
@@ -174,6 +179,32 @@ foreach ($open_purposes as $purpose => $purpose_label) {
     border-radius: 16px;
     padding: 16px;
     display: none;
+}
+.loan-tabs {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.loan-tab-btn {
+    border: 0;
+    background: #f1f5f9;
+    color: #475569;
+    padding: 10px 18px;
+    border-radius: 50px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.loan-tab-btn.active {
+    background: #0d6efd;
+    color: #fff;
+}
+
+.loan-tab-btn:disabled {
+    opacity: .6;
+    cursor: not-allowed;
 }
 </style>
 
@@ -280,32 +311,38 @@ foreach ($open_purposes as $purpose => $purpose_label) {
 
                             <input type="hidden" name="client" value="<?= (int)$member_id ?>">
 
+                            <input type="hidden" name="loan_purpose" id="loan_purpose" value="<?= e($first_purpose) ?>">
+
+                            <div class="loan-tabs" role="group" aria-label="Kind of loan">
+                                <?php foreach (STAFF_LOAN_PURPOSES as $purpose => $purpose_label): ?>
+                                    <?php $is_first = $purpose === $first_purpose; ?>
+                                    <button type="button"
+                                            class="loan-tab-btn<?= $is_first ? ' active' : '' ?>"
+                                            data-purpose-tab="<?= e($purpose) ?>"
+                                            aria-pressed="<?= $is_first ? 'true' : 'false' ?>"<?= isset($open_purposes[$purpose]) ? '' : ' disabled' ?>>
+                                        <i class="fas <?= $purpose === 'business' ? 'fa-store' : 'fa-wallet' ?> me-1"></i>
+                                        <?= e($purpose_label) ?>
+                                    </button>
+                                <?php endforeach; ?>
+                            </div>
+                            <small class="text-muted d-block mt-2 mb-4">
+                                <?= count($open_purposes) === 1
+                                    ? 'You already have an open ' . e(strtolower(current(array_diff_key(STAFF_LOAN_PURPOSES, $open_purposes)))) . ', so you can only apply for this one.'
+                                    : 'You can have one of each at the same time.' ?>
+                            </small>
+
+                            <?php if (isset($open_purposes['business'])): ?>
+                                <div class="mb-4" id="business_section" hidden>
+                                    <div class="loan-section-title">About Your Business</div>
+                                    <div class="row g-3">
+                                        <?= staff_business_fields_html($business, 'col-md-6', true) ?>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+
                             <div class="loan-section-title">Loan Details</div>
 
                             <div class="row g-3">
-
-                                <div class="col-12">
-                                    <label for="loan_purpose" class="form-label">Salary Loan or Business Loan</label>
-                                    <select class="form-select" id="loan_purpose" name="loan_purpose" required>
-                                        <?php foreach ($open_purposes as $purpose => $purpose_label): ?>
-                                            <option value="<?= e($purpose) ?>"><?= e($purpose_label) ?></option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                    <small class="text-muted">
-                                        <?= count($open_purposes) === 1
-                                            ? 'You already have an open ' . e(strtolower(current(array_diff_key(STAFF_LOAN_PURPOSES, $open_purposes)))) . ', so you can only apply for this one.'
-                                            : 'You can have one of each at the same time.' ?>
-                                    </small>
-                                </div>
-
-                                <?php if (isset($open_purposes['business'])): ?>
-                                    <div class="col-12" id="business_section" hidden>
-                                        <div class="loan-section-title">About Your Business</div>
-                                        <div class="row g-3">
-                                            <?= staff_business_fields_html($business, 'col-md-6', true) ?>
-                                        </div>
-                                    </div>
-                                <?php endif; ?>
 
                                 <div class="col-md-6">
                                     <label for="amount" class="form-label">Loan Amount</label>
@@ -524,13 +561,19 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     // Salary and business loans have their own products, limit and questions.
-    const purposeSelect = document.getElementById("loan_purpose");
+    const purposeInput = document.getElementById("loan_purpose");
     const businessBox = document.getElementById("business_section");
     const limitNote = document.getElementById("limit_note");
+    const purposeTabs = document.querySelectorAll("[data-purpose-tab]");
 
     function applyPurpose() {
-        if (!purposeSelect) return;
-        const isBusiness = purposeSelect.value === "business";
+        if (!purposeInput) return;
+        const isBusiness = purposeInput.value === "business";
+        purposeTabs.forEach(function (tab) {
+            const active = tab.dataset.purposeTab === purposeInput.value;
+            tab.classList.toggle("active", active);
+            tab.setAttribute("aria-pressed", active ? "true" : "false");
+        });
         if (businessBox) {
             businessBox.hidden = !isBusiness;
             businessBox.querySelectorAll("[data-business-field]").forEach(function (field) {
@@ -540,7 +583,7 @@ document.addEventListener("DOMContentLoaded", function () {
         let available = 0;
         if (productSelect) {
             productSelect.querySelectorAll("option[data-purpose]").forEach(function (option) {
-                const show = option.dataset.purpose === purposeSelect.value;
+                const show = option.dataset.purpose === purposeInput.value;
                 option.hidden = !show;
                 option.disabled = !show;
                 if (show) available++;
@@ -556,8 +599,14 @@ document.addEventListener("DOMContentLoaded", function () {
             : "Maximum allowed: <?= money($loan_limit) ?>";
     }
 
-    if (purposeSelect) {
-        purposeSelect.addEventListener("change", applyPurpose);
+    if (purposeInput) {
+        purposeTabs.forEach(function (tab) {
+            tab.addEventListener("click", function () {
+                if (purposeInput.value === tab.dataset.purposeTab) return;
+                purposeInput.value = tab.dataset.purposeTab;
+                applyPurpose();
+            });
+        });
         applyPurpose();
     }
 
@@ -566,7 +615,7 @@ document.addEventListener("DOMContentLoaded", function () {
             const amount = parseFloat(document.getElementById("amount").value || "0");
             const limit = parseFloat("<?= (float)$loan_limit ?>");
 
-            if (purposeSelect.value !== "business" && limit > 0 && amount > limit) {
+            if (purposeInput.value !== "business" && limit > 0 && amount > limit) {
                 e.preventDefault();
                 alert("Loan amount cannot exceed your loan limit of <?= money($loan_limit) ?>.");
             }
