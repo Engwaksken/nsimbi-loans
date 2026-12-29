@@ -104,7 +104,7 @@ function startup_get(mysqli $conn, array $input): void
 
         $stmt = $conn->prepare("
             SELECT l.*, COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.loan_id = l.id
-                                  AND UPPER(COALESCE(p.status, '')) NOT IN ('PENDING', 'REJECTED')), 0) AS paid,
+                                  AND UPPER(COALESCE(p.status, '')) NOT IN ('PENDING', 'REJECTED', 'REVERSED')), 0) AS paid,
                         COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.loan_id = l.id
                                   AND UPPER(COALESCE(p.status, '')) = 'PENDING'), 0) AS pending
             FROM loan l
@@ -150,6 +150,7 @@ function startup_get(mysqli $conn, array $input): void
         $payments = [];
         foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $p) {
             $status = strtoupper((string)($p['status'] ?? '')) ?: 'APPROVED';
+            $status = $status === 'REVERSED' ? 'REJECTED' : $status; // the app knows no REVERSED
             $payments[] = [
                 'id' => (int)$p['id'],
                 'loan_id' => (int)$p['loan_id'],

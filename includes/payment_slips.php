@@ -153,9 +153,8 @@ function payment_slip_submit(
     }
 
     if ($reference !== '') {
-        $stmt = $conn->prepare('SELECT 1 FROM payments WHERE loan_id = ? AND transaction_reference = ? AND UPPER(status) <> ? LIMIT 1');
-        $rejected = 'REJECTED';
-        $stmt->bind_param('iss', $loanId, $reference, $rejected);
+        $stmt = $conn->prepare("SELECT 1 FROM payments WHERE loan_id = ? AND transaction_reference = ? AND UPPER(status) NOT IN ('REJECTED', 'REVERSED') LIMIT 1");
+        $stmt->bind_param('is', $loanId, $reference);
         $stmt->execute();
         $dup = $stmt->get_result()->num_rows > 0;
         $stmt->close();

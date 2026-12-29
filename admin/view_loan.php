@@ -11,6 +11,7 @@ require_once dirname(__DIR__) . '/includes/file_links.php';
 require_once dirname(__DIR__) . '/includes/loan_financing.php';
 require_once dirname(__DIR__) . '/includes/loan_repayments.php';
 require_once dirname(__DIR__) . '/includes/staff_business_loans.php';
+require_once __DIR__ . '/includes/payment_reverse_modal.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -282,8 +283,9 @@ try {
 ============================================================ */
 $total_paid = 0;
 
+require_once dirname(__DIR__) . '/includes/loan_balances.php';
 foreach ($payments as $payment) {
-    $total_paid += (float)($payment['amount'] ?? 0);
+    $total_paid += payment_is_counted($payment['status'] ?? null) ? (float)($payment['amount'] ?? 0) : 0;
 }
 
 $principal = (float)($loan['amount'] ?? 0);
@@ -516,7 +518,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
             <?php $running = $total_due; ?>
             <?php foreach ($payments as $i => $payment): ?>
                 <?php
-                $running -= (float)($payment['amount'] ?? 0);
+                $running -= payment_is_counted($payment['status'] ?? null) ? (float)($payment['amount'] ?? 0) : 0;
                 $runningBalance = max($running, 0);
                 ?>
                 <tr>
@@ -1185,7 +1187,7 @@ $openDiscussions = $discussionKind !== '' ? discussion_open_count($conn, $discus
                             <?php $running = $total_due; ?>
                             <?php foreach ($payments as $i => $payment): ?>
                                 <?php
-                                $running -= (float)($payment['amount'] ?? 0);
+                                $running -= payment_is_counted($payment['status'] ?? null) ? (float)($payment['amount'] ?? 0) : 0;
                                 $runningBalance = max($running, 0);
                                 ?>
                                 <tr>
@@ -1208,6 +1210,7 @@ $openDiscussions = $discussionKind !== '' ? discussion_open_count($conn, $discus
                                         <?php else: ?>
                                             <span class="text-muted">-</span>
                                         <?php endif; ?>
+                                        <?= payment_reverse_button((int)$payment['id'], $payment['status'] ?? '', (float)($payment['amount'] ?? 0), $loan_id, loan_borrower($conn, $loan)['name']) ?>
                                     </td>
                                     <td class="text-end">
                                         <strong data-balance="<?= h($runningBalance) ?>">
@@ -1448,6 +1451,8 @@ document.addEventListener('DOMContentLoaded', function () {
         document.body.style.overflow = on ? 'hidden' : '';
     }
     open.addEventListener('click', function () { setOpen(true); });
+    // From the Edit button on Pending Loans.
+    if (new URLSearchParams(location.search).get('edit') === '1') setOpen(true);
     modal.addEventListener('click', function (e) {
         if (e.target === modal || e.target.closest('[data-edit-close]')) setOpen(false);
     });
@@ -1455,4 +1460,5 @@ document.addEventListener('DOMContentLoaded', function () {
 })();
 </script>
 <?php endif; ?>
+<?php payment_reverse_modal(); ?>
 <?php require 'footer.php'; ?>

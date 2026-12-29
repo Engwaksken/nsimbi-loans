@@ -2,14 +2,15 @@
 declare(strict_types=1);
 
 /*
- * Finance > Payments Without Slips: a read-only list to compare with mobile
- * money and bank records. Admins and accountants. See includes/payments_no_slip.php.
+ * Finance > Payments Without Slips: payments to compare with mobile money
+ * and bank records, each with a Reverse button. Admins and accountants. See includes/payments_no_slip.php.
  */
 
 $phead = 'Payments Without Slips';
 require_once __DIR__ . '/db.php';
 require_once dirname(__DIR__) . '/includes/payments_no_slip.php';
 require_once dirname(__DIR__) . '/includes/period_filter.php';
+require_once __DIR__ . '/includes/payment_reverse_modal.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -96,7 +97,7 @@ $help = [
 <p class="text-muted fs-sm mb-2"><strong><?= number_format($count) ?> <?= $count === 1 ? 'payment' : 'payments' ?></strong>, UGX <?= number_format($totals[$group]['amount']) ?> in total</p>
 <div class="card mb-3"><div class="card-body no-pad"><div class="table-wide">
 <table class="table table-nowrap">
-    <thead><tr><th>Date</th><th>Loan</th><th>Borrower</th><th>Amount</th><th>Method</th><th>Reference</th><?php if ($showStaff): ?><th>Staff member</th><?php endif; ?><th>Balance now</th><th>Loan status</th></tr></thead>
+    <thead><tr><th>Date</th><th>Loan</th><th>Borrower</th><th>Amount</th><th>Method</th><th>Reference</th><?php if ($showStaff): ?><th>Staff member</th><?php endif; ?><th>Balance now</th><th>Loan status</th><th>Action</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $row): ?>
         <tr>
@@ -109,6 +110,7 @@ $help = [
             <?php if ($showStaff): ?><td><?= $h($row['staff_name'] ?: 'Not recorded') ?></td><?php endif; ?>
             <td><?= $row['found'] ? 'UGX ' . number_format((float)$row['loan_balance']) : '-' ?></td>
             <td><?php if ($row['found']): ?><span class="badge badge-muted"><?= $h($row['status']) ?></span><?php endif; ?></td>
+            <td><?= $row['found'] ? payment_reverse_button((int)$row['payment_id'], $row['payment_status'], (float)$row['paid'], (int)$row['loan_id'], $row['borrower']) : '' ?></td>
         </tr>
     <?php endforeach; ?>
     </tbody>
@@ -122,4 +124,5 @@ $help = [
     <?php if ($page < $pages): ?><a class="btn btn-ghost btn-sm" href="<?= $h($url($group, ['page' => (string)($page + 1)])) ?>">Next</a><?php endif; ?>
 </div>
 <?php endif; ?>
+<?php payment_reverse_modal(); ?>
 <?php require 'footer.php';

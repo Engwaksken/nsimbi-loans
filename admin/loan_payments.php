@@ -5,6 +5,7 @@ require "nav-head.php";
 // payments.slip_path: payment slips from clients and staff Add Payment.
 require_once dirname(__DIR__) . '/includes/payment_slips.php';
 payment_slips_ensure_schema($conn);
+require_once __DIR__ . '/includes/payment_reverse_modal.php';
 
 $phead = "LOAN PAYMENTS REPORT";
 
@@ -210,7 +211,9 @@ foreach ($payments as $payment) {
     $status = strtoupper((string)($payment['status'] ?? ''));
     $clientType = (string)($payment['client_type'] ?? '');
 
-    $total_amount += $amount;
+    // Totals are money received; the Failed filter adds up what it lists.
+    $received = $filter_type === 'failed' || payment_is_counted($status) ? $amount : 0;
+    $total_amount += $received;
 
     if ($status === 'SUCCESSFUL') {
         $successful_count++;
@@ -222,7 +225,7 @@ foreach ($payments as $payment) {
 
     if (isset($typeStats[$clientType])) {
         $typeStats[$clientType]['count']++;
-        $typeStats[$clientType]['amount'] += $amount;
+        $typeStats[$clientType]['amount'] += $received;
     }
 }
 
@@ -543,6 +546,7 @@ if ($openRes) {
                                                 <i class="fas fa-file-image"></i> Slip
                                             </a>
                                         <?php endif; ?>
+                                        <?= payment_reverse_button((int)$row['payment_id'], (string)$row['status'], (float)$row['amount'], (int)$row['loan_id'], trim($row['fname'] . ' ' . $row['lname'])) ?>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -791,6 +795,7 @@ function download_table_as_csv(table_id) {
 </script>
 
 <?php
+payment_reverse_modal();
 $stmt->close();
 require "footer.php";
 ?>

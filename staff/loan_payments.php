@@ -202,10 +202,11 @@ while ($payment = $res->fetch_assoc()) {
 
 $stmt->close();
 
+require_once dirname(__DIR__) . '/includes/loan_balances.php';
 $totalPaid = 0;
 
 foreach ($paymentRows as $payment) {
-    $totalPaid += (float)($payment[$payAmountField] ?? 0);
+    $totalPaid += payment_is_counted($payment['status'] ?? null) ? (float)($payment[$payAmountField] ?? 0) : 0;
 }
 
 $requestRows = [];

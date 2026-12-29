@@ -38,11 +38,50 @@ function loan_balances_after_payment(array $loan, float $amount): array
     ];
 }
 
+/** SQL condition: payments that count as money received. Waiting, refused and reversed ones do not. */
+function payment_counted_sql(string $status = 'status'): string
+{
+    return "UPPER(TRIM(COALESCE({$status}, ''))) NOT IN ('PENDING','REJECTED','FAILED','CANCELLED','REVERSED','DECLINED')";
+}
+
+function payment_is_counted(?string $status): bool
+{
+    return !in_array(strtoupper(trim((string)$status)), ['PENDING', 'REJECTED', 'FAILED', 'CANCELLED', 'REVERSED', 'DECLINED'], true);
+}
+
+/**
+ * Balances once a payment is taken back: the opposite order of a payment, so
+ * late penalties first, then principal, then interest.
+ * @return array{balance: float, interest: float, principal: float}
+ */
+function loan_balances_after_reversal(array $loan, float $amount): array
+{
+    $balance = max(0.0, (float)($loan['loan_balance'] ?? 0));
+    $interest = max(0.0, (float)($loan['interest_balance'] ?? 0));
+    $principal = max(0.0, (float)($loan['principal_balance'] ?? 0));
+    $penalties = (int)($loan['penalty_periods_charged'] ?? 0) > 0 ? max(0.0, (float)($loan['sur_charge'] ?? 0)) : 0.0;
+    $penaltyLeft = max(0.0, $balance - $interest - $principal);
+    $back = $amount - min($amount, max(0.0, $penalties - $penaltyLeft));
+    $toPrincipal = min($back, max(0.0, (float)($loan['amount'] ?? 0) - $principal));
+    $toInterest = min($back - $toPrincipal, max(0.0, (float)($loan['interest'] ?? 0) - $interest));
+    return [
+        'balance' => round($balance + $amount, 2),
+        'interest' => round($interest + $toInterest, 2),
+        'principal' => round($principal + $toPrincipal, 2),
+    ];
+}
+
 /** Takes a payment off the loan in every balance column. $loan is the full row, locked by the caller. */
 function loan_save_payment(mysqli $conn, array $loan, float $amount, string $status): float
 {
     $left = loan_balances_after_payment($loan, $amount);
-    $id = (int)$loan['id'];
+    loan_write_balances($conn, (int)$loan['id'], $left, $status);
+    return $left['balance'];
+}
+
+/** Saves every balance column and the status. $left is from loan_balances_after_*(). */
+function loan_write_balances(mysqli $conn, int $id, array $left, string $status): void
+{
     $stmt = $conn->prepare('
         UPDATE loan
         SET loan_balance = ?, outstanding_balance = ?, interest_balance = ?, principal_balance = ?,
@@ -52,7 +91,6 @@ function loan_save_payment(mysqli $conn, array $loan, float $amount, string $sta
     $stmt->bind_param('ddddsi', $left['balance'], $left['balance'], $left['interest'], $left['principal'], $status, $id);
     $stmt->execute();
     $stmt->close();
-    return $left['balance'];
 }
 
 /** SQL condition: paid-out loans whose two balances differ. An unknown loan_balance (NULL) is left alone. */

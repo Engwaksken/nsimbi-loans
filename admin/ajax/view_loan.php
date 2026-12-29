@@ -29,7 +29,8 @@ else {
 }
 $full = trim(($cfect['fname']??'').' '.($cfect['lname']??'')) ?: 'N/A';
 $pays=[]; $paid=0;
-$pr=$conn->query("SELECT amount,datetime FROM payments WHERE loan_id=$id ORDER BY datetime DESC");
+require_once dirname(__DIR__, 2) . '/includes/loan_balances.php';
+$pr=$conn->query("SELECT amount,datetime FROM payments WHERE loan_id=$id AND ".payment_counted_sql()." ORDER BY datetime DESC");
 while ($p=$pr->fetch_assoc()) { $pays[]=$p; $paid+=$p['amount']; }
 $prog = $loan['amount']>0 ? min(100,round(($paid/$loan['amount'])*100)) : 0;
 $pfc  = $loan['status']==='CLEARED'?'green':($loan['status']==='OVERDUE'?'red':'blue');

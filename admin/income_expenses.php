@@ -1,5 +1,6 @@
 <?php
 require "nav-head.php";
+require_once dirname(__DIR__) . '/includes/loan_balances.php';
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
     page_error(500, '', 'Database connection not established.');
@@ -22,7 +23,7 @@ $query = "
     LEFT JOIN (
         SELECT MONTH(datetime) AS month, SUM(amount) AS total_income
         FROM payments
-        WHERE YEAR(datetime) = ?
+        WHERE YEAR(datetime) = ? AND " . payment_counted_sql() . "
         GROUP BY MONTH(datetime)
     ) AS p ON m.month = p.month
     LEFT JOIN (
@@ -98,7 +99,7 @@ $prev_year = $selected_year - 1;
 $prev = ['collections' => 0.0, 'expenses' => 0.0];
 $prevStmt = $conn->prepare("
     SELECT
-        (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE YEAR(datetime) = ?) AS collections,
+        (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE YEAR(datetime) = ? AND " . payment_counted_sql() . ") AS collections,
         (SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE YEAR(expense_date) = ?) AS expenses
 ");
 if ($prevStmt) {

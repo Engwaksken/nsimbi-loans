@@ -41,7 +41,7 @@ function no_slip_sql(mysqli $conn): array
     return [
         'from' => "FROM payments p LEFT JOIN loan l ON l.id = p.loan_id
             WHERE COALESCE(p.slip_path, '') = ''
-              AND UPPER(TRIM(COALESCE(p.status, ''))) NOT IN ('PENDING','REJECTED','FAILED','CANCELLED','REVERSED','DECLINED')",
+              AND " . payment_counted_sql('p.status'),
         'group' => "CASE WHEN COALESCE(p.reviewed_by, 0) > 0 THEN 'checked'
             WHEN COALESCE(p.user_id, 0) = 0 OR {$hasReceipt} THEN 'staff'
             WHEN TRIM(COALESCE(p.payment_method, '')) <> '' OR {$reference} IS NOT NULL THEN 'client'
@@ -92,7 +92,7 @@ function no_slip_payments(mysqli $conn, string $group, ?string $from = null, ?st
 {
     $sql = no_slip_sql($conn);
     [$period, $values] = no_slip_period($from, $to);
-    $rows = no_slip_query($conn, "SELECT p.id AS payment_id, p.loan_id, p.amount AS paid, p.datetime AS paid_at, p.payment_method,
+    $rows = no_slip_query($conn, "SELECT p.id AS payment_id, p.loan_id, p.amount AS paid, p.status AS payment_status, p.datetime AS paid_at, p.payment_method,
             {$sql['reference']} AS payment_ref, {$sql['staff']} AS staff_id, l.*
         {$sql['from']} AND {$sql['group']} = ?{$period}
         ORDER BY p.id DESC" . ($limit > 0 ? " LIMIT {$limit} OFFSET {$offset}" : ''), [$group, ...$values]);

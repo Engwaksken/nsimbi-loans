@@ -256,12 +256,14 @@ $sw = buildWhere('startup', $status, $from, $to, $q);
 /* ============================================================
    SELECTS
 ============================================================ */
+require_once dirname(__DIR__) . '/includes/loan_balances.php';
 $paymentSubquery = "
     SELECT 
         loan_id, 
         COALESCE(SUM(amount), 0) AS report_total_paid,
         COUNT(*) AS report_payment_count
     FROM payments
+    WHERE " . payment_counted_sql() . "
     GROUP BY loan_id
 ";
 
