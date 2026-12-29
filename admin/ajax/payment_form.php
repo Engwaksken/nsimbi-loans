@@ -9,6 +9,7 @@ if (!$loan) { echo '<div class="alert alert-danger">Loan not found.</div>'; exit
 // Loan officers take payments on their own loans; Esther Kayondo on every loan.
 require_once __DIR__ . '/../../includes/officer_assignment.php';
 officer_require_payment_loan($conn, $lid);
+require_once dirname(__DIR__, 2) . '/includes/payment_date.php';
 ?>
 <div style="background:var(--body-bg);border:1px solid var(--border);border-radius:var(--r);padding:.9rem 1.1rem;margin-bottom:1.2rem;display:grid;grid-template-columns:1fr 1fr 1fr;gap:.75rem">
   <div><div class="fs-xs text-muted" style="text-transform:uppercase;letter-spacing:.05em">Loan Amount</div><div style="font-weight:700;color:var(--text-dark)">UGX <?= number_format($loan['amount']) ?></div></div>
@@ -37,9 +38,11 @@ officer_require_payment_loan($conn, $lid);
       <input type="text" name="transaction_reference" class="form-control" maxlength="100" placeholder="e.g. mobile money or bank reference">
     </div>
   </div>
+  <?php $isStaffLoan = payment_loan_is_staff($conn, $loan); ?>
+  <?= $isStaffLoan ? payment_date_field($conn, false, 'form-control', 'form-group') : '' ?>
   <div class="form-group">
-    <label class="form-label">Payment Slip *</label>
-    <input type="file" name="slip" class="form-control" accept="image/jpeg,image/png,image/webp,application/pdf" required>
+    <label class="form-label">Payment Slip <?= $isStaffLoan ? '(Optional)' : '*' ?></label>
+    <input type="file" name="slip" class="form-control" accept="image/jpeg,image/png,image/webp,application/pdf"<?= $isStaffLoan ? '' : ' required' ?>>
     <div class="form-help">Photo or PDF of the slip or receipt, up to 5 MB.</div>
   </div>
   <div class="form-group">

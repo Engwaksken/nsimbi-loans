@@ -174,6 +174,9 @@ try {
     $newBalance = loan_balances_after_payment($loan, $amount)['balance'];
     $newStatus = $newBalance <= 0 ? 'CLEARED' : 'OUTSTANDING';
     $now = date('Y-m-d H:i:s');
+    // Staff loans may carry the day the employer deducted the money.
+    require_once dirname(__DIR__, 2) . '/includes/payment_date.php';
+    $paidAt = payment_date_from_form($conn, $loan, $_POST['payment_date'] ?? '');
 
     $paymentStmt = $conn->prepare("
         INSERT INTO payments (
@@ -188,7 +191,7 @@ try {
         throw new RuntimeException('Payment insert prepare failed: ' . $conn->error);
     }
 
-    $paymentStmt->bind_param('ids', $loanId, $amount, $now);
+    $paymentStmt->bind_param('ids', $loanId, $amount, $paidAt);
 
     if (!$paymentStmt->execute()) {
         throw new RuntimeException('Payment insert failed: ' . $paymentStmt->error);
@@ -217,6 +220,10 @@ try {
         'datetime' => $now,
         'issued_at' => $now,
     ]);
+
+    if (payment_is_backdated($paidAt)) {
+        payment_date_log($conn, $loanId, (int)$paymentId, $amount, $paidAt);
+    }
 
     $conn->commit();
 

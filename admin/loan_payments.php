@@ -5,6 +5,7 @@ require "nav-head.php";
 // payments.slip_path: payment slips from clients and staff Add Payment.
 require_once dirname(__DIR__) . '/includes/payment_slips.php';
 payment_slips_ensure_schema($conn);
+require_once dirname(__DIR__) . '/includes/payment_date.php';
 require_once __DIR__ . '/includes/payment_reverse_modal.php';
 
 $phead = "LOAN PAYMENTS REPORT";
@@ -616,6 +617,8 @@ if ($openRes) {
                         </select>
                     </div>
 
+                    <?= payment_date_field($conn, true, 'form-control', '') ?>
+
                     <div>
                         <label class="form-label fw-bold">Reference</label>
                         <input type="text" name="reference" class="form-control" placeholder="Transaction reference">
@@ -673,6 +676,7 @@ const repaymentMessage = document.getElementById('repaymentMessage');
 loanSelect?.addEventListener('change', function () {
     const selected = this.options[this.selectedIndex];
     const balance = parseFloat(selected.dataset.balance || 0);
+    paymentDateFor(selected.dataset.type === 'member');
 
     if (balance > 0) {
         amountInput.max = balance;

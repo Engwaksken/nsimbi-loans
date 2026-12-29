@@ -112,6 +112,7 @@ function payment_slip_pending_total(mysqli $conn, int $loanId): float
  * @param string|null $slipBytes file contents, or null when no slip was sent
  *                               (older app versions); staff then check the
  *                               payment with the client before approving.
+ * @param string|null $paidAt    when it was paid (includes/payment_date.php); null for now
  * @return array{payment_id:int, loan_id:int, amount:float, pending_total:float, balance:float}
  * @throws DomainException with a message for the client
  */
@@ -125,9 +126,11 @@ function payment_slip_submit(
     ?string $slipBytes,
     string $slipName,
     string $via,
-    ?int $loanClientId = null
+    ?int $loanClientId = null,
+    ?string $paidAt = null
 ): array {
     payment_slips_ensure_schema($conn);
+    $paidAt ??= date('Y-m-d H:i:s');
 
     $amount = round($amount, 2);
     if ($amount <= 0) {
@@ -191,9 +194,9 @@ function payment_slip_submit(
             INSERT INTO payments
                 (loan_id, user_id, amount, claimed_amount, status, datetime, payment_method,
                  transaction_reference, slip_path, slip_mime, slip_name, submitted_via)
-            VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ');
-        $stmt->bind_param('iiddsssssss', $loanId, $userId, $amount, $amount, $status, $method,
+        $stmt->bind_param('iiddssssssss', $loanId, $userId, $amount, $amount, $status, $paidAt, $method,
             $reference, $slipPath, $slipMime, $slipName, $via);
         $stmt->execute();
         $paymentId = (int)$stmt->insert_id;
@@ -338,9 +341,12 @@ function payment_slip_review(
     }
 
     $claimed = (float)$payment['amount'];
+    $paidTs = strtotime((string)($payment['datetime'] ?? ''));
+    $paidOn = ($payment['submitted_via'] ?? '') === 'staff' && $paidTs && date('Y-m-d', $paidTs) < date('Y-m-d')
+        ? ' made on ' . date('j M Y', $paidTs) : '';
     loan_notify_client($conn, $clientId, $loanId, 'payment_confirmed',
         'Payment confirmed - Nsimbi Impact',
-        'We confirmed your payment of ' . loan_money($amount) . '.'
+        'We confirmed your payment of ' . loan_money($amount) . $paidOn . '.'
         . (abs($claimed - $amount) > 0.009 ? ' (You entered ' . loan_money($claimed) . '; the slip shows ' . loan_money($amount) . '.)' : '')
         . ($newBalance <= 0 ? ' Your loan is fully repaid. Thank you!' : ' Your loan balance is now ' . loan_money($newBalance) . '.'));
 

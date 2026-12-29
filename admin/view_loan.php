@@ -594,6 +594,8 @@ if ($canEditLoan) {
 [$viewFlashMsg, $viewFlashType] = ($_SESSION['view_loan_flash'] ?? []) + ['', ''];
 unset($_SESSION['view_loan_flash']);
 
+require_once dirname(__DIR__) . '/includes/payment_date.php';
+
 // Staff discussion tab (includes/staff_discussions.php).
 require_once dirname(__DIR__) . '/includes/staff_discussions.php';
 [$discussionKind, $discussionClient] = officer_loan_client($conn, $loan);
@@ -1317,11 +1319,15 @@ $openDiscussions = $discussionKind !== '' ? discussion_open_count($conn, $discus
                                     </div>
                                 </div>
 
+                                <?php if ($isStaffLoan = payment_loan_is_staff($conn, $loan)): ?>
+                                    <?= payment_date_field($conn, false, 'payment-input', 'col-lg-5 col-md-7 mb-3') ?>
+                                <?php endif; ?>
+
                                 <div class="col-lg-5 col-md-7">
                                     <div class="mb-3">
-                                        <label class="form-label fw-bold" for="payment-slip">Payment Slip</label>
+                                        <label class="form-label fw-bold" for="payment-slip">Payment Slip<?= $isStaffLoan ? ' (Optional)' : '' ?></label>
                                         <input type="file" id="payment-slip" name="slip" class="payment-input"
-                                               accept="image/jpeg,image/png,image/webp,application/pdf" required>
+                                               accept="image/jpeg,image/png,image/webp,application/pdf"<?= $isStaffLoan ? '' : ' required' ?>>
                                         <small class="text-muted d-block mt-1">Photo or PDF of the slip or receipt, up to 5 MB.</small>
                                     </div>
                                 </div>

@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 /*
  * Staff record a repayment on a loan (Loans > View Loan > Add Payment, and the
- * Add Payment modal on Loans). A payment slip must be attached.
+ * Add Payment modal on Loans). A payment slip must be attached, except on staff
+ * loans: the employer deducts those from the salary, so there may be no slip.
  *
  * The payment goes through the same steps as a client's slip
  * (includes/payment_slips.php): it is saved with the slip, then approved
@@ -24,6 +25,7 @@ if (session_status() === PHP_SESSION_NONE) {
 require_once __DIR__ . '/db.php';
 require_once dirname(__DIR__) . '/includes/payment_slips.php';
 require_once dirname(__DIR__) . '/includes/officer_assignment.php';
+require_once dirname(__DIR__) . '/includes/payment_date.php';
 
 $isAjax = strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
 $loanId = (int)($_POST['loan'] ?? $_POST['loan_id'] ?? 0);
@@ -59,7 +61,7 @@ if ($loanId <= 0 || $amount <= 0) {
     payment_done(false, 'Enter the amount paid.', $loanId);
 }
 
-$stmt = $conn->prepare('SELECT id, client_id FROM loan WHERE id = ? LIMIT 1');
+$stmt = $conn->prepare('SELECT * FROM loan WHERE id = ? LIMIT 1');
 $stmt->bind_param('i', $loanId);
 $stmt->execute();
 $loan = $stmt->get_result()->fetch_assoc();
@@ -71,17 +73,19 @@ if (!$loan) {
 officer_require_payment_loan($conn, $loanId);
 
 $slip = $_FILES['slip'] ?? null;
-if (!$slip || (int)($slip['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+$hasSlip = $slip && (int)($slip['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+if (!$hasSlip && !payment_loan_is_staff($conn, $loan)) {
     payment_done(false, 'Attach the payment slip (photo or PDF).', $loanId);
 }
-if ((int)$slip['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string)$slip['tmp_name'])) {
+if ($hasSlip && ((int)$slip['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string)$slip['tmp_name']))) {
     payment_done(false, (int)$slip['error'] === UPLOAD_ERR_INI_SIZE || (int)$slip['error'] === UPLOAD_ERR_FORM_SIZE
         ? 'The slip is too large. The maximum size is 5 MB.'
         : 'The slip could not be uploaded. Please try again.', $loanId);
 }
-$slipBytes = (string)file_get_contents((string)$slip['tmp_name']);
+$slipBytes = $hasSlip ? (string)file_get_contents((string)$slip['tmp_name']) : null;
 
 try {
+    $paidAt = payment_date_from_form($conn, $loan, $_POST['payment_date'] ?? '');
     $submitted = payment_slip_submit(
         $conn,
         (int)$loan['client_id'],
@@ -91,7 +95,9 @@ try {
         $reference,
         $slipBytes,
         (string)($slip['name'] ?? ''),
-        'staff'
+        'staff',
+        null,
+        $paidAt
     );
     $result = payment_slip_review(
         $conn,
@@ -101,6 +107,9 @@ try {
         'approve',
         $notes !== '' ? $notes : 'Recorded by staff'
     );
+    if (payment_is_backdated($paidAt)) {
+        payment_date_log($conn, $loanId, (int)$submitted['payment_id'], (float)$result['amount'], $paidAt);
+    }
 } catch (DomainException $e) {
     payment_done(false, $e->getMessage(), $loanId);
 } catch (Throwable $e) {

@@ -670,6 +670,7 @@ $statsStmt->close();
                                                 class="btn btn-sm btn-success js-open-repay"
                                                 data-loan-id="<?= (int)$loan['id'] ?>"
                                                 data-client="<?= h($clientName) ?>"
+                                                data-staff="<?= $clientType === 'member' ? 1 : 0 ?>"
                                                 data-balance="<?= h($loan['loan_balance'] ?? 0) ?>">
                                             <i class="fas fa-money-bill-wave"></i>
                                         </button>
@@ -764,6 +765,9 @@ $statsStmt->close();
                            required>
                 </div>
 
+                <?php require_once dirname(__DIR__) . '/includes/payment_date.php'; ?>
+                <?= payment_date_field($conn, true) ?>
+
                 <div class="mb-3">
                     <label class="form-label">Payment Method</label>
                     <select name="payment_method" class="form-select">
@@ -838,6 +842,7 @@ document.addEventListener('DOMContentLoaded', function () {
             amountInput.value = '';
             amountInput.max = balance;
 
+            paymentDateFor(this.dataset.staff === '1');
             openModal('repayLoanModal');
         });
     });

@@ -93,5 +93,39 @@ check("Ruth's recording on Esther's loan is refused", record($conn, 5, 30, 12) !
 sign_in(1, 1);
 check('admin and accountant: every loan', officer_may_record_payment($conn, 5) && officer_payment_sql($conn, 'l') === '');
 
+// Payment dates (includes/payment_date.php): staff loans only, by Esther, admins and accountants.
+require_once dirname(__DIR__) . '/includes/payment_date.php';
+$conn->query("UPDATE loan SET datetime = NOW() - INTERVAL 60 DAY");
+$loanRow = static fn(int $id): array => $conn->query("SELECT * FROM loan WHERE id = {$id}")->fetch_assoc();
+$pick = static function (int $loanId, mixed $date) use ($conn, $loanRow): string {
+    try {
+        return payment_date_from_form($conn, $loanRow($loanId), $date);
+    } catch (DomainException $e) {
+        return 'refused: ' . $e->getMessage();
+    }
+};
+$past = date('Y-m-d', strtotime('-10 days'));
+foreach ([[15, 2, 'Esther'], [1, 1, 'admin'], [6, 6, 'accountant']] as [$id, $role, $who]) {
+    sign_in($id, $role);
+    check("{$who}: may date a staff loan's payment", $pick(2, $past) === "{$past} 12:00:00", $pick(2, $past));
+    foreach ([1 => 'client', 3 => 'startup', 4 => 'organisation'] as $loanId => $kind) {
+        check("{$who}: not a {$kind} loan's", str_starts_with($pick($loanId, $past), 'refused'), $pick($loanId, $past));
+    }
+}
+check('a future date is refused', str_contains($pick(2, date('Y-m-d', strtotime('+1 day'))), 'future'));
+check('a date before the loan is refused', str_contains($pick(2, date('Y-m-d', strtotime('-61 days'))), 'before the loan'));
+check('a wrong date is refused', str_contains($pick(2, '2026-02-31'), 'valid') && str_contains($pick(2, 'x'), 'valid'));
+check('no date means now', substr($pick(1, ''), 0, 10) === date('Y-m-d') && substr($pick(1, null), 0, 10) === date('Y-m-d'));
+$conn->query("INSERT INTO members (user_id) VALUES (31)");
+check('without a client type, the staff record decides', payment_loan_is_staff($conn, ['client_id' => 31]) && !payment_loan_is_staff($conn, ['client_id' => 30])
+    && !payment_loan_is_staff($conn, ['client_id' => 31, 'organisation_id' => 31]));
+sign_in(12, 2);
+check('Ruth: may not, even on her own staff loan', str_starts_with($pick(2, $past), 'refused') && payment_date_field($conn) === '', $pick(2, $past));
+sign_in(1, 1);
+$p = payment_slip_submit($conn, 31, 2, 100, 'cash', '', null, '', 'staff', null, $pick(2, $past));
+payment_slip_review($conn, $p['payment_id'], 1, 1, 'approve', 'test');
+$saved = $conn->query("SELECT status, datetime FROM payments WHERE id = {$p['payment_id']}")->fetch_row();
+check('the chosen date is saved and the balance drops', $saved === ['SUCCESSFUL', "{$past} 12:00:00"] && $balance(2) === 800.0, [$saved, $balance(2)]);
+
 echo $failed ? "{$failed} check(s) FAILED.\n" : "All checks passed.\n";
 exit($failed ? 1 : 0);
