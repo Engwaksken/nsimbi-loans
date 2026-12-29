@@ -185,6 +185,130 @@ function staff_loan_limit(mysqli $conn, int $userId, array $loan): float
     return $limit;
 }
 
+/**
+ * A staff member applies for a salary or business loan. One set of rules for
+ * the website (staff/requested_loan.php) and the app (api.php request_loan).
+ *
+ * @param array $input amount, product_id, loan_purpose, loan_method, phone, bank_name, bank_account,
+ *                     loan_reason, expected_impact, has_existing_loans, existing_loans_details
+ *                     and, for a business loan, the STAFF_BUSINESS_FIELDS
+ * @return array{loan_id: int, purpose: string, product: array}
+ * @throws DomainException with a message for the applicant
+ */
+function staff_loan_request(mysqli $conn, int $userId, array $input): array
+{
+    require_once __DIR__ . '/loan_products.php';
+    $text = static fn(string $key): string => is_scalar($input[$key] ?? null) ? trim((string)$input[$key]) : '';
+
+    $amount = (float)($input['amount'] ?? 0);
+    $method = $text('loan_method');
+    if ($userId <= 0 || $amount <= 0 || $method === '') {
+        throw new DomainException('Invalid input. Please try again.');
+    }
+    $applicationText = loan_application_text($input['loan_reason'] ?? '', $input['expected_impact'] ?? '');
+    $existingLoans = loan_existing_loans_answer($input['has_existing_loans'] ?? '', $input['existing_loans_details'] ?? '');
+    foreach ([loan_application_text_error($applicationText), loan_existing_loans_error($existingLoans)] as $error) {
+        if ($error !== '') {
+            throw new DomainException($error);
+        }
+    }
+    staff_business_ensure_schema($conn);
+
+    // Salary loans use Staff products; business loans use the business products.
+    $purpose = staff_loan_purpose($input['loan_purpose'] ?? '');
+    $kind = strtolower(STAFF_LOAN_PURPOSES[$purpose]);
+    $product = loan_product_for_request($conn, (int)($input['product_id'] ?? 0), staff_loan_product_category($purpose));
+    if (!$product) {
+        throw new DomainException('Please choose a loan product.');
+    }
+    $productError = loan_product_amount_error($product, $amount);
+    if ($productError !== '') {
+        throw new DomainException($productError);
+    }
+
+    $stmt = $conn->prepare('SELECT m.loan_limit, u.fname, u.lname FROM members m LEFT JOIN user u ON u.id = m.user_id WHERE m.user_id = ? LIMIT 1');
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $member = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if (!$member) {
+        throw new DomainException('Client not found.');
+    }
+
+    $business = [];
+    if ($purpose === 'business') {
+        $business = staff_business_from_input($input);
+        $businessError = staff_business_error($business);
+        if ($businessError !== '') {
+            throw new DomainException($businessError);
+        }
+    }
+
+    // One open loan of each kind: a salary loan does not block a business loan.
+    if (staff_open_loan($conn, $userId, $purpose)) {
+        throw new DomainException("FAILED. You already have an uncleared {$kind}.");
+    }
+
+    $limit = (float)$member['loan_limit'];
+    if ($purpose === 'business') {
+        // Kept for the next application too; the limit comes from the business's sales.
+        staff_business_save($conn, $userId, $business);
+        $limit = staff_business_limit($business, $userId);
+    }
+    if ($amount > $limit) {
+        throw new DomainException("FAILED. The most you can request for a {$kind} is " . loan_money($limit) . '.');
+    }
+
+    // Interest, balance and due date from the product (all its terms are saved below).
+    $quote = loan_product_quote($product, $amount);
+    $rate = $product['interest_rate'];
+    $interest = $quote['interest'];
+    $balance = $quote['total_repayment'];
+    $period = $product['period'];
+    $dueDate = loan_term_due_date($product['period'], $product['period_unit']);
+    $status = 'PENDING';
+    [$phone, $bankName, $bankAccount] = [$text('phone'), $text('bank_name'), $text('bank_account')];
+
+    $stmt = $conn->prepare('INSERT INTO loan (amount, interest_rate, client_id, status, interest, due_date, loan_balance, loan_period, loan_method, phone, bank_name, bank_account)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $stmt->bind_param('ddisdsdissss', $amount, $rate, $userId, $status, $interest, $dueDate, $balance, $period, $method, $phone, $bankName, $bankAccount);
+    $stmt->execute();
+    $loanId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    // Save the product's terms (period unit, fee, penalty, installments...) on the loan.
+    [$names, $types, $values] = loan_product_existing_columns(
+        $conn,
+        loan_product_request_columns($product, $amount) + ['requested_amount' => ['d', $amount], 'loan_purpose' => ['s', $purpose]]
+            + ($purpose === 'business' ? ['system_amount' => ['d', $limit]] : [])
+            + loan_application_text_columns($applicationText)
+            + loan_existing_loans_columns($existingLoans)
+    );
+    if ($names) {
+        $stmt = $conn->prepare('UPDATE loan SET ' . implode(' = ?, ', $names) . ' = ? WHERE id = ?');
+        $values[] = $loanId;
+        $stmt->bind_param($types . 'i', ...$values);
+        $stmt->execute();
+        $stmt->close();
+    }
+
+    // Tags it as a staff loan, assigns a loan officer and emails the administrators.
+    loan_finalize_new_request($conn, $loanId, 'member');
+
+    try {
+        $sender = trim($member['fname'] . ' ' . $member['lname']);
+        $stmt = $conn->prepare("INSERT INTO loan_messages (user_id, loan_id, sender_name, message_type, is_read, created_at)
+            VALUES (?, ?, ?, 'loan_request', 0, NOW())");
+        $stmt->bind_param('iis', $userId, $loanId, $sender);
+        $stmt->execute();
+        $stmt->close();
+    } catch (Throwable $e) {
+        error_log('Loan request message failed: ' . $e->getMessage());
+    }
+
+    return ['loan_id' => $loanId, 'purpose' => $purpose, 'product' => $product];
+}
+
 /** The business inputs, shared by the staff application and the admin New Loan form. */
 function staff_business_fields_html(array $details, string $groupClass, bool $disabled = false): string
 {

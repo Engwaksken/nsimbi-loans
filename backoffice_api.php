@@ -28,6 +28,7 @@ require_once __DIR__ . '/includes/yo_payments.php';
 require_once __DIR__ . '/includes/officer_assignment.php';
 require_once __DIR__ . '/includes/client_documents.php';
 require_once __DIR__ . '/includes/loan_repayments.php';
+require_once __DIR__ . '/includes/staff_business_loans.php';
 
 /** Roles that may sign in to the back-office screens (each action checks its own job). */
 const BO_ROLES = [1, 2, 6];
@@ -141,6 +142,7 @@ function bo_pending_loans(mysqli $conn): void
 {
     bo_user($conn, 'review_loans');
     loan_offers_ensure_schema($conn);
+    staff_business_ensure_schema($conn);
     loan_info_ensure_schema($conn);
     $rows = $conn->query("
         SELECT * FROM loan
@@ -174,6 +176,29 @@ function bo_pending_loans(mysqli $conn): void
             }
             $nin = trim((string)($c['nin'] ?? ''));
         }
+        // Staff: a salary loan is limited by net salary, a business loan by the business's sales.
+        $purpose = '';
+        $business = [];
+        $otherLoans = '';
+        if ($b['type'] === 'member') {
+            $clientId = (int)$loan['client_id'];
+            $purpose = staff_loan_purpose($loan['loan_purpose'] ?? '');
+            $limit = staff_loan_limit($conn, $clientId, $loan);
+            if ($purpose === 'business') {
+                $details = staff_business_details($conn, $clientId);
+                foreach (STAFF_BUSINESS_FIELDS as $field => $label) {
+                    $business[] = ['label' => $label, 'value' => $details[$field]];
+                }
+            }
+            $s = $conn->prepare('SELECT nin, phone FROM members WHERE user_id = ? LIMIT 1');
+            $s->bind_param('i', $clientId);
+            $s->execute();
+            $c = $s->get_result()->fetch_assoc() ?: [];
+            $s->close();
+        }
+        if (in_array($b['type'], ['customer', 'member'], true)) {
+            $otherLoans = person_other_loans_text($conn, (int)$loan['client_id'], $c['nin'] ?? '', $c['phone'] ?? '', (int)$loan['id']);
+        }
         $record = repayment_record_for_loan($conn, $loan);
         $requested = (float)($loan['requested_amount'] ?? 0) ?: (float)($loan['amount'] ?? 0);
         $system = (float)($loan['system_amount'] ?? 0) ?: $limit;
@@ -181,6 +206,11 @@ function bo_pending_loans(mysqli $conn): void
             'id' => (int)$loan['id'],
             'borrower' => $b['name'],
             'client_type' => $b['type'],
+            // Staff loans: 'salary' or 'business'; '' for everyone else.
+            'loan_purpose' => $purpose,
+            'business' => $business,
+            // Other open loans of the same person (same account, NIN or phone); '' when none.
+            'other_open_loans' => $otherLoans,
             'phone' => $b['phone'],
             'status' => strtoupper(trim((string)$loan['status'])),
             'applied_on' => bo_date($loan['datetime'] ?? null),
@@ -274,6 +304,7 @@ function bo_editable_loans(mysqli $conn): void
 {
     bo_user($conn, 'edit_loans');
     loan_offers_ensure_schema($conn);
+    staff_business_ensure_schema($conn);
     $rows = $conn->query("SELECT * FROM loan WHERE UPPER(TRIM(COALESCE(status, ''))) IN ('" . implode("','", LOAN_EDITABLE_STATUSES) . "')
         ORDER BY id DESC LIMIT 200")->fetch_all(MYSQLI_ASSOC);
     $byCategory = [];
@@ -289,6 +320,7 @@ function bo_editable_loans(mysqli $conn): void
             'id' => (int)$loan['id'],
             'borrower' => $b['name'],
             'client_type' => $b['type'],
+            'loan_purpose' => $b['type'] === 'member' ? staff_loan_purpose($loan['loan_purpose'] ?? '') : '',
             'phone' => $b['phone'],
             'status' => strtoupper(trim((string)$loan['status'])),
             'amount' => (float)($loan['amount'] ?? 0),

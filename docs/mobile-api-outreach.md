@@ -309,3 +309,28 @@ the viewer to those allowed, and both sign-up limits.
 
 `tests/client_contact_test.php` runs 16 checks on `update_client_contact`
 in the same way, after the outreach test has created its fixtures.
+
+## Staff members who borrow (role 4 with a `members` row)
+
+They use the client actions. The rules are the website's: `staff_loan_request()`
+in `includes/staff_business_loans.php`. One salary loan and one business loan
+may be open at the same time.
+
+- `get_client`: details come from `members`. Adds `account_type` (`staff`;
+  `client` for everyone else), `open_loans`, `can_apply`, and `loan_kind` and
+  `loan_purpose` of the loan shown. That loan is the one to repay first, then
+  an application, then the latest finished loan.
+- `get_loans`: each loan has `loan_kind` (`Salary loan` or `Business loan`;
+  empty for clients) and `loan_purpose`.
+- `get_loan_terms`: adds `staff`: `kinds` (`purpose`, `label`, `open`, `limit`,
+  `products`), the saved `business` details, the lists `business_types`,
+  `business_periods` and `business_sales`, and `phone`, `bank_name`,
+  `bank_account`. A business `limit` of 0 means the sales are not known yet.
+- `request_loan`: also needs `loan_purpose` (`salary` or `business`) and
+  `loan_method` (`Mobile Money` with `phone`, or `Bank Transfer` with
+  `bank_name` and `bank_account`); a business loan needs `business_name`,
+  `business_type`, `business_location`, `business_period`,
+  `business_sales_last` and `business_sales_prev`. Without `loan_purpose` (an
+  older app) the answer is **422**, asking them to update the app.
+
+Deploy the website before releasing an app version that uses these.

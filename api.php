@@ -56,6 +56,7 @@ require_once __DIR__ . '/includes/auth_lookup.php';
 require_once __DIR__ . '/includes/loan_assessment.php';
 require_once __DIR__ . '/includes/loan_offers.php';
 require_once __DIR__ . '/includes/loan_products.php';
+require_once __DIR__ . '/includes/staff_business_loans.php';
 require_once __DIR__ . '/includes/payment_slips.php';
 require_once __DIR__ . '/includes/loan_repayments.php';
 require_once __DIR__ . '/includes/client_notices.php';
@@ -97,7 +98,8 @@ if (!isset($conn) || !($conn instanceof mysqli)) {
 }
 
 
-function respond(array $data, int $code = 200): void
+/** @param bool $keepText send text that looks like a number as text (JSON_NUMERIC_CHECK is what older app versions expect) */
+function respond(array $data, int $code = 200, bool $keepText = false): void
 {
     http_response_code($code);
 
@@ -111,7 +113,7 @@ function respond(array $data, int $code = 200): void
         $data["status"] = !empty($data["success"]) ? "success" : "error";
     }
 
-    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_NUMERIC_CHECK);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | ($keepText ? 0 : JSON_NUMERIC_CHECK));
     exit;
 }
 
@@ -852,6 +854,38 @@ function getClient(mysqli $conn, array $user): void
 {
     loan_offers_ensure_schema($conn);
     $client_id = (int)$user["sub"];
+    $isStaff = apiIsStaffBorrower($conn, $user);
+
+    $borrowers = "customers";
+    $ownLoan = "lx.client_id = c.user_id";
+    $loanOrder = "
+                CASE
+                    WHEN UPPER(COALESCE(lx.status, '')) NOT IN ('CLEARED', 'REJECTED', 'DECLINED', 'DELETED')
+                         AND COALESCE(lx.loan_balance, 0) > 0 THEN 0
+                    ELSE 1
+                END,
+                COALESCE(lx.due_date, lx.datetime) DESC,
+                lx.id DESC";
+    if ($isStaff) {
+        staff_business_ensure_schema($conn);
+        // Staff details live in members; give them the same column names.
+        $borrowers = "(
+            SELECT user_id, gender, dob, nin, phone, work_email AS email, bank_name, bank_account,
+                   business_name, business_type, business_period, 0 AS amount_last, 0 AS amount_this,
+                   '' AS district, home_address AS location, '' AS nok_name, '' AS nok_tel, '' AS nok_rel,
+                   '' AS id_front, '' AS id_back, '' AS license, '' AS applicant_signature, '' AS stock,
+                   loan_limit, 0 AS credit_score, 1 AS active, NULL AS created_at
+            FROM members
+        )";
+        $ownLoan .= " AND " . loan_person_on($conn, "lx");
+        // Up to two open loans: show the one to repay first, then an application, then the latest finished one.
+        $closed = "UPPER(TRIM(COALESCE(lx.status, ''))) IN ('" . implode("','", STAFF_LOAN_CLOSED_STATUSES) . "')";
+        $waiting = "UPPER(TRIM(COALESCE(lx.status, ''))) IN ('PENDING', 'INFO_REQUESTED', 'INFO_PROVIDED', 'OFFERED', 'APPROVED')";
+        $loanOrder = "
+                CASE WHEN {$closed} THEN 2 WHEN {$waiting} THEN 1 ELSE 0 END,
+                CASE WHEN {$closed} OR {$waiting} THEN NULL ELSE lx.due_date END,
+                lx.id DESC";
+    }
 
     $sql = "
         SELECT
@@ -932,6 +966,7 @@ function getClient(mysqli $conn, array $user): void
             l.net_disbursement AS net_disbursement,
             COALESCE(l.loan_period_unit, 'month') AS loan_period_unit,
             l.offered_at AS offered_at,
+            l.loan_purpose,
 
             CASE
                 WHEN l.id IS NULL THEN 'NONE'
@@ -942,20 +977,13 @@ function getClient(mysqli $conn, array $user): void
                 WHEN COALESCE(l.loan_balance, 0) > 0 THEN 'OUTSTANDING'
                 ELSE COALESCE(l.status, 'NONE')
             END AS loan_status
-        FROM customers c
+        FROM {$borrowers} c
         INNER JOIN user u ON u.id = c.user_id
         LEFT JOIN loan l ON l.id = (
             SELECT lx.id
             FROM loan lx
-            WHERE lx.client_id = c.user_id
-            ORDER BY
-                CASE
-                    WHEN UPPER(COALESCE(lx.status, '')) NOT IN ('CLEARED', 'REJECTED', 'DECLINED', 'DELETED')
-                         AND COALESCE(lx.loan_balance, 0) > 0 THEN 0
-                    ELSE 1
-                END,
-                COALESCE(lx.due_date, lx.datetime) DESC,
-                lx.id DESC
+            WHERE {$ownLoan}
+            ORDER BY {$loanOrder}
             LIMIT 1
         )
         WHERE c.user_id = ?
@@ -979,7 +1007,17 @@ function getClient(mysqli $conn, array $user): void
         respond(["status" => "error", "message" => "Client not found"], 404);
     }
 
-    // The loan limit is for staff only; clients never see it.
+    // Staff may hold a salary loan and a business loan at once, so "can_apply"
+    // does not follow from the one loan shown here.
+    $row["account_type"] = $isStaff ? "staff" : "client";
+    if ($isStaff) {
+        $open = array_filter(array_map(static fn(string $p): ?array => staff_open_loan($conn, $client_id, $p), array_keys(STAFF_LOAN_PURPOSES)));
+        $row["open_loans"] = count($open);
+        $row["can_apply"] = count($open) < count(STAFF_LOAN_PURPOSES);
+    }
+    $row["loan_kind"] = $isStaff && !empty($row["loan_id"]) ? STAFF_LOAN_PURPOSES[staff_loan_purpose($row["loan_purpose"])] : "";
+
+    // The loan limit is for loan officers only; clients never see it.
     unset($row["loan_limit"], $row["available_balance"]);
 
     $row["email"] = !empty($row["user_email"]) ? $row["user_email"] : ($row["customer_email"] ?? "");
@@ -1038,10 +1076,17 @@ function getLoans(mysqli $conn, array $user): void
 {
     loan_offers_ensure_schema($conn);
     $client_id = (int)$user["sub"];
+    $isStaff = apiIsStaffBorrower($conn, $user);
+    $personOnly = "";
+    if ($isStaff) {
+        staff_business_ensure_schema($conn);
+        $personOnly = " AND " . loan_person_on($conn, "loan");
+    }
 
     $stmt = $conn->prepare("
         SELECT
             id AS loan_id,
+            loan_purpose,
             COALESCE(amount, 0) AS loan_amount,
             COALESCE(principal_balance, 0) AS principal_balance,
             COALESCE(interest_balance, 0) AS interest_balance,
@@ -1086,7 +1131,7 @@ function getLoans(mysqli $conn, array $user): void
             installment_count,
             COALESCE(penalty_rate, 0) AS penalty_rate
         FROM loan
-        WHERE client_id = ?
+        WHERE client_id = ?{$personOnly}
         ORDER BY COALESCE(due_date, datetime) DESC, id DESC
     ");
 
@@ -1104,6 +1149,7 @@ function getLoans(mysqli $conn, array $user): void
     while ($row = $result->fetch_assoc()) {
         $row["due_date_formatted"] = formatDateOnly($row["due_date_formatted"] ?? $row["due_date"] ?? "");
         $row["next_payment"] = formatDateOnly($row["next_payment"] ?? $row["due_date"] ?? "");
+        $row["loan_kind"] = $isStaff ? STAFF_LOAN_PURPOSES[staff_loan_purpose($row["loan_purpose"])] : "";
         $loans[] = $row;
     }
 
@@ -1408,6 +1454,9 @@ function getCreditScore(mysqli $conn, array $user): void
 function getLoanTerms(mysqli $conn, array $user): void
 {
     loan_offers_ensure_schema($conn);
+    if (apiIsStaffBorrower($conn, $user)) {
+        staffLoanTerms($conn, (int)$user["sub"]);
+    }
     $products = loan_products_for_client($conn, apiClientCategory($conn, (int)$user["sub"]));
 
     // "products" is what the app should show: the client picks one and sends
@@ -1441,6 +1490,102 @@ function getLoanTerms(mysqli $conn, array $user): void
     ]);
 }
 
+/** A staff member borrowing as staff (role 4 with a members row), not as a client. */
+function apiIsStaffBorrower(mysqli $conn, array $user): bool
+{
+    if ((int)$user["role"] !== 4) {
+        return false;
+    }
+    $userId = (int)$user["sub"];
+    $stmt = $conn->prepare("SELECT 1 FROM members WHERE user_id = ? LIMIT 1");
+    $stmt->bind_param("i", $userId);
+    $stmt->execute();
+    $found = $stmt->get_result()->num_rows > 0;
+    $stmt->close();
+    return $found;
+}
+
+/**
+ * get_loan_terms for staff: each kind of loan with its products and limit
+ * ("open" false when they already have one), and what the form needs to ask
+ * about the business. "products" is for app versions that know one list only.
+ */
+function staffLoanTerms(mysqli $conn, int $userId): never
+{
+    staff_business_ensure_schema($conn);
+    $stmt = $conn->prepare("SELECT loan_limit, phone, bank_name, bank_account FROM members WHERE user_id = ? LIMIT 1");
+    $stmt->bind_param("i", $userId);
+    $stmt->execute();
+    $member = $stmt->get_result()->fetch_assoc() ?: [];
+    $stmt->close();
+    $business = staff_business_details($conn, $userId);
+
+    $kinds = [];
+    foreach (STAFF_LOAN_PURPOSES as $purpose => $label) {
+        $kinds[] = [
+            "purpose" => $purpose,
+            "label" => $label,
+            "open" => staff_open_loan($conn, $userId, $purpose) === null,
+            // 0 = not known yet: a business limit needs the sales of the business.
+            "limit" => $purpose === "salary" ? (float)($member["loan_limit"] ?? 0)
+                : (staff_business_error($business) === "" ? staff_business_limit($business, $userId) : 0.0),
+            "products" => array_map("loan_product_public", loan_products_for_client($conn, staff_loan_product_category($purpose))),
+        ];
+    }
+    $fee = loan_processing_fee($conn);
+    respond([
+        "status" => "success",
+        "data" => [
+            "products" => $kinds[0]["products"],
+            "terms" => [],
+            "processing_fee" => $fee,
+            "fee_note" => "A processing fee may be taken from the amount sent to you. You repay the full approved amount plus interest.",
+            "staff" => [
+                "kinds" => $kinds,
+                "business" => $business,
+                "business_types" => STAFF_BUSINESS_TYPES,
+                "business_periods" => STAFF_BUSINESS_PERIODS,
+                "business_sales" => STAFF_BUSINESS_SALES,
+                "phone" => (string)($member["phone"] ?? ""),
+                "bank_name" => (string)($member["bank_name"] ?? ""),
+                "bank_account" => (string)($member["bank_account"] ?? ""),
+            ],
+        ],
+    ], 200, true); // a phone or account number keeps its leading 0
+}
+
+/** request_loan for staff: the same rules as the website (staff_loan_request()). */
+function requestStaffLoan(mysqli $conn, int $userId, array $input): never
+{
+    if (!array_key_exists("loan_purpose", $input)) {
+        respond(["status" => "error", "message" => "Please update the app, or apply on our website: staff now choose a salary loan or a business loan."], 422);
+    }
+    $method = clean($input["loan_method"] ?? "");
+    $payTo = $method === "Mobile Money" ? ["phone"] : ["bank_name", "bank_account"];
+    if (!in_array($method, ["Mobile Money", "Bank Transfer"], true)) {
+        respond(["status" => "error", "message" => "Please choose how you want to receive the money."], 422);
+    }
+    foreach ($payTo as $field) {
+        if (clean($input[$field] ?? "") === "") {
+            respond(["status" => "error", "message" => $method === "Mobile Money"
+                ? "Please enter your Mobile Money number." : "Please enter your bank name and account number."], 422);
+        }
+    }
+    try {
+        $r = staff_loan_request($conn, $userId, ["amount" => moneyValue($input["amount"] ?? 0)] + $input);
+    } catch (DomainException $e) {
+        respond(["status" => "error", "message" => (string)preg_replace("/^FAILED\\.\\s*/", "", $e->getMessage())], 422);
+    } catch (Throwable $e) {
+        error_log("requestStaffLoan: " . $e->getMessage());
+        respond(["status" => "error", "message" => "Your application could not be sent. Please try again."], 500);
+    }
+    respond([
+        "status" => "success",
+        "message" => "Application sent. We will review it and let you know.",
+        "data" => ["loan_id" => $r["loan_id"], "loan_kind" => STAFF_LOAN_PURPOSES[$r["purpose"]], "loan_status" => "PENDING"],
+    ]);
+}
+
 /** customers.client_category for product filtering: business or new_onboarded. */
 function apiClientCategory(mysqli $conn, int $clientId): string
 {
@@ -1464,6 +1609,9 @@ function requestLoan(mysqli $conn, array $user, array $input): void
     loan_offers_ensure_schema($conn);
 
     $client_id = (int)$user["sub"];
+    if (apiIsStaffBorrower($conn, $user)) {
+        requestStaffLoan($conn, $client_id, $input);
+    }
     $amount = moneyValue($input["amount"] ?? 0);
     $product_id = (int)clean($input["product_id"] ?? $input["loan_product_id"] ?? 0);
     $loan_period = (int)clean($input["loan_period"] ?? $input["period"] ?? 1);

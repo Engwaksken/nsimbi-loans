@@ -41,7 +41,8 @@ foreach ([
     'CREATE TABLE user (id INT PRIMARY KEY, role INT, status INT, ' . $text('fname lname username email image_url') . ')',
     'CREATE TABLE customers (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT, loan_limit INT, credit_score DECIMAL(5,2), active INT, created_at DATETIME NULL, '
         . $text('gender dob nin phone email bank_name bank_account business_name business_type business_period amount_last amount_this district location nok_name nok_tel nok_rel id_front id_back license applicant_signature stock') . ')',
-    'CREATE TABLE members (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT, phone VARCHAR(30))',
+    'CREATE TABLE members (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT, gender VARCHAR(20), dob DATE NULL, phone VARCHAR(30), nin VARCHAR(30), work_email VARCHAR(120), home_address VARCHAR(190),
+        bank_name VARCHAR(60), bank_account VARCHAR(60), loan_limit DECIMAL(14,2) NULL)',
     'CREATE TABLE startups (id INT PRIMARY KEY, startup_id INT, company_name VARCHAR(90), ceo_name VARCHAR(90), email VARCHAR(90), phone VARCHAR(30))',
     'CREATE TABLE loan (id INT AUTO_INCREMENT PRIMARY KEY, client_id INT, amount DECIMAL(14,2), interest DECIMAL(14,2) NULL, interest_rate DECIMAL(8,3) NULL,
         sur_charge DECIMAL(14,2) NULL, principal_balance DECIMAL(14,2) NULL, interest_balance DECIMAL(14,2) NULL, outstanding_balance DECIMAL(14,2) NULL,
