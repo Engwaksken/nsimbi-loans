@@ -694,6 +694,7 @@ repaymentForm?.addEventListener('submit', async function (e) {
     btn.disabled = true;
     btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Saving...';
 
+    let saved = false;
     // Open the receipt tab now, while the click still counts as the user's:
     // browsers block a tab opened later, after the save finishes.
     let receiptTab = null;
@@ -722,6 +723,7 @@ repaymentForm?.addEventListener('submit', async function (e) {
         if (!data.success) {
             throw new Error(data.message || 'Repayment failed.');
         }
+        saved = true; // the button stays off until the page reloads, so it cannot save twice
 
         const receiptUrl = data.receipt_url
             || (data.payment_id ? 'receipt.php?payment_id=' + encodeURIComponent(data.payment_id) : '');
@@ -745,8 +747,8 @@ repaymentForm?.addEventListener('submit', async function (e) {
         repaymentMessage.innerHTML =
             '<div class="alert alert-danger">' + escapeHtml(err.message) + '</div>';
     } finally {
-        btn.disabled = false;
-        btn.innerHTML = oldHtml;
+        btn.disabled = saved;
+        btn.innerHTML = saved ? 'Saved' : oldHtml;
     }
 });
 

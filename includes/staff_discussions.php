@@ -50,8 +50,8 @@ const DISCUSSION_FOLLOWUP_STATUSES = [
     'cancelled' => 'Cancelled',
 ];
 
-/** Payment statuses that count as money received (as on the loan pages). */
-const DISCUSSION_PAID_SQL = "(p.status IS NULL OR p.status = '' OR UPPER(p.status) IN ('PAID','SUCCESS','COMPLETED','APPROVED'))";
+/** Payments that count as received (the same list as payment_counted_sql() in loan_balances.php). */
+const DISCUSSION_PAID_SQL = "UPPER(TRIM(COALESCE(p.status, ''))) NOT IN ('PENDING','REJECTED','FAILED','CANCELLED','REVERSED','DECLINED')";
 
 /* ---------------------------------------------------------------------------
  | Schema

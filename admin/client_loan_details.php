@@ -60,8 +60,8 @@ function fmt_datetime(?string $value): string {
  * used elsewhere in this app (view_client.php / client_profile_pdf.php).
  */
 function is_counted_payment(?string $status): bool {
-    $status = strtoupper(trim((string)$status));
-    return in_array($status, ['PAID', 'SUCCESS', 'COMPLETED', 'APPROVED', ''], true);
+    require_once dirname(__DIR__) . '/includes/loan_balances.php';
+    return payment_is_counted($status);
 }
 
 function render_invalid(string $message, bool $wantsPdf): void {

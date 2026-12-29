@@ -197,6 +197,7 @@ if (!$client) {
     exit;
 }
 
+require_once dirname(__DIR__) . '/includes/loan_balances.php';
 $loanStmt = $conn->prepare("
     SELECT 
         l.id,
@@ -207,15 +208,7 @@ $loanStmt = $conn->prepare("
             SELECT SUM(p.amount)
             FROM payments p
             WHERE p.loan_id = l.id
-            AND p.user_id = l.client_id
-            AND (
-                p.status = 'PAID'
-                OR p.status = 'SUCCESS'
-                OR p.status = 'COMPLETED'
-                OR p.status = 'APPROVED'
-                OR p.status IS NULL
-                OR p.status = ''
-            )
+            AND " . payment_counted_sql('p.status') . "
         ), 0) AS amount_paid,
         l.loan_balance,
         l.outstanding_balance,

@@ -102,7 +102,7 @@ $help = [
     <?php foreach ($rows as $row): ?>
         <tr>
             <td><?= $h($when($row['paid_at'], 'M j, Y H:i') ?: 'N/A') ?></td>
-            <td><?php if ($row['found']): ?><a href="view_loan.php?id=<?= (int)$row['loan_id'] ?>">#<?= (int)$row['loan_id'] ?></a><?php else: ?>#<?= (int)$row['loan_id'] ?><?php endif; ?></td>
+            <td><?php if ($row['found'] && (int)$_SESSION['role'] === 1): ?><a href="view_loan.php?id=<?= (int)$row['loan_id'] ?>">#<?= (int)$row['loan_id'] ?></a><?php else: ?>#<?= (int)$row['loan_id'] ?><?php endif; ?></td>
             <td class="td-wrap td-dark"><?= $h($row['borrower']) ?></td>
             <td>UGX <?= number_format((float)$row['paid']) ?></td>
             <td><?= $h($row['method'] ?: '-') ?></td>

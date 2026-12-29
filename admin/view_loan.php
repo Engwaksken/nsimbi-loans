@@ -16,6 +16,9 @@ require_once __DIR__ . '/includes/payment_reverse_modal.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+if (isset($_SESSION['logged_in']) && (int)($_SESSION['role'] ?? 0) === 6) {
+    page_error(403, 'Loan pages are for administrators and loan officers. Ask one of them if you need details of this loan.');
+}
 if (!isset($_SESSION['logged_in']) || !in_array($_SESSION['role'] ?? null, ['1', '2', 1, 2], true)) {
     header('Location: ../login.php');
     exit();
