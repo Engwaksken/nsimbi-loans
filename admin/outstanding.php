@@ -783,7 +783,7 @@ foreach ($loans as $loan) {
 
     <div class="modal-box sm" role="dialog" aria-modal="true" aria-labelledby="repayLoanTitle">
 
-        <form method="POST"
+        <form method="POST" class="ajax-form"
               action="includes/process-repayment.php">
 
             <div class="modal-header">

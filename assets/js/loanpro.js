@@ -527,7 +527,8 @@ function bindAjaxForms(modalId = '') {
             } catch (error) {
                 console.error(error);
                 Toast.error(error.message || 'Request failed.');
-            } finally {
+                // Only after a failure: once saved, the button stays off until the
+                // page reloads, so a second click cannot save twice.
                 if (button) {
                     button.disabled = false;
                     button.innerHTML = oldHtml;

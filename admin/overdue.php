@@ -730,7 +730,7 @@ $statsStmt->close();
 
 <div class="modal-overlay loan-modal-overlay" id="repayLoanModal" aria-hidden="true">
     <div class="modal-box sm" role="dialog" aria-modal="true" aria-labelledby="repayLoanTitle">
-        <form method="POST" action="ajax/loan/process-repayment.php">
+        <form method="POST" class="ajax-form" action="includes/process-repayment.php">
             <div class="modal-header">
                 <div class="modal-title">
                     <div class="modal-ico"><i class="fas fa-money-bill-wave"></i></div>
