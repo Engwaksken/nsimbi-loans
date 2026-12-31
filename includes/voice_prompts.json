@@ -321,12 +321,12 @@
  },
  "bo_dates": {
   "en": "Find the loan or top-up, then tap it to correct the date it was paid out.",
-  "lg": "Noonya loan oba top-up, oluvannyuma ginyigeko okutereeza olunaku lwe yasasulwa.",
-  "sw": "Tafuta mkopo au nyongeza, kisha uguse ili kurekebisha tarehe uliyolipwa."
+  "lg": "Noonya loan oba top-up, oluvannyuma ginyigeko okutereeza olunaku ssente lwe zaaweerezebwa.",
+  "sw": "Tafuta mkopo au nyongeza, kisha uguse ili kusahihisha tarehe pesa zilipotumwa."
  },
  "bo_date": {
   "en": "Choose the correct date and give the reason, then save.",
-  "lg": "Londa olunaku olutuufu owe n'ensonga, oluvannyuma okuume.",
+  "lg": "Londa olunaku olutuufu owe n'ensonga, oluvannyuma otereke.",
   "sw": "Chagua tarehe sahihi na utoe sababu, kisha uhifadhi."
  },
  "back_office": {
