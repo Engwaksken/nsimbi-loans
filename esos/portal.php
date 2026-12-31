@@ -78,7 +78,7 @@ function eso_page_start(string $title, string $active): void
             .enquiry-form input,.enquiry-form select,.enquiry-form textarea{display:block;width:100%;margin-top:6px;padding:9px 12px;border:1px solid #d6dbe3;border-radius:8px;font-weight:400}
             .ef-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
             .hint{font-weight:400;color:#6b7280;font-size:12px}
-            .eso-stat b{display:block;font-size:22px}.eso-stat span{color:#64748b;font-size:13px}
+            .eso-stat{min-height:70px;padding:10px 14px;border-radius:12px}.eso-stat b{display:block;font-size:17px;line-height:1.2}.eso-stat span{color:#64748b;font-size:12px}
             @media(max-width:900px){.eso-layout{display:block}.eso-side{width:auto;height:auto;position:static}.ef-grid{grid-template-columns:1fr}}
           </style></head><body><div class="eso-layout">'
         . '<aside class="eso-side"><h1>' . eso_p_e($esoRow['name']) . '</h1><small>ESO partner portal</small>'

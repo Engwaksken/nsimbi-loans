@@ -144,10 +144,10 @@ function stp_page_start(string $title): void
             .stp-card{background:#fff;border:0;border-radius:16px;box-shadow:0 8px 24px rgba(15,23,42,.06);padding:24px;margin-bottom:22px}
             .stp-page-title{font-weight:700;margin:0 0 4px}
             .stp-sub{color:#64748b;margin:0 0 22px}
-            .stp-stat{display:flex;gap:14px;align-items:center}
-            .stp-stat i{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;background:rgba(13,110,253,.1);color:#0d6efd;font-size:18px}
-            .stp-stat b{display:block;font-size:20px}
-            .stp-stat span{color:#64748b;font-size:13px}
+            .stp-stat{display:flex;gap:11px;align-items:center;min-height:70px;padding:10px 14px;border-radius:12px}
+            .stp-stat i{width:32px;height:32px;flex-shrink:0;border-radius:8px;display:grid;place-items:center;background:rgba(13,110,253,.1);color:#0d6efd;font-size:13px}
+            .stp-stat b{display:block;font-size:17px;line-height:1.2}
+            .stp-stat span{color:#64748b;font-size:12px}
             .stp-table th{font-size:12px;text-transform:uppercase;color:#64748b;font-weight:600}
             .stp-type{font-size:12px;color:#64748b}
           </style></head><body>';

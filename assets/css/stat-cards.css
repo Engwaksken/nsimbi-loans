@@ -1,0 +1,65 @@
+/* Statistics cards: one height, text size and icon size on every admin, client
+   and staff page. Change the sizes here only. !important because older pages
+   style their own cards in <style> blocks that load after this file.
+   The startup and ESO portals set the same sizes in startups/portal.php and
+   esos/portal.php. */
+:root{
+    --sc-height:70px;
+    --sc-pad:.65rem .85rem;
+    --sc-icon:32px;
+    --sc-icon-font:.82rem;
+    --sc-value:clamp(.92rem,1.05vw,1.08rem);
+    --sc-label:.66rem;
+    --sc-note:.66rem;
+}
+@media(max-width:480px){
+    :root{--sc-height:64px;--sc-pad:.55rem .65rem;--sc-icon:28px;--sc-icon-font:.75rem;--sc-value:.9rem;--sc-label:.64rem}
+}
+
+/* ---------- The card ---------- */
+.stat-card,.db-stat,.su-stat-card,.loan-kpi,.loan-summary-card,
+.dashboard-stat,.pending-stat,.repay-stat,.calc-stat,[class*="col-"] > .loan-stat{
+    min-height:var(--sc-height) !important;
+    padding:var(--sc-pad) !important;
+    border-radius:12px !important;
+    min-width:0 !important;
+}
+.stats-grid{align-items:stretch !important}
+.stat-card,.loan-kpi,.loan-summary-card{
+    height:100% !important;
+    display:flex !important;
+    flex-direction:column !important;
+    justify-content:center !important;
+}
+.dashboard-stat,.pending-stat,.repay-stat,.calc-stat,[class*="col-"] > .loan-stat{height:100% !important;align-content:center}
+.loan-summary-card .loan-summary-body{padding:0 !important}
+
+/* ---------- Icon ---------- */
+.stat-card .stat-ico,.stat-card .stat-icon,.db-stat-icon,.su-stat-icon,.loan-summary-icon,
+.dashboard-stat-icon,.pending-stat-icon,.repay-stat-icon,.loan-stat-icon{
+    width:var(--sc-icon) !important;height:var(--sc-icon) !important;min-width:var(--sc-icon);
+    border-radius:8px !important;font-size:var(--sc-icon-font) !important;
+}
+
+/* ---------- Figure ---------- */
+.stat-card .stat-value,.stat-card .stat-value.sm,.db-stat-value,.su-stat-value,.loan-kpi-value,.loan-summary-value,
+.dashboard-stat-value,.pending-stat-value,.repay-stat-value,.calc-stat-value,[class*="col-"] > .loan-stat .loan-stat-value{
+    font-size:var(--sc-value) !important;
+    line-height:1.2 !important;
+    margin:0 0 .1rem !important;
+    overflow-wrap:anywhere;
+}
+
+/* ---------- Label ---------- */
+.stat-card .stat-label,.db-stat-label,.su-stat-label,.loan-kpi-label,.loan-summary-title,
+.dashboard-stat-title,.pending-stat-title,.repay-stat-title,.calc-stat-title,[class*="col-"] > .loan-stat .loan-stat-title{
+    font-size:var(--sc-label) !important;
+    line-height:1.3 !important;
+    margin:0 0 .2rem !important;
+}
+
+/* ---------- Small print ---------- */
+.stat-card .stat-head{margin-bottom:.35rem !important;align-items:center !important}
+.stat-card .stat-flex{gap:.65rem !important}
+.stat-card .stat-small,.stat-card .stat-note{font-size:var(--sc-note) !important;margin-top:.15rem !important}
+.stat-card .stat-foot{margin-top:.35rem !important;padding-top:.3rem !important;font-size:var(--sc-note) !important}
