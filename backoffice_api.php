@@ -9,7 +9,7 @@ declare(strict_types=1);
  * - Disbursing loans and top-ups: accountants, admins and Esther Kayondo
  *   (role_can_disburse in includes/roles.php).
  * - Payment slips: accountants and admins.
- * - Payouts to Check: as disbursing.
+ * - Payouts to Check, and correcting the date of a recorded payout: as disbursing.
  * - Yo! Payments payouts to mobile money: as disbursing, once Yo is switched
  *   on (System > Yo! Payments on the website).
  *
@@ -62,6 +62,7 @@ function bo_caps(mysqli $conn, int $role, int $userId): array
         'yo_payouts' => role_can_disburse($conn, $role, $userId) && yo_enabled($conn),
         'payment_slips' => role_does_accountant_work($role),
         'check_payouts' => role_can_check_payouts($conn, $role, $userId),
+        'correct_payouts' => role_can_disburse($conn, $role, $userId),
     ];
 }
 
@@ -756,4 +757,86 @@ function bo_answer_payout(mysqli $conn, array $input): void
         bo_error('The answer could not be saved. Please try again.', 500);
     }
     bo_respond(['status' => 'success', 'message' => $message, 'data' => ['loan_id' => $loanId]]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Correcting the date of a recorded payout (as disbursing)            */
+/* ------------------------------------------------------------------ */
+
+/** Paid-out loans and top-ups, latest first; q searches as on the website's Disbursement page. */
+function bo_paid_out(mysqli $conn, array $input): void
+{
+    [, $role] = bo_user($conn, 'correct_payouts');
+    $loans = $topups = [];
+    if (loan_table_has_column($conn, 'loan', 'disbursed_at')) {
+        [$match, $values] = payout_search_sql($conn, bo_text($input, 'q', 100));
+        $rows = static function (string $sql) use ($conn, $values): array {
+            $stmt = $conn->prepare($sql . ' LIMIT 50');
+            if ($values) {
+                $stmt->bind_param(str_repeat('s', count($values)), ...$values);
+            }
+            $stmt->execute();
+            return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        };
+        $row = static function (array $loan, array $own) use ($conn): array {
+            $b = bo_borrower($conn, $loan);
+            return $own + [
+                'loan_id' => (int)$loan['id'],
+                'borrower' => $b['name'],
+                'client_type' => $b['type'],
+                'due_on' => bo_date($loan['due_date'] ?? null),
+            ];
+        };
+        $running = ['OUTSTANDING', 'OVERDUE', 'ACTIVE', 'DEFAULTED'];
+        foreach ($rows("SELECT l.* FROM loan l WHERE UPPER(TRIM(l.status)) IN ('" . implode("','", PAYOUT_DATE_STATUSES) . "')
+                AND l.disbursed_at IS NOT NULL AND {$match} ORDER BY l.disbursed_at DESC, l.id DESC") as $l) {
+            $loans[] = $row($l, [
+                'id' => (int)$l['id'],
+                'amount' => (float)($l['amount'] ?? 0),
+                'paid_on' => bo_date($l['disbursed_at']),
+                'requested_on' => bo_date($l['datetime'] ?? null),
+                // Due dates are changed by admins only, and not once the loan is cleared.
+                'can_move_due' => $role === 1 && in_array(strtoupper(trim((string)$l['status'])), $running, true),
+            ]);
+        }
+        if ($conn->query("SHOW TABLES LIKE 'loan_topup_requests'")->num_rows > 0) {
+            foreach ($rows("SELECT l.*, t.id AS topup_id, t.amount AS topup_amount, t.disbursed_at AS topup_paid, t.created_at AS topup_requested
+                    FROM loan_topup_requests t INNER JOIN loan l ON l.id = t.loan_id
+                    WHERE t.status = 'DISBURSED' AND t.disbursed_at IS NOT NULL AND {$match} ORDER BY t.disbursed_at DESC, t.id DESC") as $t) {
+                $topups[] = $row($t, [
+                    'id' => (int)$t['topup_id'],
+                    'amount' => (float)$t['topup_amount'],
+                    'paid_on' => bo_date($t['topup_paid']),
+                    'requested_on' => bo_date($t['topup_requested']),
+                    'can_move_due' => false,
+                ]);
+            }
+        }
+    }
+    bo_respond(['status' => 'success', 'data' => ['loans' => $loans, 'topups' => $topups]]);
+}
+
+function bo_correct_payout_date(mysqli $conn, array $input): void
+{
+    [$userId, $role] = bo_user($conn, 'correct_payouts');
+    $id = (int)($input['id'] ?? 0);
+    $date = bo_text($input, 'date', 10);
+    $was = bo_text($input, 'was', 10);
+    $reason = bo_text($input, 'reason', 500);
+    $late = ($input['entered_late'] ?? false) === true;
+    try {
+        if (bo_text($input, 'kind', 10) === 'topup') {
+            $loanId = topup_payout_date_correct($conn, $id, $userId, $role, $date, $was, $reason, $late);
+            $message = "Top-up on loan #{$loanId}: payout date saved.";
+        } else {
+            $due = payout_date_correct($conn, $id, $userId, $role, $date, $was, $reason, $late, ($input['move_due'] ?? false) === true);
+            $message = "Loan #{$id}: payout date saved." . ($due !== '' ? ' Due ' . date('j M Y', strtotime($due)) . '.' : '');
+        }
+    } catch (DomainException $e) {
+        bo_error($e->getMessage(), 409);
+    } catch (Throwable $e) {
+        error_log('bo_correct_payout_date: ' . $e->getMessage());
+        bo_error('The change could not be saved. Nothing was changed. Please try again.', 500);
+    }
+    bo_respond(['status' => 'success', 'message' => $message, 'data' => ['id' => $id]]);
 }

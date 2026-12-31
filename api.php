@@ -2276,6 +2276,14 @@ switch ($action) {
         bo_answer_payout($conn, $input);
         break;
 
+    case "bo_paid_out":
+        bo_paid_out($conn, $input);
+        break;
+
+    case "bo_correct_payout_date":
+        bo_correct_payout_date($conn, $input);
+        break;
+
     default:
         respond(["status" => "error", "message" => "Invalid action"], 400);
 }

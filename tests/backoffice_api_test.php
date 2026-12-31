@@ -48,9 +48,9 @@ foreach ($tables as [$table]) {
 foreach ([
     'CREATE TABLE user (id INT PRIMARY KEY, fname VARCHAR(60), lname VARCHAR(60), username VARCHAR(60), role INT NOT NULL, password VARCHAR(255),
         email VARCHAR(120), image_url VARCHAR(255), datetime DATETIME NULL, status INT NOT NULL DEFAULT 1) ENGINE=InnoDB',
-    'CREATE TABLE customers (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT, phone VARCHAR(30), email VARCHAR(120), nin VARCHAR(30),
+    'CREATE TABLE customers (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT, business_name VARCHAR(120), phone VARCHAR(30), email VARCHAR(120), nin VARCHAR(30),
         nin_verified_at DATETIME NULL, nin_verified_by INT NULL, nin_verification_ref VARCHAR(100) NULL, loan_limit DECIMAL(14,2) NULL) ENGINE=InnoDB',
-    'CREATE TABLE members (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT, gender VARCHAR(20), dob DATE NULL, phone VARCHAR(30), nin VARCHAR(30), work_email VARCHAR(120), home_address VARCHAR(190),
+    'CREATE TABLE members (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT, employer VARCHAR(120), gender VARCHAR(20), dob DATE NULL, phone VARCHAR(30), nin VARCHAR(30), work_email VARCHAR(120), home_address VARCHAR(190),
         bank_name VARCHAR(60), bank_account VARCHAR(60), loan_limit DECIMAL(14,2) NULL) ENGINE=InnoDB',
     'CREATE TABLE startups (id INT AUTO_INCREMENT PRIMARY KEY, startup_id INT, company_name VARCHAR(120), ceo_name VARCHAR(120), email VARCHAR(120), phone VARCHAR(40)) ENGINE=InnoDB',
     'CREATE TABLE loan (id INT AUTO_INCREMENT PRIMARY KEY, client_id INT, client_type VARCHAR(20), amount DECIMAL(14,2),
@@ -141,14 +141,14 @@ echo "Who may do what\n";
 // The first call runs the schema helpers (loan_products, offers, info requests...).
 $r = call('bo_summary', [], $admin);
 check('admin: summary', $r['code'] === 200 && $r['body']['data']['caps'] === [
-    'review_loans' => true, 'edit_loans' => true, 'review_topups' => true, 'disburse' => true, 'yo_payouts' => false, 'payment_slips' => true, 'check_payouts' => true,
+    'review_loans' => true, 'edit_loans' => true, 'review_topups' => true, 'disburse' => true, 'yo_payouts' => false, 'payment_slips' => true, 'check_payouts' => true, 'correct_payouts' => true,
 ], $r);
 $r = call('bo_summary', [], $accountant);
 check('accountant: no loan reviews', $r['code'] === 200 && $r['body']['data']['caps']['review_loans'] === false
     && $r['body']['data']['caps']['disburse'] === true && $r['body']['data']['caps']['payment_slips'] === true, $r);
 $r = call('bo_summary', [], $esther);
 check('Esther: disburse and payouts only', $r['code'] === 200 && $r['body']['data']['caps'] === [
-    'review_loans' => false, 'edit_loans' => false, 'review_topups' => false, 'disburse' => true, 'yo_payouts' => false, 'payment_slips' => false, 'check_payouts' => true,
+    'review_loans' => false, 'edit_loans' => false, 'review_topups' => false, 'disburse' => true, 'yo_payouts' => false, 'payment_slips' => false, 'check_payouts' => true, 'correct_payouts' => true,
 ], $r);
 check('other officer: refused', call('bo_summary', [], $otto)['code'] === 403);
 check('client: refused', call('bo_summary', [], $client)['code'] === 403);
@@ -309,6 +309,22 @@ check('payout saved with the date, period starts then', $r['code'] === 200 && lo
 $db->query("INSERT INTO loan_topup_requests (id, loan_id, client_id, client_type, amount, loan_period, status, created_at) VALUES (54, 54, 11, 'member', 1000, 1, 'APPROVED', '2026-10-05')");
 $r = call('bo_disburse', ['kind' => 'topup', 'id' => 54, 'method' => 'cash', 'paid_on' => '2026-10-07'], $esther);
 check('top-up saved with the date', $r['code'] === 200 && $db->query('SELECT disbursed_at FROM loan_topup_requests WHERE id = 54')->fetch_row()[0] === '2026-10-07 00:00:00', $r);
+$r = call('bo_paid_out', ['q' => '54'], $esther);
+$found = $r['body']['data'] ?? [];
+check('paid-out loans and top-ups found by loan number', $r['code'] === 200 && array_column($found['loans'] ?? [], 'id') === [54] && array_column($found['topups'] ?? [], 'id') === [54]
+    && $found['loans'][0]['paid_on'] === '2026-08-15' && $found['loans'][0]['requested_on'] === '2026-10-01' && $found['loans'][0]['can_move_due'] === false && $found['topups'][0]['paid_on'] === '2026-10-07', $r);
+check('only an admin may move the due date', (call('bo_paid_out', ['q' => '54'], $admin)['body']['data']['loans'][0]['can_move_due'] ?? null) === true);
+check('all listed without a search', count(call('bo_paid_out', [], $accountant)['body']['data']['loans'] ?? []) > 1);
+check('other officers cannot list or correct', call('bo_paid_out', [], $otto)['code'] === 403 && call('bo_correct_payout_date', ['kind' => 'loan', 'id' => 54], $otto)['code'] === 403);
+$fix = ['kind' => 'loan', 'id' => 54, 'date' => '2026-08-20', 'was' => '2026-08-15', 'reason' => 'Bank statement', 'entered_late' => true];
+check('correction: reason, stale date, early date and due date by others refused', call('bo_correct_payout_date', ['reason' => ''] + $fix, $esther)['code'] === 409
+    && call('bo_correct_payout_date', ['was' => '2026-08-14'] + $fix, $esther)['code'] === 409 && call('bo_correct_payout_date', ['entered_late' => false] + $fix, $esther)['code'] === 409
+    && call('bo_correct_payout_date', $fix + ['move_due' => true], $esther)['code'] === 409 && loan_row($db, 54)['disbursed_at'] === '2026-08-15 00:00:00');
+$dueBefore = loan_row($db, 54)['due_date'];
+$r = call('bo_correct_payout_date', $fix, $esther);
+check('loan date corrected, due date kept', $r['code'] === 200 && loan_row($db, 54)['disbursed_at'] === '2026-08-20 00:00:00' && loan_row($db, 54)['due_date'] === $dueBefore, $r);
+$r = call('bo_correct_payout_date', ['kind' => 'topup', 'id' => 54, 'date' => '2026-10-06', 'was' => '2026-10-07', 'reason' => 'Bank statement'], $accountant);
+check('top-up date corrected', $r['code'] === 200 && $db->query('SELECT disbursed_at FROM loan_topup_requests WHERE id = 54')->fetch_row()[0] === '2026-10-06 00:00:00', $r);
 $r = call('bo_answer_payout', ['loan_id' => 52, 'decision' => 'move_back', 'reason' => 'Bank shows no transfer'], $accountant);
 check('moved back to approved', $r['code'] === 200 && loan_row($db, 52)['status'] === 'APPROVED', $r);
 

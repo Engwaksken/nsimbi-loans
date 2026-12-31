@@ -17,6 +17,7 @@ trail, notices and emails are the same whichever one is used:
 | `disburse` | accountants (6), admins, Esther Kayondo (2) | `includes/loan_disbursement.php` |
 | `payment_slips` | accountants, admins | `includes/payment_slips.php` |
 | `check_payouts` | accountants, admins, Esther Kayondo | `includes/payout_check.php` |
+| `correct_payouts` | as `disburse` | `includes/payout_date.php` |
 | `yo_payouts` | as `disburse`, once Yo! Payments is switched on | `includes/yo_payments.php` |
 
 Who may do which job is `includes/roles.php`. Any other account gets **403**.
@@ -32,15 +33,17 @@ Who may do which job is `includes/roles.php`. Any other account gets **403**.
 | `bo_edit_loan` | `edit_loans` | `loan_id`, `amount`, `product_id` (0 keeps it), `reason`, `note` (sent with a new offer) | `status`, `offered` |
 | `bo_pending_topups` | `review_topups` | | `topups` (PENDING and INFO_PROVIDED, oldest first), `officers` |
 | `bo_review_topup` | `review_topups` | `topup_id`, `decision` (`approve`, `reject`, `request_info`), `comments`; reject: `reason`; request_info: `info_details`, `officer_id` | |
-| `bo_disbursements` | `disburse` | | `loans` (APPROVED), `topups` (APPROVED), `methods`, `yo` (`enabled`, `mode`, `mode_label`); each loan and top-up has `yo` (null when Yo is off): `phone` (number to suggest), `payout` (latest Yo payout or null) |
-| `bo_disburse` | `disburse` | `kind` (`loan` or `topup`), `id`, `method`, `reference` (optional), `notes` | |
+| `bo_disbursements` | `disburse` | | `loans` (APPROVED, with `applied_on`), `topups` (APPROVED, with `requested_on`), `methods`, `paid_on` (true: `bo_disburse` takes a date), `yo` (`enabled`, `mode`, `mode_label`); each loan and top-up has `yo` (null when Yo is off): `phone` (number to suggest), `payout` (latest Yo payout or null) |
+| `bo_disburse` | `disburse` | `kind` (`loan` or `topup`), `id`, `method`, `reference` (optional), `notes`, `paid_on` (YYYY-MM-DD, optional: today), `entered_late` (true allows a date before the request) | |
 | `bo_yo_send` | `disburse` | `kind` (`loan` or `topup`), `id`, `phone` | `payout_status`, `payout` |
 | `bo_yo_check` | `disburse` | `payout_id` | `payout_status`, `payout` |
 | `bo_payment_slips` | `payment_slips` | | `slips` (PENDING, oldest first) |
 | `bo_payment_slip_file` | `payment_slips` | `payment_id` | `mime`, `base64` |
 | `bo_review_slip` | `payment_slips` | `payment_id`, `decision` (`approve`, `reject`), `note` (needed to reject), `approved_amount` (optional) | `status` |
-| `bo_payouts` | `check_payouts` | | `loans` (being repaid with no payout recorded), `methods` |
-| `bo_answer_payout` | `check_payouts` | `loan_id`, `decision` (`confirm`: `date` YYYY-MM-DD, `method`, `reference`, `notes`; `move_back`: `reason`) | `loan_id` |
+| `bo_payouts` | `check_payouts` | | `loans` (being repaid with no payout recorded), `methods`, `entered_late` (true: `bo_answer_payout` takes it) |
+| `bo_answer_payout` | `check_payouts` | `loan_id`, `decision` (`confirm`: `date` YYYY-MM-DD, `method`, `reference`, `notes`, `entered_late`; `move_back`: `reason`) | `loan_id` |
+| `bo_paid_out` | `correct_payouts` | `q` (optional: loan no., name, business, email or phone) | `loans`, `topups` (latest 50 of each): `id`, `loan_id`, `borrower`, `client_type`, `amount`, `paid_on`, `requested_on`, `due_on`, `can_move_due` |
+| `bo_correct_payout_date` | `correct_payouts` | `kind` (`loan` or `topup`), `id`, `date`, `was` (the `paid_on` it was opened with), `reason`, `entered_late`, `move_due` (loans, admins only) | `id` |
 
 Refusals: **422** for missing or invalid input, **409** when the record is no
 longer in the state the action needs (already decided, paid out, NIN not

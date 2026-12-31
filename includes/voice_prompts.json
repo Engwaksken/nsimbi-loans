@@ -214,6 +214,36 @@
   "lg": "Tubuulire gw’olinako ebbanja, ssente ezisigaddeyo n’ze osasula buli mwezi.",
   "sw": "Tueleze unadaiwa na nani, kiasi kilichobaki na unacholipa kila mwezi."
  },
+ "loan_kind": {
+  "en": "Choose a salary loan, or a business loan for your own business.",
+  "lg": "Londa looni y'omusaala, oba looni ya bizinensi yo.",
+  "sw": "Chagua mkopo wa mshahara, au mkopo wa biashara kwa biashara yako."
+ },
+ "sales_two_weeks": {
+  "en": "How much money did you make two weeks ago?",
+  "lg": "Wakola ssente mmeka wiiki bbiri emabega?",
+  "sw": "Ulipata pesa ngapi wiki mbili zilizopita?"
+ },
+ "loan_payout": {
+  "en": "How do you want to receive the money?",
+  "lg": "Oyagala kufuna otya ssente?",
+  "sw": "Unataka kupokea pesa kwa njia gani?"
+ },
+ "payout_phone": {
+  "en": "Enter the Mobile Money number to send the money to.",
+  "lg": "Yingiza ennamba ya Mobile Money okunaaweerezebwa ssente.",
+  "sw": "Weka namba ya Pesa ya Simu ya kutumiwa pesa."
+ },
+ "bank_name": {
+  "en": "Enter the name of your bank.",
+  "lg": "Yingiza erinnya lya bbanka yo.",
+  "sw": "Weka jina la benki yako."
+ },
+ "bank_account": {
+  "en": "Enter your account number.",
+  "lg": "Yingiza ennamba ya akawunti yo.",
+  "sw": "Weka namba ya akaunti yako."
+ },
  "login": {
   "en": "Sign in with your email, phone number or username, and your password. If you have no account, tap Sign Up.",
   "lg": "Yingira n’email yo, ennamba y’essimu oba erinnya ly’okukozesa, ne password yo. Bw’oba tolina akawunti, nyiga ku Wewandiise.",
@@ -288,6 +318,16 @@
   "en": "Say whether the money was sent. If it was, enter the date and how it was sent.",
   "lg": "Gamba oba ssente zaaweerezeddwa. Bwe kiba bwe kityo, wandiika olunaku n’engeri gye zaaweerezeddwamu.",
   "sw": "Sema kama pesa zilitumwa. Kama zilitumwa, weka tarehe na jinsi zilivyotumwa."
+ },
+ "bo_dates": {
+  "en": "Find the loan or top-up, then tap it to correct the date it was paid out.",
+  "lg": "Noonya loan oba top-up, oluvannyuma ginyigeko okutereeza olunaku lwe yasasulwa.",
+  "sw": "Tafuta mkopo au nyongeza, kisha uguse ili kurekebisha tarehe uliyolipwa."
+ },
+ "bo_date": {
+  "en": "Choose the correct date and give the reason, then save.",
+  "lg": "Londa olunaku olutuufu owe n'ensonga, oluvannyuma okuume.",
+  "sw": "Chagua tarehe sahihi na utoe sababu, kisha uhifadhi."
  },
  "back_office": {
   "en": "Your work is done on the Nsimbi website. This app is for officers, clients, startups and ESOs.",
