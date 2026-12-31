@@ -460,6 +460,7 @@ function bo_disbursements(mysqli $conn): void
                 (string)($loan['loan_method'] ?? ''), (string)($loan['bank_name'] ?? ''), (string)($loan['bank_account'] ?? ''),
             ]))),
             'approved_on' => bo_date($loan['offer_response_at'] ?? ($loan['updated_at'] ?? null)),
+            'applied_on' => bo_date($loan['datetime'] ?? null),
             'yo' => $yoOn ? bo_yo_row($conn, $loan, $yoLatest[(int)$loan['id']] ?? null) : null,
         ];
     }
@@ -489,6 +490,7 @@ function bo_disbursements(mysqli $conn): void
                 'phone' => $b['phone'],
                 'amount' => (float)$t['amount'],
                 'months' => (int)$t['loan_period'],
+                'requested_on' => bo_date($t['created_at'] ?? null),
                 'current_balance' => (float)$t['current_balance'],
                 'yo' => $yoOn ? bo_yo_row($conn, [
                     'id' => $t['loan_id'], 'client_id' => $t['client_id'], 'client_type' => $t['loan_client_type'] ?: $t['client_type'],
@@ -502,6 +504,8 @@ function bo_disbursements(mysqli $conn): void
         'topups' => $topups,
         'methods' => array_map(static fn($k, $v) => ['code' => $k, 'label' => $v], array_keys(DISBURSEMENT_METHODS), DISBURSEMENT_METHODS),
         'yo' => bo_yo_state($conn),
+        // bo_disburse takes paid_on and entered_late; the app asks for the date only then.
+        'paid_on' => true,
     ]]);
 }
 
@@ -592,12 +596,14 @@ function bo_disburse(mysqli $conn, array $input): void
     $method = bo_text($input, 'method', 30);
     $reference = bo_text($input, 'reference', 100);
     $notes = bo_text($input, 'notes', 2000);
+    $paidOn = bo_text($input, 'paid_on', 10); // Y-m-d, '' for today
+    $enteredLate = ($input['entered_late'] ?? false) === true;
     try {
         if (bo_text($input, 'kind', 10) === 'topup') {
-            $r = loan_topup_disburse($conn, (int)($input['id'] ?? 0), $userId, $role, $method, $reference, $notes);
+            $r = loan_topup_disburse($conn, (int)($input['id'] ?? 0), $userId, $role, $method, $reference, $notes, false, $paidOn, $enteredLate);
             $message = 'Top-up #' . $r['topup_id'] . ' paid out and added to loan #' . $r['loan_id'] . '.';
         } else {
-            $r = loan_disburse($conn, (int)($input['id'] ?? 0), $userId, $role, $method, $reference, $notes);
+            $r = loan_disburse($conn, (int)($input['id'] ?? 0), $userId, $role, $method, $reference, $notes, false, $paidOn, $enteredLate);
             $message = 'Loan #' . $r['loan_id'] . ' paid out. Reference: ' . $r['reference'] . '.';
         }
     } catch (DomainException $e) {
@@ -724,6 +730,7 @@ function bo_payouts(mysqli $conn): void
     bo_respond(['status' => 'success', 'data' => [
         'loans' => $loans,
         'methods' => array_map(static fn($k, $v) => ['code' => $k, 'label' => $v], array_keys(PAYOUT_METHODS), PAYOUT_METHODS),
+        'entered_late' => true, // bo_answer_payout takes entered_late
     ]]);
 }
 
@@ -734,7 +741,7 @@ function bo_answer_payout(mysqli $conn, array $input): void
     try {
         if (bo_text($input, 'decision', 20) === 'confirm') {
             payout_confirm($conn, $loanId, $userId, $role, bo_text($input, 'date', 10), bo_text($input, 'method', 30),
-                bo_text($input, 'reference', 60), bo_text($input, 'notes', 500));
+                bo_text($input, 'reference', 60), bo_text($input, 'notes', 500), ($input['entered_late'] ?? false) === true);
             $message = 'Payout recorded for loan #' . $loanId . '.';
         } elseif (bo_text($input, 'decision', 20) === 'move_back') {
             payout_move_back($conn, $loanId, $userId, $role, bo_text($input, 'reason', 500));

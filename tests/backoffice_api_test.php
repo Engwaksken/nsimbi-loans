@@ -222,6 +222,7 @@ echo "Payouts\n";
 $r = call('bo_disbursements', [], $esther);
 check('Esther sees loans and top-ups to pay', $r['code'] === 200 && array_column($r['body']['data']['loans'] ?? [], 'id') === [22]
     && array_column($r['body']['data']['topups'] ?? [], 'id') === [5], $r);
+check('the app may ask for the date paid out', ($r['body']['data']['paid_on'] ?? null) === true && isset($r['body']['data']['loans'][0]['applied_on'], $r['body']['data']['topups'][0]['requested_on']), $r);
 check('net payout after the fee', (float)($r['body']['data']['loans'][0]['net_payout'] ?? 0) === 290000.0, $r);
 check('Yo off: no Yo details', ($r['body']['data']['yo']['enabled'] ?? null) === false && array_key_exists('yo', $r['body']['data']['loans'][0] ?? [])
     && $r['body']['data']['loans'][0]['yo'] === null, $r['body']['data'] ?? $r);
@@ -293,6 +294,21 @@ check('unrecorded payouts listed', $r['code'] === 200 && array_column($r['body']
 $r = call('bo_answer_payout', ['loan_id' => 51, 'decision' => 'confirm', 'date' => '2026-10-02', 'method' => 'bank_transfer', 'reference' => 'BT-9'], $esther);
 check('payout recorded', $r['code'] === 200 && loan_row($db, 51)['disbursed_at'] === '2026-10-02 00:00:00', $r);
 check('future date refused', call('bo_answer_payout', ['loan_id' => 52, 'decision' => 'confirm', 'date' => '2099-01-01', 'method' => 'cash'], $esther)['code'] === 409);
+$early = ['loan_id' => 53, 'decision' => 'confirm', 'date' => '2026-08-15', 'method' => 'cash'];
+$db->query("INSERT INTO loan (id, client_id, client_type, amount, loan_balance, outstanding_balance, loan_period, datetime, due_date, status) VALUES
+    (53, 11, 'member', 100000, 110000, 110000, 1, '2026-10-01 09:00:00', '2026-11-01', 'OUTSTANDING')");
+check('date before the request refused', call('bo_answer_payout', $early, $esther)['code'] === 409);
+check('accepted once entered late is confirmed', call('bo_answer_payout', $early + ['entered_late' => true], $esther)['code'] === 200 && loan_row($db, 53)['disbursed_at'] === '2026-08-15 00:00:00');
+$db->query("INSERT INTO loan (id, client_id, client_type, amount, loan_balance, outstanding_balance, loan_period, datetime, due_date, status) VALUES
+    (54, 11, 'member', 100000, 110000, 110000, 1, '2026-10-01 09:00:00', '2026-11-01', 'APPROVED')");
+$pay = ['kind' => 'loan', 'id' => 54, 'method' => 'cash'];
+check('payout: future and earlier dates refused', call('bo_disburse', $pay + ['paid_on' => '2099-01-01'], $esther)['code'] === 409
+    && call('bo_disburse', $pay + ['paid_on' => '2026-08-15'], $esther)['code'] === 409 && loan_row($db, 54)['status'] === 'APPROVED');
+$r = call('bo_disburse', $pay + ['paid_on' => '2026-08-15', 'entered_late' => true], $esther);
+check('payout saved with the date, period starts then', $r['code'] === 200 && loan_row($db, 54)['disbursed_at'] === '2026-08-15 00:00:00' && str_starts_with(loan_row($db, 54)['due_date'], '2026-09-15'), $r);
+$db->query("INSERT INTO loan_topup_requests (id, loan_id, client_id, client_type, amount, loan_period, status, created_at) VALUES (54, 54, 11, 'member', 1000, 1, 'APPROVED', '2026-10-05')");
+$r = call('bo_disburse', ['kind' => 'topup', 'id' => 54, 'method' => 'cash', 'paid_on' => '2026-10-07'], $esther);
+check('top-up saved with the date', $r['code'] === 200 && $db->query('SELECT disbursed_at FROM loan_topup_requests WHERE id = 54')->fetch_row()[0] === '2026-10-07 00:00:00', $r);
 $r = call('bo_answer_payout', ['loan_id' => 52, 'decision' => 'move_back', 'reason' => 'Bank shows no transfer'], $accountant);
 check('moved back to approved', $r['code'] === 200 && loan_row($db, 52)['status'] === 'APPROVED', $r);
 
