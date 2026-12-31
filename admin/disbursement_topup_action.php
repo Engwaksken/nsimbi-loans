@@ -52,7 +52,10 @@ try {
         $role,
         (string)($_POST['method'] ?? ''),
         (string)($_POST['reference'] ?? ''),
-        (string)($_POST['notes'] ?? '')
+        (string)($_POST['notes'] ?? ''),
+        false,
+        is_string($_POST['paid_on'] ?? null) ? trim($_POST['paid_on']) : '',
+        ($_POST['entered_late'] ?? '') === '1'
     );
     redirectWithAlert("Top-up #{$r['topup_id']} disbursed and merged into loan #{$r['loan_id']}");
 } catch (Throwable $e) {

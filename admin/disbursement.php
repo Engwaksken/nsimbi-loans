@@ -478,6 +478,18 @@ foreach ($pendingTopups as $topup) {
                 <form method="POST" action="disbursement_topup_action.php">
                     <input type="hidden" name="topup_id" value="<?= $topupId ?>">
 
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label fs-sm" for="topupPaidOn-<?= $topupId ?>">Date paid out <span class="text-danger">*</span></label>
+                            <input type="date" name="paid_on" id="topupPaidOn-<?= $topupId ?>" class="form-control" required
+                                   value="<?= payout_today() ?>" max="<?= payout_today() ?>">
+                            <div class="form-help">The due date moves on from the loan's current one, not from this date.</div>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="check-line mt-4"><input type="checkbox" name="entered_late" value="1"> The top-up was entered here after it was paid out</label>
+                            <div class="form-help">Tick this when the date is before the top-up was requested.</div>
+                        </div>
+                    </div>
                     <div class="row g-3">
                         <div class="col-md-4">
                             <label class="form-label fs-sm">Disbursement method <span class="text-danger">*</span></label>

@@ -216,5 +216,17 @@ $loan = loan_row($conn, 9);
 $due = (new DateTimeImmutable('2026-03-01'))->add(loan_term_interval((int)$loan['loan_period'], (string)$loan['loan_period_unit']))->format('Y-m-d H:i:s');
 check('loan period starts on the day given', $loan['disbursed_at'] === '2026-03-01 00:00:00' && $loan['due_date'] === $due && $loan['status'] === 'OUTSTANDING', $loan);
 
+echo "Top-up recorded by hand with an earlier date\n";
+$conn->query("INSERT INTO loan_topup_requests (id, loan_id, client_id, client_type, amount, loan_period, status, created_at)
+    VALUES (9, 9, " . (int)$loan['client_id'] . ", 'customer', 1000, 1, 'APPROVED', '2026-04-10 08:00:00')");
+$record = static fn(string $date, bool $late = false) => loan_topup_disburse($conn, 9, 2, 6, 'cash', '', '', false, $date, $late);
+check('before the request, before the loan and future dates refused', refused(fn() => $record('2026-04-01'), 'before the top-up was requested') === 'refused'
+    && refused(fn() => $record('2026-02-20', true), 'loan itself was paid out') === 'refused' && refused(fn() => $record('2099-01-01'), 'future') === 'refused'
+    && $topup(9)['status'] === 'APPROVED' && loan_row($conn, 9) == $loan);
+$record('2026-04-01', true);
+$after = loan_row($conn, 9);
+check('saved with that date, due date one month on from the old one', $topup(9)['status'] === 'DISBURSED' && $topup(9)['disbursed_at'] === '2026-04-01 00:00:00'
+    && $after['due_date'] === (new DateTimeImmutable($due))->modify('+1 months')->format('Y-m-d H:i:s') && (float)$after['amount'] === (float)$loan['amount'] + 1000, [$topup(9), $after]);
+
 echo $failed === 0 ? "All checks passed.\n" : "{$failed} check(s) failed.\n";
 exit($failed === 0 ? 0 : 1);

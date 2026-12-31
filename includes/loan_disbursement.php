@@ -187,12 +187,13 @@ function loan_topup_disburse_problem(mysqli $conn, array $topup, ?array $loan = 
 
 /**
  * Record the payout of an approved top-up and merge it into its loan.
- * $fromYo: as for loan_disburse().
+ * $fromYo, $paidOn and $enteredLate: as for loan_disburse(), but the due date
+ * moves on from the loan's own, whatever day the top-up was paid.
  *
  * @throws DomainException with a message for staff
  * @return array{topup_id: int, loan_id: int, new_balance: float, due_date: string}
  */
-function loan_topup_disburse(mysqli $conn, int $topupId, int $actorId, int $role, string $method, string $reference, string $notes, bool $fromYo = false): array
+function loan_topup_disburse(mysqli $conn, int $topupId, int $actorId, int $role, string $method, string $reference, string $notes, bool $fromYo = false, string $paidOn = '', bool $enteredLate = false): array
 {
     $method = trim($method);
     $reference = trim($reference);
@@ -261,9 +262,11 @@ function loan_topup_disburse(mysqli $conn, int $topupId, int $actorId, int $role
         $baseDueDate = !empty($loan['due_date']) ? new DateTime((string)$loan['due_date']) : new DateTime();
         $baseDueDate->modify("+{$newPeriod} months");
         $newDueDate = $baseDueDate->format('Y-m-d H:i:s');
-        $now = date('Y-m-d H:i:s');
+        $paidAt = $paidOn === '' || $paidOn === payout_today()
+            ? new DateTimeImmutable('now') : topup_payout_date_check($topup, $loan, $paidOn, $enteredLate);
+        $paidAtSql = $paidAt->format('Y-m-d H:i:s');
         if ($reference === '') {
-            $reference = 'TOPUP-' . $topupId . '-' . date('YmdHis');
+            $reference = 'TOPUP-' . $topupId . '-' . $paidAt->format('YmdHis');
         }
 
         $stmt = $conn->prepare('
@@ -288,13 +291,15 @@ function loan_topup_disburse(mysqli $conn, int $topupId, int $actorId, int $role
                 disbursement_reference = ?, disbursement_notes = ?, updated_at = NOW()
             WHERE id = ? AND status = 'APPROVED'
         ");
-        $stmt->bind_param('ssisssi', $newStatus, $now, $actorId, $method, $reference, $notes, $topupId);
+        $stmt->bind_param('ssisssi', $newStatus, $paidAtSql, $actorId, $method, $reference, $notes, $topupId);
         if (!$stmt->execute()) {
             throw new RuntimeException('Could not record top-up disbursement: ' . $stmt->error);
         }
         $stmt->close();
 
-        logTopupAudit($conn, $loanId, $topupId, $actorId, $role, 'topup_disbursed', $notes !== '' ? $notes : null, null, 'APPROVED', $newStatus);
+        $sentOn = $paidAt->format('Y-m-d');
+        $comment = trim(($sentOn < payout_today() ? "Money sent {$sentOn}. " : '') . $notes);
+        logTopupAudit($conn, $loanId, $topupId, $actorId, $role, 'topup_disbursed', $comment !== '' ? $comment : null, null, 'APPROVED', $newStatus);
         $conn->commit();
     } catch (Throwable $e) {
         $conn->rollback();

@@ -116,6 +116,23 @@ function payout_date_correct(mysqli $conn, int $loanId, int $actorId, int $role,
 }
 
 /**
+ * Checks a top-up's payout date: as payout_date_check(), and not before its
+ * loan ($loan needs disbursed_at) was paid out.
+ *
+ * @throws DomainException with a message for staff
+ */
+function topup_payout_date_check(array $topup, array $loan, string $date, bool $enteredLate): DateTimeImmutable
+{
+    $day = payout_date_check(['datetime' => $topup['created_at'] ?? null], $date, $enteredLate, 'top-up');
+    $loanPaid = substr((string)($loan['disbursed_at'] ?? ''), 0, 10);
+    if ($loanPaid > '0000-00-00' && $date < $loanPaid) {
+        throw new DomainException('The loan itself was paid out on ' . date('j M Y', strtotime($loanPaid))
+            . ', so its top-up cannot be earlier. If that date is wrong, correct the loan first.');
+    }
+    return $day;
+}
+
+/**
  * Corrects the payout date of a top-up already paid out. Only that date
  * changes: a top-up extends the loan from its due date, whenever it was paid.
  * $was: the date the form opened with.
@@ -139,15 +156,10 @@ function topup_payout_date_correct(mysqli $conn, int $topupId, int $actorId, int
         if ($old !== $was) {
             throw new DomainException('This payout changed while you had it open. Reload the page and try again.');
         }
-        payout_date_check(['datetime' => $topup['created_at'] ?? null], $date, $enteredLate, 'top-up');
+        $loanId = (int)$topup['loan_id'];
+        topup_payout_date_check($topup, $conn->query("SELECT disbursed_at FROM loan WHERE id = {$loanId}")->fetch_assoc() ?? [], $date, $enteredLate);
         if ($date === $old) {
             throw new DomainException('Nothing was changed.');
-        }
-        $loanId = (int)$topup['loan_id'];
-        $loanPaid = substr((string)($conn->query("SELECT disbursed_at FROM loan WHERE id = {$loanId}")->fetch_assoc()['disbursed_at'] ?? ''), 0, 10);
-        if ($loanPaid > '0000-00-00' && $date < $loanPaid) {
-            throw new DomainException('The loan itself was paid out on ' . date('j M Y', strtotime($loanPaid))
-                . ', so its top-up cannot be earlier. If that date is wrong, correct the loan first.');
         }
         $at = $date . ' 00:00:00';
         $stmt = $conn->prepare('UPDATE loan_topup_requests SET disbursed_at = ? WHERE id = ?');
