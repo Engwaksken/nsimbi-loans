@@ -8,6 +8,7 @@ require_once __DIR__ . '/includes/alert_bridge.php';
  */
 
 session_start();
+date_default_timezone_set('Africa/Nairobi');
 
 require "db.php";
 require_once dirname(__DIR__) . '/includes/roles.php';
@@ -50,7 +51,10 @@ try {
         $role,
         (string)($_POST['method'] ?? ''),
         (string)($_POST['reference'] ?? ''),
-        (string)($_POST['notes'] ?? '')
+        (string)($_POST['notes'] ?? ''),
+        false,
+        is_string($_POST['paid_on'] ?? null) ? trim($_POST['paid_on']) : '',
+        ($_POST['entered_late'] ?? '') === '1'
     );
     redirectWithAlert("Loan #{$r['loan_id']} disbursed successfully");
 } catch (DomainException $e) {

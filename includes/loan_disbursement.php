@@ -13,6 +13,7 @@ require_once dirname(__DIR__) . '/admin/loan_audit.php';
 require_once dirname(__DIR__) . '/php/mail-function.php';
 require_once __DIR__ . '/loan_offers.php';
 require_once __DIR__ . '/loan_products.php';
+require_once __DIR__ . '/payout_date.php';
 require_once __DIR__ . '/loan_financing.php';
 require_once __DIR__ . '/loan_notifications.php';
 require_once __DIR__ . '/notification_preferences.php';
@@ -32,12 +33,13 @@ function loan_net_payout(array $loan): float
 /**
  * Record the payout of an approved loan. $fromYo: called by includes/yo_payments.php
  * once Yo! Payments confirmed the payout; otherwise a payout Yo is still
- * handling blocks recording it by hand.
+ * handling blocks recording it by hand. $paidOn (Y-m-d): the day the money was
+ * sent, '' for now; the loan period starts then. $enteredLate: payout_date_check().
  *
  * @throws DomainException with a message for staff
  * @return array{loan_id: int, net_payout: float, due_date: string, reference: string}
  */
-function loan_disburse(mysqli $conn, int $loanId, int $actorId, int $role, string $method, string $reference, string $notes, bool $fromYo = false): array
+function loan_disburse(mysqli $conn, int $loanId, int $actorId, int $role, string $method, string $reference, string $notes, bool $fromYo = false, string $paidOn = '', bool $enteredLate = false): array
 {
     loan_offers_ensure_schema($conn);
     $method = trim($method);
@@ -78,8 +80,9 @@ function loan_disburse(mysqli $conn, int $loanId, int $actorId, int $role, strin
     $netPayout = loan_net_payout($loan);
     $periodUnit = loan_term_unit((string)($loan['loan_period_unit'] ?? 'month'));
 
-    // The loan term starts now - funds are actually moving today.
-    $disbursedAt = new DateTime('now');
+    // The loan term starts when the funds moved: now, or the earlier day given.
+    $disbursedAt = $paidOn === '' || $paidOn === payout_today()
+        ? new DateTime('now') : DateTime::createFromImmutable(payout_date_check($loan, $paidOn, $enteredLate));
     $dueDate = (clone $disbursedAt)->add(loan_term_interval($loanPeriod, $periodUnit))->format('Y-m-d H:i:s');
     $disbursedAtStr = $disbursedAt->format('Y-m-d H:i:s');
     if ($reference === '') {
@@ -105,7 +108,9 @@ function loan_disburse(mysqli $conn, int $loanId, int $actorId, int $role, strin
         throw new DomainException('This loan is not awaiting disbursement');
     }
 
-    logLoanAudit($conn, $loanId, $actorId, $role, 'disbursed', $notes !== '' ? $notes : null, null, 'APPROVED', $newStatus);
+    $sentOn = $disbursedAt->format('Y-m-d');
+    $comment = trim(($sentOn < payout_today() ? "Money sent {$sentOn}. " : '') . $notes);
+    logLoanAudit($conn, $loanId, $actorId, $role, 'disbursed', $comment !== '' ? $comment : null, null, 'APPROVED', $newStatus);
 
     $borrower = loan_borrower($conn, $loan);
     if ($borrower['email'] !== '' && notification_email_allowed($conn, $borrower['user_id'])) {

@@ -8,6 +8,7 @@ require_once __DIR__ . "/loan_audit.php";
 require_once dirname(__DIR__) . '/includes/roles.php';
 require_once __DIR__ . "/../includes/loan_offers.php";
 require_once __DIR__ . "/../includes/loan_workflow.php";
+require_once __DIR__ . "/../includes/payout_check.php";
 loan_offers_ensure_schema($conn);
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -114,8 +115,13 @@ if ($pendingTopupResult) {
 $auditTrailByTopup = getTopupAuditTrailBulk($conn, array_column($pendingTopups, 'id'));
 
 // --------------------------------------------------------------
-// Recently disbursed loans (for voucher lookup / reference)
+// Recently disbursed loans (for voucher lookup / reference), or every paid-out
+// loan matching the search, so an old payout date can be corrected too
 // --------------------------------------------------------------
+$payoutDateCsrf = $_SESSION['payout_date_csrf'] ??= bin2hex(random_bytes(32));
+$paidSearch = mb_substr(trim(is_string($_GET['q'] ?? null) ? $_GET['q'] : ''), 0, 100);
+[$paidMatch, $paidValues] = payout_search_sql($conn, $paidSearch);
+$paidStatuses = "'" . implode("','", PAYOUT_DATE_STATUSES) . "'";
 $recentSql = "
     SELECT
         l.*,
@@ -124,11 +130,15 @@ $recentSql = "
     FROM loan l
     LEFT JOIN organisations org ON org.id = l.organisation_id
     LEFT JOIN user u ON u.id = l.client_id AND l.organisation_id IS NULL
-    WHERE l.status = 'OUTSTANDING' AND l.disbursed_at IS NOT NULL
+    WHERE UPPER(TRIM(l.status)) IN ({$paidStatuses}) AND l.disbursed_at IS NOT NULL AND {$paidMatch}
     ORDER BY l.disbursed_at DESC
-    LIMIT 25
-";
-$recentResult = $conn->query($recentSql);
+    LIMIT " . ($paidSearch !== '' ? 100 : 25);
+$recentStmt = $conn->prepare($recentSql);
+if ($paidValues) {
+    $recentStmt->bind_param(str_repeat('s', count($paidValues)), ...$paidValues);
+}
+$recentStmt->execute();
+$recentResult = $recentStmt->get_result();
 $recentLoans = [];
 if ($recentResult) {
     while ($row = $recentResult->fetch_assoc()) {
@@ -327,6 +337,18 @@ foreach ($pendingTopups as $topup) {
                 <form method="POST" action="disbursement_action.php">
                     <input type="hidden" name="id" value="<?= $loanId ?>">
 
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label fs-sm" for="paidOn-<?= $loanId ?>">Date paid out <span class="text-danger">*</span></label>
+                            <input type="date" name="paid_on" id="paidOn-<?= $loanId ?>" class="form-control" required
+                                   value="<?= payout_today() ?>" max="<?= payout_today() ?>">
+                            <div class="form-help">The loan period starts on this date.</div>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="check-line mt-4"><input type="checkbox" name="entered_late" value="1"> The loan was entered here after it was paid out</label>
+                            <div class="form-help">Tick this when the date is before the loan was requested.</div>
+                        </div>
+                    </div>
                     <div class="row g-3">
                         <div class="col-md-4">
                             <label class="form-label fs-sm">Disbursement method <span class="text-danger">*</span></label>
@@ -485,10 +507,18 @@ foreach ($pendingTopups as $topup) {
 
 <?php endif; ?>
 
-<h5 class="mt-4 mb-3">New Loans Recently Disbursed</h5>
+<div class="d-flex align-center justify-between flex-wrap gap-3 mt-4 mb-3" id="paidLoans">
+    <h5><?= $paidSearch !== '' ? 'Paid-Out Loans Found' : 'New Loans Recently Disbursed' ?></h5>
+    <form method="get" action="disbursement.php#paidLoans" class="d-flex gap-2 align-center flex-wrap" role="search">
+        <input type="search" name="q" class="form-control" value="<?= h($paidSearch) ?>" maxlength="100" style="width:260px"
+               placeholder="Loan no., name, business, phone..." aria-label="Search paid-out loans">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-search"></i> Search</button>
+        <?php if ($paidSearch !== ''): ?><a class="btn btn-ghost btn-sm" href="disbursement.php#paidLoans">Clear</a><?php endif; ?>
+    </form>
+</div>
 
 <?php if (empty($recentLoans)): ?>
-    <p class="text-muted fs-sm">No disbursements recorded yet.</p>
+    <p class="text-muted fs-sm"><?php if ($paidSearch !== ''): ?>No recorded payout matches. If none was recorded yet, answer for it on <a href="payout_check.php?q=<?= h(rawurlencode($paidSearch)) ?>">Payouts to Check</a>.<?php else: ?>No disbursements recorded yet.<?php endif; ?></p>
 <?php else: ?>
     <div class="card">
         <div class="table-responsive">
@@ -523,6 +553,14 @@ foreach ($pendingTopups as $topup) {
                                    class="btn btn-sm btn-outline-primary">
                                     <i class="fas fa-file-pdf"></i> PDF
                                 </a>
+                                <button type="button" class="btn btn-sm btn-ghost js-payout-date" data-loan="<?= (int)$loan['id'] ?>"
+                                        data-for="Loan #<?= (int)$loan['id'] ?> - <?= h($clientName) ?>"
+                                        data-date="<?= h(substr((string)$loan['disbursed_at'], 0, 10)) ?>"
+                                        data-requested="<?= h(substr((string)($loan['datetime'] ?? ''), 0, 10)) ?>"
+                                        data-due="<?= h(substr((string)($loan['due_date'] ?? ''), 0, 10)) ?>"
+                                        data-running="<?= in_array(strtoupper(trim((string)$loan['status'])), ['CLEARED', 'PAID', 'COMPLETED'], true) ? '' : '1' ?>">
+                                    <i class="fas fa-calendar-alt"></i> Correct date
+                                </button>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -581,7 +619,69 @@ foreach ($pendingTopups as $topup) {
 
 </div>
 
+<div class="modal-overlay" id="payoutDateModal" aria-hidden="true">
+    <div class="modal-box sm" role="dialog" aria-modal="true" aria-labelledby="payoutDateTitle">
+        <form method="post" class="ajax-form" action="includes/payout-date.php">
+            <div class="modal-header">
+                <div class="modal-title"><div class="modal-ico"><i class="fas fa-calendar-alt"></i></div><span class="modal-title-text" id="payoutDateTitle">Correct payout date</span></div>
+                <button type="button" class="modal-close" data-pd-close aria-label="Close"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="csrf_token" value="<?= h($payoutDateCsrf) ?>">
+                <input type="hidden" name="loan_id">
+                <input type="hidden" name="was">
+                <p class="fw-600" id="pdFor"></p>
+                <div class="detail-grid mb-4">
+                    <div class="detail-item"><div class="lbl">Requested</div><div class="val" id="pdRequested"></div></div>
+                    <div class="detail-item"><div class="lbl">Due date</div><div class="val" id="pdDue"></div></div>
+                </div>
+                <div class="form-group"><label class="form-label" for="pdDate">Date paid out</label>
+                    <input class="form-control" id="pdDate" type="date" name="date" max="<?= payout_today() ?>" required>
+                    <label class="check-line mt-2"><input type="checkbox" name="entered_late" value="1"> The loan was entered here after it was paid out</label>
+                    <div class="form-help">Tick this when the date is before the request date.</div></div>
+                <?php if ($currentRole === 1): ?>
+                <div class="form-group" id="pdMoveBox"><label class="check-line"><input type="checkbox" name="move_due" value="1"> Also move the due date</label>
+                    <div class="form-help">Due date becomes the new payout date plus the loan period. If that has passed, the loan becomes overdue and late penalties can be charged.</div></div>
+                <?php endif; ?>
+                <div class="form-group"><label class="form-label" for="pdReason">Reason</label>
+                    <textarea class="form-control" id="pdReason" name="reason" rows="2" minlength="5" maxlength="500" required></textarea>
+                    <div class="form-help">Kept in the loan's history. The balance stays the same and the client is not emailed.</div></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" data-pd-close>Cancel</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Save date</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
+(function () {
+    var modal = document.getElementById('payoutDateModal'), f = modal.querySelector('form');
+    function toggle(open) {
+        modal.classList.toggle('open', open);
+        modal.setAttribute('aria-hidden', open ? 'false' : 'true');
+        document.body.style.overflow = open ? 'hidden' : '';
+    }
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('.js-payout-date');
+        if (!b) {
+            if (e.target === modal || e.target.closest('[data-pd-close]')) toggle(false);
+            return;
+        }
+        var d = b.dataset, move = document.getElementById('pdMoveBox');
+        f.reset();
+        f.loan_id.value = d.loan;
+        f.was.value = f.date.value = d.date;
+        document.getElementById('pdFor').textContent = d.for;
+        document.getElementById('pdRequested').textContent = d.requested || 'N/A';
+        document.getElementById('pdDue').textContent = d.due || 'N/A';
+        if (move) move.hidden = !d.running;
+        toggle(true);
+        setTimeout(function () { f.date.focus(); }, 300);
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && modal.classList.contains('open')) toggle(false); });
+})();
 document.addEventListener('click', function (e) {
     var toggleBtn = e.target.closest('.disb-toggle-btn');
     if (!toggleBtn) {

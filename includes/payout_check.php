@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/loan_workflow.php';
 require_once __DIR__ . '/loan_products.php';
+require_once __DIR__ . '/payout_date.php';
 require_once dirname(__DIR__) . '/admin/loan_audit.php';
 
 const PAYOUT_METHODS = ['bank_transfer' => 'Bank Transfer', 'mobile_money' => 'Mobile Money', 'cash' => 'Cash'];
@@ -116,17 +117,10 @@ function payout_audit(mysqli $conn, int $loanId, int $actorId, int $role, string
 
 /**
  * The money was sent: records when and how. Status, balance and due date stay
- * as they are, and the borrower is not emailed.
+ * as they are, and the borrower is not emailed. $enteredLate: payout_date_check().
  */
-function payout_confirm(mysqli $conn, int $loanId, int $actorId, int $role, string $date, string $method, string $reference, string $notes): void
+function payout_confirm(mysqli $conn, int $loanId, int $actorId, int $role, string $date, string $method, string $reference, string $notes, bool $enteredLate = false): void
 {
-    $day = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
-    if (!$day || $day->format('Y-m-d') !== $date) {
-        throw new DomainException('Enter the date the money was sent.');
-    }
-    if ($date > date('Y-m-d')) {
-        throw new DomainException('The payout date cannot be in the future.');
-    }
     if (!isset(PAYOUT_METHODS[$method])) {
         throw new DomainException('Choose how the money was sent.');
     }
@@ -134,10 +128,7 @@ function payout_confirm(mysqli $conn, int $loanId, int $actorId, int $role, stri
     $conn->begin_transaction();
     try {
         $loan = payout_lock_loan($conn, $loanId);
-        $applied = substr((string)($loan['datetime'] ?? ''), 0, 10);
-        if ($applied > '0000-00-00' && $date < $applied) {
-            throw new DomainException('The payout date cannot be before the loan was requested (' . $applied . ').');
-        }
+        $day = payout_date_check($loan, $date, $enteredLate);
         $reference = mb_substr($reference !== '' ? $reference : 'DISB-' . $loanId . '-' . $day->format('Ymd'), 0, 60);
         $sentAt = $date . ' 00:00:00';
         $stmt = $conn->prepare('UPDATE loan SET disbursed_at = ?, disbursed_by = ?, disbursement_method = ?,

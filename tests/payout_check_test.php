@@ -27,7 +27,7 @@ $conn->query('CREATE TABLE loan (id INT PRIMARY KEY, client_id INT, amount DECIM
     status VARCHAR(30), datetime DATETIME, due_date DATETIME, sur_charge DECIMAL(15,2) NOT NULL DEFAULT 0, penalty_periods_charged INT NOT NULL DEFAULT 0,
     penalty_last_at DATETIME NULL, disbursed_at DATETIME NULL, disbursed_by INT NULL, disbursement_method VARCHAR(30) NULL,
     disbursement_reference VARCHAR(60) NULL, disbursement_notes TEXT NULL) ENGINE=InnoDB');
-$conn->query('CREATE TABLE payments (id INT AUTO_INCREMENT PRIMARY KEY, loan_id INT, amount DECIMAL(14,2), status VARCHAR(20)) ENGINE=InnoDB');
+$conn->query('CREATE TABLE payments (id INT AUTO_INCREMENT PRIMARY KEY, loan_id INT, amount DECIMAL(14,2), status VARCHAR(20), datetime DATETIME NULL) ENGINE=InnoDB');
 $conn->query('CREATE TABLE loan_topup_requests (id INT AUTO_INCREMENT PRIMARY KEY, loan_id INT, status VARCHAR(20)) ENGINE=InnoDB');
 $conn->query('CREATE TABLE loan_audit_trail (id INT AUTO_INCREMENT PRIMARY KEY, loan_id INT, actor_id INT, actor_role INT, action VARCHAR(50),
     comments TEXT, reason TEXT, old_status VARCHAR(30), new_status VARCHAR(30), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB');
@@ -98,6 +98,32 @@ check('each gets its own reference', $loan(11)['disbursement_reference'] === 'DI
 check('the summary names both', str_contains(payout_summary($saved, $refused, 'Payout recorded for'), '2 loans: #11, #13. 1 not saved: #12 - '), payout_summary($saved, $refused, 'Payout recorded for'));
 $_POST = ['loan_ids' => ['3', '3', '-1', 'x', ['9'], '7']];
 check('posted ids are cleaned', payout_posted_ids() === [3, 7], payout_posted_ids());
+
+echo "Correcting the date\n";
+$conn->query("INSERT INTO loan (id, client_id, amount, loan_balance, outstanding_balance, status, datetime, due_date) VALUES
+    (21, 1, 1000, 1100, 1100, 'OUTSTANDING', '2026-12-01', '2099-01-01')");
+$conn->query('ALTER TABLE loan ADD COLUMN IF NOT EXISTS loan_period INT DEFAULT 2, ADD COLUMN IF NOT EXISTS loan_period_unit VARCHAR(10) DEFAULT \'month\'');
+check('entered late: earlier than the request once confirmed', refused(fn() => $confirm(21, '2026-05-10')));
+payout_confirm($conn, 21, 6, 6, '2026-05-10', 'cash', '', '', true);
+check('saved with that date', $loan(21)['disbursed_at'] === '2026-05-10 00:00:00', $loan(21));
+$fix = static fn(string $date, string $was, int $role = 6, bool $late = true, bool $due = false, string $why = 'Bank statement', int $id = 21) =>
+    payout_date_correct($conn, $id, 6, $role, $date, $was, $why, $late, $due);
+check('reason, date, stale form and request date are checked', refused(fn() => $fix('2026-05-11', '2026-05-10', 6, true, false, ''))
+    && refused(fn() => $fix('2026-02-31', '2026-05-10')) && refused(fn() => $fix('2099-01-01', '2026-05-10')) && refused(fn() => $fix('2026-05-12', '2026-05-09'))
+    && refused(fn() => $fix('2026-05-12', '2026-05-10', 6, false)) && refused(fn() => $fix('2026-05-10', '2026-05-10')) && $loan(21)['disbursed_at'] === '2026-05-10 00:00:00');
+$fix('2026-06-15', '2026-05-10');
+$l = $loan(21);
+check('only the date changes', $l['disbursed_at'] === '2026-06-15 00:00:00' && str_starts_with($l['due_date'], '2099-01-01') && $l['status'] === 'OUTSTANDING' && (float)$l['loan_balance'] === 1100.0, $l);
+$conn->query("INSERT INTO payments (loan_id, amount, status, datetime) VALUES (21, 100, 'SUCCESSFUL', '2026-07-01 10:00:00'), (21, 100, 'REVERSED', '2026-06-16 10:00:00')");
+check('not after the first repayment', refused(fn() => $fix('2026-07-02', '2026-06-15')));
+$fix('2026-07-01', '2026-06-15');
+check('the due date is for admins', refused(fn() => $fix('2026-06-20', '2026-07-01', 6, true, true)));
+$fix('2026-06-20', '2026-07-01', 1, true, true);
+$l = $loan(21);
+check('admin moves the due date by the loan period', str_starts_with($l['due_date'], '2026-08-20') && $l['status'] === 'OVERDUE' && (float)$l['loan_balance'] === 1100.0, $l);
+check('not before a payout is recorded', refused(fn() => $fix('2026-10-02', '', 1, true, false, 'Bank statement', 5)));
+$log = $conn->query("SELECT comments, reason FROM loan_audit_trail WHERE action = 'payout_date_corrected' ORDER BY id DESC LIMIT 1")->fetch_assoc();
+check('logged', $log['comments'] === 'Payout date 2026-07-01 to 2026-06-20, due date 2099-01-01 to 2026-08-20' && $log['reason'] === 'Bank statement', $log);
 
 echo "Search\n";
 $conn->query('DROP TABLE IF EXISTS user, customers, members, startups, organisations');

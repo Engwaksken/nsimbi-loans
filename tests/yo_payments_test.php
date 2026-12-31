@@ -206,5 +206,15 @@ check('off', yo_enabled($conn) === false);
 check('Send refused', refused(fn() => yo_payout_send($conn, 5, '0772000001', 2, 6), 'not switched on') === 'refused');
 check('recording by hand works again', loan_disburse($conn, 5, 2, 6, 'cash', '', '')['loan_id'] === 5 && loan_row($conn, 5)['status'] === 'OUTSTANDING');
 
+echo "Recorded by hand with an earlier date\n";
+add_loan($conn, 9, '0772000001');
+$conn->query("UPDATE loan SET datetime = '2026-03-10 08:00:00' WHERE id = 9");
+check('date before the request refused, loan still approved', refused(fn() => loan_disburse($conn, 9, 2, 6, 'cash', '', '', false, '2026-03-01'), 'before the loan was requested') === 'refused'
+    && loan_row($conn, 9)['status'] === 'APPROVED');
+loan_disburse($conn, 9, 2, 6, 'cash', '', '', false, '2026-03-01', true);
+$loan = loan_row($conn, 9);
+$due = (new DateTimeImmutable('2026-03-01'))->add(loan_term_interval((int)$loan['loan_period'], (string)$loan['loan_period_unit']))->format('Y-m-d H:i:s');
+check('loan period starts on the day given', $loan['disbursed_at'] === '2026-03-01 00:00:00' && $loan['due_date'] === $due && $loan['status'] === 'OUTSTANDING', $loan);
+
 echo $failed === 0 ? "All checks passed.\n" : "{$failed} check(s) failed.\n";
 exit($failed === 0 ? 0 : 1);

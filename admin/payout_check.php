@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($text('action', 20) === 'confirm') {
             $done = 'Payout recorded for';
             [$saved, $refused] = payout_answer_each($ids, static fn(int $id) => payout_confirm($conn, $id, $actorId, $role,
-                $text('date', 10), $text('method', 30), $text('reference', 60), $text('notes', 500)));
+                $text('date', 10), $text('method', 30), $text('reference', 60), $text('notes', 500), $text('entered_late', 1) === '1'));
         } elseif ($text('action', 20) === 'move_back') {
             $done = 'Moved back to Approved - Pending Disbursement:';
             [$saved, $refused] = payout_answer_each($ids, static fn(int $id) => payout_move_back($conn, $id, $actorId, $role, $text('reason', 500)));
@@ -297,7 +297,9 @@ if (!$partial):
                 <input type="hidden" name="action" value="confirm">
                 <div class="form-group">
                     <label class="form-label" for="pcDate">Date sent <span data-pc-many>(the same for all)</span></label>
-                    <input id="pcDate" class="form-control" type="date" name="date" required max="<?= date('Y-m-d') ?>">
+                    <input id="pcDate" class="form-control" type="date" name="date" required max="<?= payout_today() ?>">
+                    <label class="check-line mt-2"><input type="checkbox" name="entered_late" value="1"> The loan was entered here after it was paid out</label>
+                    <div class="form-help">Tick this when the date sent is before the request date.</div>
                 </div>
                 <div class="form-group">
                     <label class="form-label" for="pcMethod">How it was sent</label>
