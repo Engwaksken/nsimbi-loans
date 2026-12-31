@@ -23,11 +23,11 @@ function payout_today(): string
 /**
  * Checks a payout date (Y-m-d). $enteredLate: staff confirmed the loan was
  * entered in the system after it was paid out, so the date may be earlier than
- * the request date.
+ * the request date. $what names it in messages: loan or top-up.
  *
  * @throws DomainException with a message for staff
  */
-function payout_date_check(array $loan, string $date, bool $enteredLate): DateTimeImmutable
+function payout_date_check(array $loan, string $date, bool $enteredLate, string $what = 'loan'): DateTimeImmutable
 {
     $day = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
     if (!$day || $day->format('Y-m-d') !== $date || $date < '2000-01-01') {
@@ -38,8 +38,8 @@ function payout_date_check(array $loan, string $date, bool $enteredLate): DateTi
     }
     $applied = substr((string)($loan['datetime'] ?? ''), 0, 10);
     if (!$enteredLate && $applied > '0000-00-00' && $date < $applied) {
-        throw new DomainException('The payout date is before the loan was requested (' . $applied
-            . '). If the loan was entered here after it was paid out, tick that box and save again.');
+        throw new DomainException("The payout date is before the {$what} was requested (" . $applied
+            . "). If the {$what} was entered here after it was paid out, tick that box and save again.");
     }
     return $day;
 }
@@ -113,4 +113,55 @@ function payout_date_correct(mysqli $conn, int $loanId, int $actorId, int $role,
         throw $e;
     }
     return $newDue;
+}
+
+/**
+ * Corrects the payout date of a top-up already paid out. Only that date
+ * changes: a top-up extends the loan from its due date, whenever it was paid.
+ * $was: the date the form opened with.
+ *
+ * @throws DomainException with a message for staff
+ * @return int the loan it belongs to
+ */
+function topup_payout_date_correct(mysqli $conn, int $topupId, int $actorId, int $role, string $date, string $was, string $reason, bool $enteredLate): int
+{
+    $reason = mb_substr(trim($reason), 0, 500);
+    if (mb_strlen($reason) < 5) {
+        throw new DomainException('Please give a reason.');
+    }
+    $conn->begin_transaction();
+    try {
+        $topup = $conn->query("SELECT * FROM loan_topup_requests WHERE id = {$topupId} FOR UPDATE")->fetch_assoc();
+        if (!$topup || empty($topup['disbursed_at']) || strtoupper(trim((string)$topup['status'])) !== 'DISBURSED') {
+            throw new DomainException('This top-up has no recorded payout to correct.');
+        }
+        $old = substr((string)$topup['disbursed_at'], 0, 10);
+        if ($old !== $was) {
+            throw new DomainException('This payout changed while you had it open. Reload the page and try again.');
+        }
+        payout_date_check(['datetime' => $topup['created_at'] ?? null], $date, $enteredLate, 'top-up');
+        if ($date === $old) {
+            throw new DomainException('Nothing was changed.');
+        }
+        $loanId = (int)$topup['loan_id'];
+        $loanPaid = substr((string)($conn->query("SELECT disbursed_at FROM loan WHERE id = {$loanId}")->fetch_assoc()['disbursed_at'] ?? ''), 0, 10);
+        if ($loanPaid > '0000-00-00' && $date < $loanPaid) {
+            throw new DomainException('The loan itself was paid out on ' . date('j M Y', strtotime($loanPaid))
+                . ', so its top-up cannot be earlier. If that date is wrong, correct the loan first.');
+        }
+        $at = $date . ' 00:00:00';
+        $stmt = $conn->prepare('UPDATE loan_topup_requests SET disbursed_at = ? WHERE id = ?');
+        $stmt->bind_param('si', $at, $topupId);
+        $stmt->execute();
+        $stmt->close();
+        $status = (string)$topup['status'];
+        if (!logTopupAudit($conn, $loanId, $topupId, $actorId, $role, 'topup_payout_date_corrected', "Top-up payout date {$old} to {$date}", $reason, $status, $status)) {
+            throw new RuntimeException('The audit entry could not be saved.');
+        }
+        $conn->commit();
+    } catch (Throwable $e) {
+        $conn->rollback();
+        throw $e;
+    }
+    return $loanId;
 }

@@ -125,6 +125,23 @@ check('not before a payout is recorded', refused(fn() => $fix('2026-10-02', '', 
 $log = $conn->query("SELECT comments, reason FROM loan_audit_trail WHERE action = 'payout_date_corrected' ORDER BY id DESC LIMIT 1")->fetch_assoc();
 check('logged', $log['comments'] === 'Payout date 2026-07-01 to 2026-06-20, due date 2099-01-01 to 2026-08-20' && $log['reason'] === 'Bank statement', $log);
 
+echo "Correcting a top-up's date\n";
+$conn->query('ALTER TABLE loan_topup_requests ADD COLUMN IF NOT EXISTS created_at DATETIME NULL, ADD COLUMN IF NOT EXISTS disbursed_at DATETIME NULL');
+$conn->query("INSERT INTO loan_topup_requests (id, loan_id, status, created_at, disbursed_at) VALUES
+    (90, 21, 'DISBURSED', '2026-09-01 08:00:00', '2026-09-20 10:00:00'), (91, 21, 'APPROVED', '2026-09-01 08:00:00', NULL)");
+$topupFix = static fn(string $date, string $was, bool $late = false, string $why = 'Bank statement', int $id = 90) =>
+    topup_payout_date_correct($conn, $id, 6, 6, $date, $was, $why, $late);
+$topupDate = static fn(): string => $conn->query('SELECT disbursed_at FROM loan_topup_requests WHERE id = 90')->fetch_row()[0];
+check('reason, dates, stale form and unpaid top-ups are checked', refused(fn() => $topupFix('2026-09-10', '2026-09-20', false, ''))
+    && refused(fn() => $topupFix('2099-01-01', '2026-09-20')) && refused(fn() => $topupFix('2026-08-25', '2026-09-20')) && refused(fn() => $topupFix('2026-09-10', '2026-09-19'))
+    && refused(fn() => $topupFix('2026-09-20', '2026-09-20')) && refused(fn() => $topupFix('2026-09-10', '', false, 'Bank statement', 91)));
+check('not before the loan itself was paid out', refused(fn() => $topupFix('2026-06-19', '2026-09-20', true)) && $topupDate() === '2026-09-20 10:00:00', $topupDate());
+$before = $loan(21);
+$topupFix('2026-08-25', '2026-09-20', true);
+check('top-up date corrected, the loan untouched', $topupDate() === '2026-08-25 00:00:00' && $loan(21) === $before, $topupDate());
+$log = $conn->query("SELECT loan_id, comments FROM loan_audit_trail WHERE action = 'topup_payout_date_corrected'")->fetch_all(MYSQLI_ASSOC);
+check('logged once on the loan', count($log) === 1 && (int)$log[0]['loan_id'] === 21 && str_contains($log[0]['comments'], '2026-09-20 to 2026-08-25'), $log);
+
 echo "Search\n";
 $conn->query('DROP TABLE IF EXISTS user, customers, members, startups, organisations');
 $conn->query('ALTER TABLE loan ADD COLUMN IF NOT EXISTS client_type VARCHAR(20) NULL, ADD COLUMN IF NOT EXISTS organisation_id INT NULL');

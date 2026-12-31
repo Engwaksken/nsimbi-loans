@@ -147,22 +147,27 @@ if ($recentResult) {
 }
 
 // --------------------------------------------------------------
-// Recently disbursed top-ups (for voucher lookup / reference)
+// Recently disbursed top-ups, or every one on a loan matching the search
 // --------------------------------------------------------------
 $recentTopupSql = "
     SELECT
         t.*,
+        l.due_date AS loan_due_date,
         COALESCE(org.company_name, NULLIF(u.fname, ''), '') AS client_fname,
         COALESCE(NULLIF(u.lname, ''), '') AS client_lname
     FROM loan_topup_requests t
     LEFT JOIN loan l ON l.id = t.loan_id
     LEFT JOIN organisations org ON org.id = l.organisation_id
     LEFT JOIN user u ON u.id = t.client_id AND l.organisation_id IS NULL
-    WHERE t.status = 'DISBURSED' AND t.disbursed_at IS NOT NULL
+    WHERE t.status = 'DISBURSED' AND t.disbursed_at IS NOT NULL AND {$paidMatch}
     ORDER BY t.disbursed_at DESC
-    LIMIT 25
-";
-$recentTopupResult = $conn->query($recentTopupSql);
+    LIMIT " . ($paidSearch !== '' ? 100 : 25);
+$recentTopupStmt = $conn->prepare($recentTopupSql);
+if ($paidValues) {
+    $recentTopupStmt->bind_param(str_repeat('s', count($paidValues)), ...$paidValues);
+}
+$recentTopupStmt->execute();
+$recentTopupResult = $recentTopupStmt->get_result();
 $recentTopups = [];
 if ($recentTopupResult) {
     while ($row = $recentTopupResult->fetch_assoc()) {
@@ -511,7 +516,7 @@ foreach ($pendingTopups as $topup) {
     <h5><?= $paidSearch !== '' ? 'Paid-Out Loans Found' : 'New Loans Recently Disbursed' ?></h5>
     <form method="get" action="disbursement.php#paidLoans" class="d-flex gap-2 align-center flex-wrap" role="search">
         <input type="search" name="q" class="form-control" value="<?= h($paidSearch) ?>" maxlength="100" style="width:260px"
-               placeholder="Loan no., name, business, phone..." aria-label="Search paid-out loans">
+               placeholder="Loan no., name, business, phone..." aria-label="Search paid-out loans and top-ups">
         <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-search"></i> Search</button>
         <?php if ($paidSearch !== ''): ?><a class="btn btn-ghost btn-sm" href="disbursement.php#paidLoans">Clear</a><?php endif; ?>
     </form>
@@ -570,10 +575,10 @@ foreach ($pendingTopups as $topup) {
     </div>
 <?php endif; ?>
 
-<h5 class="mt-4 mb-3">Top-Ups Recently Disbursed</h5>
+<h5 class="mt-4 mb-3"><?= $paidSearch !== '' ? 'Paid-Out Top-Ups Found' : 'Top-Ups Recently Disbursed' ?></h5>
 
 <?php if (empty($recentTopups)): ?>
-    <p class="text-muted fs-sm">No top-up disbursements recorded yet.</p>
+    <p class="text-muted fs-sm"><?= $paidSearch !== '' ? 'No paid-out top-up matches.' : 'No top-up disbursements recorded yet.' ?></p>
 <?php else: ?>
     <div class="card">
         <div class="table-responsive">
@@ -608,6 +613,13 @@ foreach ($pendingTopups as $topup) {
                                    class="btn btn-sm btn-outline-primary">
                                     <i class="fas fa-file-pdf"></i> PDF
                                 </a>
+                                <button type="button" class="btn btn-sm btn-ghost js-payout-date" data-topup="<?= (int)$topup['id'] ?>" data-loan="<?= (int)$topup['loan_id'] ?>"
+                                        data-for="Top-up of <?= money($topup['amount'] ?? 0) ?> on loan #<?= (int)$topup['loan_id'] ?> - <?= h($clientName) ?>"
+                                        data-date="<?= h(substr((string)$topup['disbursed_at'], 0, 10)) ?>"
+                                        data-requested="<?= h(substr((string)($topup['created_at'] ?? ''), 0, 10)) ?>"
+                                        data-due="<?= h(substr((string)($topup['loan_due_date'] ?? ''), 0, 10)) ?>" data-running="">
+                                    <i class="fas fa-calendar-alt"></i> Correct date
+                                </button>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -629,15 +641,16 @@ foreach ($pendingTopups as $topup) {
             <div class="modal-body">
                 <input type="hidden" name="csrf_token" value="<?= h($payoutDateCsrf) ?>">
                 <input type="hidden" name="loan_id">
+                <input type="hidden" name="topup_id">
                 <input type="hidden" name="was">
                 <p class="fw-600" id="pdFor"></p>
                 <div class="detail-grid mb-4">
                     <div class="detail-item"><div class="lbl">Requested</div><div class="val" id="pdRequested"></div></div>
-                    <div class="detail-item"><div class="lbl">Due date</div><div class="val" id="pdDue"></div></div>
+                    <div class="detail-item"><div class="lbl">Loan due date</div><div class="val" id="pdDue"></div></div>
                 </div>
                 <div class="form-group"><label class="form-label" for="pdDate">Date paid out</label>
                     <input class="form-control" id="pdDate" type="date" name="date" max="<?= payout_today() ?>" required>
-                    <label class="check-line mt-2"><input type="checkbox" name="entered_late" value="1"> The loan was entered here after it was paid out</label>
+                    <label class="check-line mt-2"><input type="checkbox" name="entered_late" value="1"> <span>The <span id="pdWhat">loan</span> was entered here after it was paid out</span></label>
                     <div class="form-help">Tick this when the date is before the request date.</div></div>
                 <?php if ($currentRole === 1): ?>
                 <div class="form-group" id="pdMoveBox"><label class="check-line"><input type="checkbox" name="move_due" value="1"> Also move the due date</label>
@@ -672,6 +685,8 @@ foreach ($pendingTopups as $topup) {
         var d = b.dataset, move = document.getElementById('pdMoveBox');
         f.reset();
         f.loan_id.value = d.loan;
+        f.topup_id.value = d.topup || '';
+        document.getElementById('pdWhat').textContent = d.topup ? 'top-up' : 'loan';
         f.was.value = f.date.value = d.date;
         document.getElementById('pdFor').textContent = d.for;
         document.getElementById('pdRequested').textContent = d.requested || 'N/A';
